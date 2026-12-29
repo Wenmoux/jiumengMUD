@@ -89,8 +89,80 @@ flutter run
 | `automations` | array | 触发器、别名和定时器。旧字段 `triggers` 仍可读取。 |
 | `plugins` | array | Lua 插件定义。旧字段 `scripts` 仍可读取。 |
 | `layout` | object | `leftPanelWidth`、`rightPanelWidth`、`showLeftPanel`、`showRightPanel`、`showAttributes`、`showInventory`、`showChat`、`showRoom`、`showQuickCommands`。 |
+| `workbench` | object | 旧梦工作台的状态字段、顶部入口、聊天频道、地图方向和界面文案。 |
 
 `endpoint` 也可以写在顶层，使用 `ip` 作为 `host` 的兼容字段。
+
+### 旧梦工作台配置
+
+工作台只读取统一 `MudSnapshot`。区服 JSON 负责定义展示字段和发送模板，工作台不识别 ANSI、ZJ 或 GMCP。
+
+```json
+{
+  "workbench": {
+    "statusPanelId": "status",
+    "playerNameKey": "name",
+    "playerLevelKey": "level",
+    "playerTitleKey": "title",
+    "commands": {
+      "look": "look",
+      "chat": "say {text}"
+    },
+    "topActions": [
+      { "id": "friends", "label": "道友", "command": "who", "group": "功能" }
+    ],
+    "chatChannels": [
+      {
+        "id": "all",
+        "label": "综",
+        "matches": ["all", "综合"],
+        "includeAll": true
+      },
+      {
+        "id": "guild",
+        "label": "帮",
+        "matches": ["guild", "帮派"],
+        "sendCommand": "guild {text}"
+      }
+    ],
+    "directions": [
+      {
+        "id": "north",
+        "label": "北",
+        "command": "north",
+        "matches": ["north", "北"],
+        "order": 10
+      }
+    ],
+    "labels": {
+      "chatTitle": "道友传音",
+      "chatInputHint": "写下一句道友传音",
+      "chatSendLabel": "传音"
+    }
+  }
+}
+```
+
+`chatChannels.matches` 匹配解析器写入的聊天频道。`includeAll` 让当前频道显示所有消息。`sendCommand` 优先于全局 `commands.chat`。模板支持 `{text}` 和 `{channel}`。
+
+`topActions` 控制旧梦工作台右侧功能入口。`directions` 控制地图按钮的显示文案、发送命令和出口匹配值。
+
+### 面板字段
+
+`panels.status.fields` 同时驱动通用工作台和旧梦人物卡。
+
+```json
+{
+  "key": "hp",
+  "label": "气血",
+  "maxKey": "hpMax",
+  "kind": "ratio",
+  "color": "accent",
+  "visible": true
+}
+```
+
+`key` 和 `maxKey` 指向统一快照的属性字段。ANSI 适配器通过正则捕获写入这些字段，ZJ 和 GMCP 适配器直接映射到这些字段。
 
 ### 快捷命令
 

@@ -8,7 +8,7 @@ enum MudEncoding { utf8, gbk, latin1, auto }
 
 enum MudLineEnding { lf, crlf, cr }
 
-enum MudViewMode { workbench, terminal }
+enum MudViewMode { jiumeng, workbench, terminal }
 
 enum MudTerminalTheme { jiumeng, jiumengDark, classic, clean, compact }
 
@@ -106,6 +106,17 @@ Map<String, dynamic> _objectMap(Object? value) {
 
 List<dynamic> _objectList(Object? value) {
   return value is List ? List<dynamic>.from(value) : const <dynamic>[];
+}
+
+List<String> _stringList(Object? value) {
+  if (value is List) {
+    return [
+      for (final item in value)
+        if ('$item'.trim().isNotEmpty) '$item'.trim(),
+    ];
+  }
+  final text = _text(value).trim();
+  return text.isEmpty ? const <String>[] : [text];
 }
 
 String _text(Object? value, [String fallback = '']) {
@@ -305,12 +316,18 @@ class MudPanelField {
     required this.key,
     required this.label,
     this.format,
+    this.maxKey,
+    this.kind = 'text',
+    this.color,
     this.visible = true,
   });
 
   final String key;
   final String label;
   final String? format;
+  final String? maxKey;
+  final String kind;
+  final String? color;
   final bool visible;
 
   factory MudPanelField.fromJson(Map<String, dynamic> json) {
@@ -318,9 +335,146 @@ class MudPanelField {
       key: _text(json['key'], _text(json['name'])),
       label: _text(json['label'], _text(json['name'], _text(json['key']))),
       format: json['format'] == null ? null : _text(json['format']),
+      maxKey: json['maxKey'] == null ? null : _text(json['maxKey']),
+      kind: _text(json['kind'], 'text'),
+      color: json['color'] == null ? null : _text(json['color']),
       visible: _boolean(json['visible'], true),
     );
   }
+}
+
+class MudChatChannelDefinition {
+  const MudChatChannelDefinition({
+    required this.id,
+    required this.label,
+    this.matches = const [],
+    this.sendCommand,
+    this.includeAll = false,
+    this.visible = true,
+  });
+
+  final String id;
+  final String label;
+  final List<String> matches;
+  final String? sendCommand;
+  final bool includeAll;
+  final bool visible;
+
+  factory MudChatChannelDefinition.fromJson(Map<String, dynamic> json) {
+    final matches = _stringList(json['matches'] ?? json['match']);
+    return MudChatChannelDefinition(
+      id: _text(json['id'], _text(json['channel'], 'all')),
+      label: _text(json['label'], _text(json['name'], _text(json['id'], '全部'))),
+      matches: List.unmodifiable(matches),
+      sendCommand: json['sendCommand'] == null
+          ? null
+          : _text(json['sendCommand']),
+      includeAll: _boolean(json['includeAll'] ?? json['all']),
+      visible: _boolean(json['visible'], true),
+    );
+  }
+
+  bool matchesChannel(String channel) {
+    return id == channel || matches.any((item) => item == channel);
+  }
+}
+
+class MudDirectionDefinition {
+  const MudDirectionDefinition({
+    required this.id,
+    required this.label,
+    required this.command,
+    this.matches = const [],
+    this.order = 0,
+    this.visible = true,
+  });
+
+  final String id;
+  final String label;
+  final String command;
+  final List<String> matches;
+  final int order;
+  final bool visible;
+
+  factory MudDirectionDefinition.fromJson(Map<String, dynamic> json) {
+    final matches = _stringList(json['matches'] ?? json['match']);
+    return MudDirectionDefinition(
+      id: _text(json['id'], _text(json['command'], 'direction')),
+      label: _text(json['label'], _text(json['id'], '移动')),
+      command: _text(json['command'], _text(json['id'])),
+      matches: List.unmodifiable(matches),
+      order: _integer(json['order']),
+      visible: _boolean(json['visible'], true),
+    );
+  }
+
+  bool matchesExit(String exit) {
+    return id == exit || command == exit || matches.any((item) => item == exit);
+  }
+}
+
+class MudWorkbenchDefinition {
+  const MudWorkbenchDefinition({
+    this.labels = const {},
+    this.commands = const {},
+    this.topActions = const [],
+    this.chatChannels = const [],
+    this.directions = const [],
+    this.statusPanelId = 'status',
+    this.playerNameKey = 'name',
+    this.playerLevelKey = 'level',
+    this.playerTitleKey = 'title',
+  });
+
+  final Map<String, String> labels;
+  final Map<String, String> commands;
+  final List<MudCommand> topActions;
+  final List<MudChatChannelDefinition> chatChannels;
+  final List<MudDirectionDefinition> directions;
+  final String statusPanelId;
+  final String playerNameKey;
+  final String playerLevelKey;
+  final String playerTitleKey;
+
+  factory MudWorkbenchDefinition.fromJson(Map<String, dynamic> json) {
+    final labels = <String, String>{};
+    for (final entry in _objectMap(json['labels']).entries) {
+      final value = _text(entry.value).trim();
+      if (value.isNotEmpty) labels[entry.key] = value;
+    }
+    final commands = <String, String>{};
+    for (final entry in _objectMap(json['commands']).entries) {
+      final value = _text(entry.value).trim();
+      if (value.isNotEmpty) commands[entry.key] = value;
+    }
+    final topActions = [
+      for (final item in _objectList(json['topActions'] ?? json['actions']))
+        if (item is Map) MudCommand.fromJson(_objectMap(item)),
+    ];
+    final chatChannels = [
+      for (final item in _objectList(json['chatChannels'] ?? json['channels']))
+        if (item is Map) MudChatChannelDefinition.fromJson(_objectMap(item)),
+    ];
+    final directions = [
+      for (final item in _objectList(json['directions'] ?? json['map']))
+        if (item is Map) MudDirectionDefinition.fromJson(_objectMap(item)),
+    ]..sort((a, b) => a.order.compareTo(b.order));
+    return MudWorkbenchDefinition(
+      labels: Map.unmodifiable(labels),
+      commands: Map.unmodifiable(commands),
+      topActions: List.unmodifiable(topActions),
+      chatChannels: List.unmodifiable(chatChannels),
+      directions: List.unmodifiable(directions),
+      statusPanelId: _text(json['statusPanelId'], 'status'),
+      playerNameKey: _text(json['playerNameKey'], 'name'),
+      playerLevelKey: _text(json['playerLevelKey'], 'level'),
+      playerTitleKey: _text(json['playerTitleKey'], 'title'),
+    );
+  }
+
+  String label(String key, String fallback) => labels[key] ?? fallback;
+
+  String command(String key, String fallback) => commands[key] ?? fallback;
 }
 
 class MudPanelDefinition {
@@ -504,9 +658,10 @@ class MudServerProfile {
     this.panels = const [],
     this.automations = const [],
     this.plugins = const [],
-    this.viewMode = MudViewMode.workbench,
+    this.viewMode = MudViewMode.jiumeng,
     this.terminalTheme = MudTerminalTheme.jiumeng,
     this.layout = const MudLayoutDefinition(),
+    this.workbench = const MudWorkbenchDefinition(),
     this.connectCommands = const [],
     this.metadata = const {},
   });
@@ -526,8 +681,16 @@ class MudServerProfile {
   final MudViewMode viewMode;
   final MudTerminalTheme terminalTheme;
   final MudLayoutDefinition layout;
+  final MudWorkbenchDefinition workbench;
   final List<String> connectCommands;
   final Map<String, Object?> metadata;
+
+  MudPanelDefinition? panelById(String id) {
+    for (final panel in panels) {
+      if (panel.id == id) return panel;
+    }
+    return null;
+  }
 
   String get lineSeparator => switch (lineEnding) {
     MudLineEnding.crlf => '\r\n',
@@ -598,10 +761,11 @@ class MudServerProfile {
       ],
       viewMode: MudViewMode.values.firstWhere(
         (item) => item.name == _text(json['viewMode']),
-        orElse: () => MudViewMode.workbench,
+        orElse: () => MudViewMode.jiumeng,
       ),
       terminalTheme: mudTerminalThemeFromJson(json['terminalTheme']),
       layout: MudLayoutDefinition.fromJson(_objectMap(json['layout'])),
+      workbench: MudWorkbenchDefinition.fromJson(_objectMap(json['workbench'])),
       connectCommands: [
         for (final item in _objectList(json['connectCommands']))
           if (_text(item).trim().isNotEmpty) _text(item),

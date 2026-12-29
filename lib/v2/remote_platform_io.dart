@@ -36,6 +36,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
     _info = MudRemoteAccessInfo(localPort: server.port, token: token);
     server.listen(_handleRequest, onError: (_) {});
     await _tryStartCloudflared(server.port, token);
+    await _waitForPublicUrl();
     return _info!;
   }
 
@@ -231,6 +232,13 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       );
     } on Object {
       _cloudflared = null;
+    }
+  }
+
+  Future<void> _waitForPublicUrl() async {
+    for (var attempt = 0; attempt < 20; attempt++) {
+      if (_info?.publicUrl != null || _cloudflared == null) return;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
     }
   }
 

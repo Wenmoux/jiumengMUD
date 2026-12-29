@@ -39,6 +39,8 @@ class _MudSessionEntry {
   MudSessionPhase phase = MudSessionPhase.idle;
   String? error;
   bool refreshQueued = false;
+  bool popupShowing = false;
+  final shownPopupIds = <String>{};
 
   Future<void> disposeRuntime() async {
     await automation.dispose();
@@ -63,7 +65,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   final _sessions = <String, _MudSessionEntry>{};
   String? _activeSessionId;
   var _sessionSequence = 0;
-  MudViewMode _mode = MudViewMode.workbench;
+  MudViewMode _mode = MudViewMode.jiumeng;
   MudTerminalTheme _theme = MudTerminalTheme.jiumeng;
   bool _loading = true;
 
@@ -155,6 +157,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         unawaited(automation.onFrame(frame));
         unawaited(plugins.onFrame(frame));
         _queueActiveRefresh(entry);
+        _queuePendingPopup(entry);
       }),
     );
     entry.subscriptions.add(
@@ -199,6 +202,57 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       entry.refreshQueued = false;
       if (mounted && _activeSessionId == entry.id) setState(() {});
     });
+  }
+
+  void _queuePendingPopup(_MudSessionEntry entry) {
+    if (!mounted || _activeSessionId != entry.id || entry.popupShowing) return;
+    MudPopup? pending;
+    for (final popup in entry.snapshot.popups) {
+      if (!entry.shownPopupIds.contains(popup.id)) {
+        pending = popup;
+        break;
+      }
+    }
+    if (pending == null) return;
+    final popup = pending!;
+    entry.shownPopupIds.add(popup.id);
+    entry.popupShowing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (mounted && _activeSessionId == entry.id) {
+          await _showMudPopup(popup);
+        }
+      } finally {
+        entry.popupShowing = false;
+        _queuePendingPopup(entry);
+      }
+    });
+  }
+
+  Future<void> _showMudPopup(MudPopup popup) async {
+    if (!mounted) return;
+    final command = await showDialog<MudCommand>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(popup.title),
+        content: SingleChildScrollView(child: Text(popup.text)),
+        actions: [
+          for (final action in popup.actions)
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(action),
+              child: Text(action.label),
+            ),
+          if (popup.actions.isEmpty)
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('关闭'),
+            ),
+        ],
+      ),
+    );
+    if (command != null && command.command.trim().isNotEmpty) {
+      await _dispatchCommand(command.command);
+    }
   }
 
   Future<void> _loadPlugins(

@@ -14,6 +14,10 @@ part 'mud_chrome.dart';
 part 'mud_left_panels.dart';
 part 'mud_terminal.dart';
 part 'mud_panels.dart';
+part 'mud_jiumeng_workbench.dart';
+part 'mud_jiumeng_character.dart';
+part 'mud_jiumeng_commands.dart';
+part 'mud_jiumeng_chat.dart';
 
 class MudV2Workspace extends StatelessWidget {
   const MudV2Workspace({
@@ -81,6 +85,14 @@ class MudV2Workspace extends StatelessWidget {
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
+                if (mode == MudViewMode.jiumeng) {
+                  return _JiumengWorkbench(
+                    snapshot: snapshot,
+                    profile: profile,
+                    palette: palette,
+                    onCommand: onCommand,
+                  );
+                }
                 final showPanels = mode == MudViewMode.workbench;
                 if (!showPanels) {
                   return _TerminalColumn(
@@ -381,8 +393,12 @@ class _WorkspaceToolbar extends StatelessWidget {
               onSelected: onModeChanged,
               itemBuilder: (context) => const [
                 PopupMenuItem(
+                  value: MudViewMode.jiumeng,
+                  child: Text('旧梦原生工作台'),
+                ),
+                PopupMenuItem(
                   value: MudViewMode.workbench,
-                  child: Text('工作台模式'),
+                  child: Text('通用工作台'),
                 ),
                 PopupMenuItem(
                   value: MudViewMode.terminal,

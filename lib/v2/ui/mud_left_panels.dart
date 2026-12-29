@@ -19,14 +19,6 @@ MudPanelDefinition? _panelFor(
   return null;
 }
 
-String _firstAttribute(Map<String, String> attributes, List<String> keys) {
-  for (final key in keys) {
-    final value = attributes[key];
-    if (value != null && value.trim().isNotEmpty) return value.trim();
-  }
-  return '';
-}
-
 String _attributeValue(Map<String, String> attributes, String key) {
   final direct = attributes[key];
   if (direct != null && direct.trim().isNotEmpty) return direct.trim();
@@ -98,6 +90,7 @@ class _LeftPanels extends StatelessWidget {
         children: [
           _CharacterSummary(
             snapshot: snapshot,
+            profile: profile,
             config: character,
             palette: palette,
           ),
@@ -128,11 +121,13 @@ class _LeftPanels extends StatelessWidget {
 class _CharacterSummary extends StatelessWidget {
   const _CharacterSummary({
     required this.snapshot,
+    required this.profile,
     required this.config,
     required this.palette,
   });
 
   final MudSnapshot snapshot;
+  final MudServerProfile? profile;
   final MudPanelDefinition? config;
   final _MudChromePalette palette;
 
@@ -140,11 +135,12 @@ class _CharacterSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final attributes = snapshot.attributes;
     final maxFields = (config?.maxItems ?? 12).clamp(1, 24).toInt();
-    final name = _firstAttribute(attributes, ['name', '姓名', '名字', 'id']);
-    final title = _firstAttribute(attributes, ['title', '称号', '门派', 'sect']);
+    final workbench = profile?.workbench ?? const MudWorkbenchDefinition();
+    final name = _attributeValue(attributes, workbench.playerNameKey);
+    final title = _attributeValue(attributes, workbench.playerTitleKey);
     final fieldEntries =
         config?.fields
-            .where((field) => field.visible)
+            .where((field) => field.visible && field.maxKey == null)
             .take(maxFields)
             .map(
               (field) => MapEntry(
@@ -157,15 +153,16 @@ class _CharacterSummary extends StatelessWidget {
             .toList() ??
         attributes.entries.take(maxFields).toList();
     final vitalRows = <({String label, String value, Color color})>[];
-    for (final entry in [
-      (label: '气血', keys: ['hp', 'health', '气血', '生命'], color: palette.accent),
-      (label: '内力', keys: ['mp', 'mana', '内力', '法力'], color: palette.secondary),
-      (label: '精力', keys: ['sp', 'stamina', '精力', '体力'], color: palette.accent),
-    ]) {
-      final value = _firstAttribute(attributes, entry.keys);
-      if (value.isNotEmpty) {
-        vitalRows.add((label: entry.label, value: value, color: entry.color));
-      }
+    for (final field in config?.fields ?? const <MudPanelField>[]) {
+      if (!field.visible || field.maxKey == null) continue;
+      final value = _attributeValue(attributes, field.key);
+      final maximum = _attributeValue(attributes, field.maxKey!);
+      if (value.isEmpty) continue;
+      vitalRows.add((
+        label: field.label,
+        value: maximum.isEmpty ? value : '$value/$maximum',
+        color: _panelFieldColor(field.color, palette),
+      ));
     }
     return _PanelCard(
       title: config?.title ?? '人物状态',
@@ -174,7 +171,9 @@ class _CharacterSummary extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            name.isEmpty ? '未命名角色' : name,
+            name.isEmpty
+                ? _workbenchLabel(profile, 'characterNameEmpty', '未命名角色')
+                : name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -232,6 +231,14 @@ class _CharacterSummary extends StatelessWidget {
       ),
     );
   }
+}
+
+Color _panelFieldColor(String? name, _MudChromePalette palette) {
+  return switch (name?.trim().toLowerCase()) {
+    'secondary' || 'gold' => palette.secondary,
+    'muted' || 'grey' || 'gray' => palette.muted,
+    _ => palette.accent,
+  };
 }
 
 class _VitalRow extends StatelessWidget {

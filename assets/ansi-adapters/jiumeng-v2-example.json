@@ -8,7 +8,7 @@
     "port": 4000,
     "tls": false
   },
-  "viewMode": "workbench",
+  "viewMode": "jiumeng",
   "terminalTheme": "jiumeng",
   "commands": [
     { "id": "status", "label": "属性", "command": "score" },
@@ -44,5 +44,200 @@
         "text": { "pattern": "[:：]\\s*(.+)$", "group": 1, "transform": "trim" }
       }
     }
-  ]
+  ],
+  "workbench": {
+      "statusPanelId": "status",
+      "playerNameKey": "name",
+      "playerLevelKey": "level",
+      "commands": {
+        "look": "look",
+        "chat": "say {text}"
+      },
+      "topActions": [
+        {
+          "id": "friends",
+          "label": "道友",
+          "command": "who",
+          "group": "功能"
+        },
+        {
+          "id": "letters",
+          "label": "信笺",
+          "command": "mail",
+          "group": "功能"
+        },
+        {
+          "id": "map",
+          "label": "舆图",
+          "command": "map",
+          "group": "功能"
+        },
+        {
+          "id": "sleep",
+          "label": "卧榻",
+          "command": "sleep",
+          "group": "功能"
+        },
+        {
+          "id": "listen",
+          "label": "听风",
+          "command": "listen",
+          "group": "功能"
+        },
+        {
+          "id": "chance",
+          "label": "机缘",
+          "command": "chance",
+          "group": "功能"
+        }
+      ],
+      "chatChannels": [
+        {
+          "id": "all",
+          "label": "综",
+          "matches": [
+            "all",
+            "综合",
+            "综合频道"
+          ],
+          "includeAll": true
+        },
+        {
+          "id": "system",
+          "label": "系",
+          "matches": [
+            "system",
+            "系统"
+          ]
+        },
+        {
+          "id": "game",
+          "label": "玩",
+          "matches": [
+            "game",
+            "游戏"
+          ]
+        },
+        {
+          "id": "rumor",
+          "label": "谣",
+          "matches": [
+            "rumor",
+            "谣言"
+          ]
+        },
+        {
+          "id": "life",
+          "label": "活",
+          "matches": [
+            "life",
+            "生活"
+          ]
+        }
+      ],
+      "directions": [
+        {
+          "id": "north",
+          "label": "北",
+          "command": "north",
+          "matches": [
+            "north",
+            "北"
+          ],
+          "order": 10
+        },
+        {
+          "id": "up",
+          "label": "上",
+          "command": "up",
+          "matches": [
+            "up",
+            "上"
+          ],
+          "order": 20
+        },
+        {
+          "id": "east",
+          "label": "东",
+          "command": "east",
+          "matches": [
+            "east",
+            "东"
+          ],
+          "order": 30
+        },
+        {
+          "id": "west",
+          "label": "西",
+          "command": "west",
+          "matches": [
+            "west",
+            "西"
+          ],
+          "order": 40
+        },
+        {
+          "id": "south",
+          "label": "南",
+          "command": "south",
+          "matches": [
+            "south",
+            "南"
+          ],
+          "order": 50
+        },
+        {
+          "id": "down",
+          "label": "下",
+          "command": "down",
+          "matches": [
+            "down",
+            "下"
+          ],
+          "order": 60
+        },
+        {
+          "id": "in",
+          "label": "入",
+          "command": "in",
+          "matches": [
+            "in",
+            "入"
+          ],
+          "order": 70
+        },
+        {
+          "id": "out",
+          "label": "出",
+          "command": "out",
+          "matches": [
+            "out",
+            "出"
+          ],
+          "order": 80
+        }
+      ],
+      "labels": {
+        "peopleTitle": "此处人物与物件",
+        "peopleEmpty": "此间无人",
+        "characterTitle": "人物状态",
+        "characterEmpty": "等待属性数据",
+        "characterNameEmpty": "等待角色名",
+        "characterLevelEmpty": "等待等级",
+        "gpsTitle": "GPS",
+        "roomEmpty": "等待场景",
+        "roomDescriptionEmpty": "等待区服返回当前场景。",
+        "roomExitsLabel": "出口已返回",
+        "storyTitle": "江湖见闻",
+        "storyFollowLabel": "跟随",
+        "storyEmpty": "连接后显示江湖见闻",
+        "commandTitle": "行事指令",
+        "topActionsTitle": "功能入口",
+        "mapTitle": "移动地图",
+        "chatTitle": "道友传音",
+        "chatEmpty": "暂无道友传音",
+        "chatInputHint": "写下一句道友传音",
+        "chatSendLabel": "传音"
+      }
+    }
 }

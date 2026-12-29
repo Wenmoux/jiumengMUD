@@ -158,7 +158,9 @@ class MudSnapshot {
         final rawActions = event.data['actions'];
         nextPopups.add(
           MudPopup(
-            id: event.fields['id'] ?? event.source,
+            id:
+                event.fields['id'] ??
+                '${event.source}:${event.receivedAt?.microsecondsSinceEpoch ?? nextPopups.length}',
             title: event.fields['title'] ?? event.source,
             text: event.fields['text'] ?? event.text,
             kind: event.fields['type'] ?? 'info',
