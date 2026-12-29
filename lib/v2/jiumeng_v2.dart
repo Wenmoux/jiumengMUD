@@ -10,3 +10,4 @@ export 'session.dart';
 export 'terminal.dart';
 export 'transport.dart';
 export 'ui/mud_v2_workspace.dart';
+export 'wire.dart';

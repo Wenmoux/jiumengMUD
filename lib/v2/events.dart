@@ -89,6 +89,7 @@ class MudSnapshot {
     this.inventory = const [],
     this.chats = const [],
     this.popups = const [],
+    this.quickCommands = const [],
     this.terminalLines = const [],
     this.events = const [],
     this.room,
@@ -105,6 +106,7 @@ class MudSnapshot {
   final List<MudInventoryItem> inventory;
   final List<MudChatMessage> chats;
   final List<MudPopup> popups;
+  final List<MudCommand> quickCommands;
   final List<MudTerminalLine> terminalLines;
   final List<MudEvent> events;
   final MudRoomSnapshot? room;
@@ -119,6 +121,7 @@ class MudSnapshot {
     final nextInventory = [...inventory];
     final nextChats = [...chats];
     final nextPopups = [...popups];
+    final nextQuickCommands = [...quickCommands];
     final nextLines = [...terminalLines, ...lines];
     final nextEvents = [...events, ...incomingEvents];
     MudRoomSnapshot? nextRoom = room;
@@ -152,24 +155,47 @@ class MudSnapshot {
         nextInventory.add(item);
       }
       if (event.kind == MudEventKind.popup) {
+        final rawActions = event.data['actions'];
         nextPopups.add(
           MudPopup(
             id: event.fields['id'] ?? event.source,
             title: event.fields['title'] ?? event.source,
             text: event.fields['text'] ?? event.text,
             kind: event.fields['type'] ?? 'info',
+            actions: rawActions is List
+                ? [
+                    for (final item in rawActions)
+                      if (item is Map)
+                        MudCommand.fromJson(
+                          Map<String, dynamic>.from(item),
+                        ),
+                  ]
+                : const [],
           ),
         );
       }
+      if (event.kind == MudEventKind.shortcuts) {
+        final rawItems = event.data['items'];
+        final commands = <MudCommand>[];
+        if (rawItems is List) {
+          for (final item in rawItems) {
+            if (item is! Map) continue;
+            commands.add(MudCommand.fromJson(Map<String, dynamic>.from(item)));
+          }
+        }
+        if (event.data['replace'] == true) nextQuickCommands.clear();
+        nextQuickCommands.addAll(commands);
+      }
       if (event.kind == MudEventKind.room) {
+        final current = nextRoom ?? const MudRoomSnapshot();
         final rawExits = event.data['exits'];
         nextRoom = MudRoomSnapshot(
-          id: event.fields['id'] ?? '',
-          name: event.fields['name'] ?? '',
-          description: event.fields['description'] ?? event.text,
+          id: event.fields['id'] ?? current.id,
+          name: event.fields['name'] ?? current.name,
+          description: event.fields['description'] ?? current.description,
           exits: rawExits is List
               ? rawExits.map((item) => '$item').toList(growable: false)
-              : const [],
+              : current.exits,
         );
       }
     }
@@ -179,6 +205,7 @@ class MudSnapshot {
       inventory: List.unmodifiable(_tail(nextInventory, maxInventory)),
       chats: List.unmodifiable(_tail(nextChats, maxChats)),
       popups: List.unmodifiable(_tail(nextPopups, maxPopups)),
+      quickCommands: List.unmodifiable(nextQuickCommands),
       terminalLines: List.unmodifiable(_tail(nextLines, maxTerminalLines)),
       events: List.unmodifiable(_tail(nextEvents, maxEvents)),
       room: nextRoom,
@@ -193,6 +220,7 @@ class MudSnapshot {
       inventory: inventory,
       chats: chats,
       popups: popups,
+      quickCommands: quickCommands,
       terminalLines: List.unmodifiable(
         _tail([
           ...terminalLines,

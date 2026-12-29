@@ -7,6 +7,7 @@ import 'parser.dart';
 import 'protocol.dart';
 import 'terminal.dart';
 import 'transport.dart';
+import 'wire.dart';
 
 enum MudSessionPhase { idle, connecting, connected, closing, closed, failed }
 
@@ -14,12 +15,14 @@ class MudSessionEngine {
   MudSessionEngine(this.profile)
     : _decoder = decoderFor(profile.encoding),
       _parser = MudParser(profile.parsers),
-      _terminal = MudAnsiTerminal();
+      _terminal = MudAnsiTerminal(),
+      _wire = MudWireParser(profile);
 
   final MudServerProfile profile;
   final MudTextDecoder _decoder;
   final MudParser _parser;
   final MudAnsiTerminal _terminal;
+  final MudWireParser _wire;
   final _frames = StreamController<MudFrame>.broadcast();
   final _phases = StreamController<MudSessionPhase>.broadcast();
   final _errors = StreamController<Object>.broadcast();
@@ -85,12 +88,16 @@ class MudSessionEngine {
   Future<void> sendCommand(String command) {
     final value = command.trim();
     if (value.isEmpty) return Future.value();
+    return _sendBytes(encodeCommand(value));
+  }
+
+  Future<void> _sendBytes(Uint8List bytes) {
     _sendTail = _sendTail.then((_) async {
       final transport = _transport;
       if (transport == null || !transport.isConnected) {
         throw StateError('会话尚未连接');
       }
-      await transport.send(encodeCommand(value));
+      await transport.send(bytes);
     });
     return _sendTail;
   }
@@ -99,21 +106,35 @@ class MudSessionEngine {
     _ensureOpen();
     if (bytes.isEmpty) return;
     final now = receivedAt ?? DateTime.now();
-    final text = _decoder.decode(bytes);
-    final lines = _terminal.append(text);
-    final cleanText = MudAnsiTerminal.stripAnsi(text);
-    final events = _parser.parse(cleanText, receivedAt: now);
-    _snapshot = _snapshot.apply(events, lines: lines);
-    _frames.add(
-      MudFrame(
-        text: text,
-        cleanText: cleanText,
-        events: events,
-        lines: lines,
-        snapshot: _snapshot,
-        receivedAt: now,
-      ),
-    );
+    for (final wireFrame in _wire.push(bytes, receivedAt: now)) {
+      for (final response in wireFrame.responses) {
+        unawaited(_sendBytes(response).catchError((error) {
+          if (!_errors.isClosed) _errors.add(error);
+        }));
+      }
+
+      final isText = wireFrame.kind == MudWireFrameKind.text;
+      final text = isText ? wireFrame.text : wireFrame.displayText;
+      final cleanText = isText
+          ? MudAnsiTerminal.stripAnsi(wireFrame.text)
+          : wireFrame.cleanText;
+      final lines = text.isEmpty ? const <MudTerminalLine>[] : _terminal.append(text);
+      final events = isText
+          ? _parser.parse(cleanText, receivedAt: now)
+          : wireFrame.events;
+      if (lines.isEmpty && events.isEmpty) continue;
+      _snapshot = _snapshot.apply(events, lines: lines);
+      _frames.add(
+        MudFrame(
+          text: text,
+          cleanText: cleanText,
+          events: events,
+          lines: lines,
+          snapshot: _snapshot,
+          receivedAt: now,
+        ),
+      );
+    }
   }
 
   void feedText(String text, {DateTime? receivedAt}) {

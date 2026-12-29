@@ -16,6 +16,7 @@ flutter run
 - `lib/v2/terminal.dart` 处理 ANSI 控制序列、分片输入和行尾。
 - `lib/v2/parser.dart` 用正则把 ANSI 文本转成统一事件。
 - `lib/v2/events.dart` 保存属性、背包、聊天、房间、弹窗和终端快照。
+- `lib/v2/wire.dart` 过滤 Telnet/IAC，解析 GMCP、ZJ 数字帧和 JSON 帧，再映射为统一事件。
 - `lib/v2/session.dart` 负责单个连接。每个会话拥有独立快照、自动化队列和插件运行时。
 - `lib/v2/ui/mud_v2_workspace.dart` 提供统一工作台、传统终端和快捷命令界面。
 - `lib/v2/remote_platform_io.dart` 提供本机随机端口网页入口和 Cloudflare Tunnel 尝试。
@@ -122,6 +123,16 @@ flutter run
 - `transform` 支持 `trim`、`lower`、`upper`、`integer` 和 `collapseSpaces`。
 
 ANSI、GBK、UTF-8 和 ZJ 配置都进入同一个 `MudEvent` 模型。UI 不按区服复制页面。
+
+### 协议帧层
+
+协议输入先经过 `MudWireParser`。它支持 TCP 分片、Telnet 协商、GMCP 子协商、ZJ `ESC + 三位编号` 帧和没有换行的 JSON 对象帧。
+
+- Telnet `IAC WILL/WONT/DO/DONT` 不进入终端，GMCP 选项会自动完成必要协商。
+- GMCP `Char.Vitals`、`Room.Info`、`Char.Items.List` 和频道消息映射为属性、房间、背包和聊天事件。
+- ZJ `002`、`003`、`004`、`006`、`012`、`021`、`100` 和常见弹窗编号映射为房间、出口、属性、快捷命令、聊天和弹窗事件。
+- ZJ JSON `beibao_system`、`myscore`、`room`、`chat`、`Char.Vitals` 等结构化消息进入同一快照。
+- 结构化背包与 ANSI 正则背包都使用 `MudInventoryItem`，显示层不会根据协议改变卡片尺寸。
 
 ### 面板字段
 

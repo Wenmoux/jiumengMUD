@@ -25,9 +25,15 @@ class _TerminalColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final commands =
-        profile?.commands.where((item) => item.visible).toList() ??
-        const <MudCommand>[];
+    final commands = <MudCommand>[];
+    final commandIds = <String>{};
+    for (final command in [
+      ...snapshot.quickCommands,
+      ...?profile?.commands,
+    ]) {
+      if (!command.visible || !commandIds.add(command.id)) continue;
+      commands.add(command);
+    }
     return Column(
       children: [
         Expanded(

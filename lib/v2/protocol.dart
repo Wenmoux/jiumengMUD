@@ -20,6 +20,7 @@ enum MudEventKind {
   chat,
   popup,
   room,
+  shortcuts,
   prompt,
   telnet,
   unknown,

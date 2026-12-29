@@ -139,6 +139,15 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
         for (final item in snapshot.inventory)
           {'id': item.id, 'name': item.name, 'count': item.count},
       ],
+      'quickCommands': [
+        for (final command in snapshot.quickCommands)
+          {
+            'id': command.id,
+            'label': command.label,
+            'command': command.command,
+            'group': command.group,
+          },
+      ],
       'chats': [
         for (final chat in snapshot.chats)
           {'channel': chat.channel, 'sender': chat.sender, 'text': chat.text},
@@ -158,6 +167,15 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       'inventory': [
         for (final item in snapshot.inventory)
           {'id': item.id, 'name': item.name, 'count': item.count},
+      ],
+      'quickCommands': [
+        for (final command in snapshot.quickCommands)
+          {
+            'id': command.id,
+            'label': command.label,
+            'command': command.command,
+            'group': command.group,
+          },
       ],
       'chats': [
         for (final chat in snapshot.chats)
