@@ -206,6 +206,9 @@ class MudSessionRegistry {
     _phaseSubscriptions[id] = session.phases.listen(
       (phase) => _updates.add(MudSessionUpdate(id, phase: phase)),
     );
+    if (!_updates.isClosed) {
+      _updates.add(MudSessionUpdate(id, sessionChanged: true));
+    }
   }
 
   Future<void> remove(String id) async {
@@ -213,6 +216,9 @@ class MudSessionRegistry {
     await _phaseSubscriptions.remove(id)?.cancel();
     final session = _sessions.remove(id);
     if (session != null) await session.dispose();
+    if (!_updates.isClosed) {
+      _updates.add(MudSessionUpdate(id, sessionChanged: true));
+    }
   }
 
   Future<void> dispose() async {
@@ -224,9 +230,15 @@ class MudSessionRegistry {
 }
 
 class MudSessionUpdate {
-  const MudSessionUpdate(this.id, {this.frame, this.phase});
+  const MudSessionUpdate(
+    this.id, {
+    this.frame,
+    this.phase,
+    this.sessionChanged = false,
+  });
 
   final String id;
   final MudFrame? frame;
   final MudSessionPhase? phase;
+  final bool sessionChanged;
 }

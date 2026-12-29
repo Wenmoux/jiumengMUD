@@ -87,6 +87,8 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
         socket.add(jsonEncode(_frameJson(update.id, frame)));
       } else if (update.phase != null) {
         socket.add(jsonEncode(_sessionListJson()));
+      } else if (update.sessionChanged) {
+        socket.add(jsonEncode(_sessionListJson()));
       }
     });
     socket.add(jsonEncode(_sessionListJson()));

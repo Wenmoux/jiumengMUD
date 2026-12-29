@@ -40,13 +40,18 @@ class _MudSessionEntry {
   String? error;
   bool refreshQueued = false;
 
-  Future<void> dispose() async {
+  Future<void> disposeRuntime() async {
     await automation.dispose();
     plugins.clear();
     for (final subscription in subscriptions) {
       await subscription.cancel();
     }
     subscriptions.clear();
+  }
+
+  Future<void> dispose() async {
+    await disposeRuntime();
+    await engine.dispose();
   }
 }
 
@@ -75,7 +80,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   @override
   void dispose() {
     for (final session in _sessions.values) {
-      unawaited(session.dispose());
+      unawaited(session.disposeRuntime());
     }
     unawaited(_remote.stop());
     unawaited(_registry.dispose());
@@ -256,12 +261,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   Future<void> _closeSession(String id) async {
     final entry = _sessions.remove(id);
     if (entry == null) return;
-    await entry.automation.dispose();
-    entry.plugins.clear();
-    for (final subscription in entry.subscriptions) {
-      await subscription.cancel();
-    }
-    entry.subscriptions.clear();
+    await entry.disposeRuntime();
     await _registry.remove(id);
     if (_activeSessionId == id) {
       _activeSessionId = _sessions.isEmpty ? null : _sessions.keys.first;

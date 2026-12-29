@@ -75,6 +75,7 @@ class MudV2Workspace extends StatelessWidget {
                     snapshot: snapshot,
                     profile: profile,
                     theme: theme,
+                    showQuickCommands: layout.showQuickCommands,
                     onCommand: onCommand,
                   );
                 }
@@ -86,6 +87,7 @@ class MudV2Workspace extends StatelessWidget {
                           snapshot: snapshot,
                           profile: profile,
                           theme: theme,
+                          showQuickCommands: layout.showQuickCommands,
                           onCommand: onCommand,
                         ),
                       ),
@@ -108,6 +110,7 @@ class MudV2Workspace extends StatelessWidget {
                         snapshot: snapshot,
                         profile: profile,
                         theme: theme,
+                        showQuickCommands: layout.showQuickCommands,
                         onCommand: onCommand,
                       ),
                     ),
@@ -319,12 +322,14 @@ class _TerminalColumn extends StatelessWidget {
     required this.snapshot,
     required this.profile,
     required this.theme,
+    required this.showQuickCommands,
     this.onCommand,
   });
 
   final MudSnapshot snapshot;
   final MudServerProfile? profile;
   final MudTerminalTheme theme;
+  final bool showQuickCommands;
   final ValueChanged<String>? onCommand;
 
   @override
@@ -357,7 +362,7 @@ class _TerminalColumn extends StatelessWidget {
             ),
           ),
         ),
-        if (commands.isNotEmpty)
+        if (showQuickCommands && commands.isNotEmpty)
           _QuickCommandBar(commands: commands, onCommand: onCommand),
         _CommandInput(onCommand: onCommand),
       ],
@@ -519,19 +524,29 @@ class _SidePanels extends StatelessWidget {
   Widget build(BuildContext context) {
     final tabs = <Widget>[];
     final views = <Widget>[];
-    if (layout.showAttributes) {
+    bool panelVisible(String id, String kind) {
+      final configured = profile?.panels ?? const <MudPanelDefinition>[];
+      if (configured.isEmpty) return true;
+      return configured.any((item) {
+        if (!item.visible) return false;
+        if (item.id == id || item.kind == kind) return true;
+        return kind == 'attributes' &&
+            (item.kind == 'fields' || item.kind == 'status');
+      });
+    }
+    if (layout.showAttributes && panelVisible('attributes', 'attributes')) {
       tabs.add(const Tab(text: '属性'));
       views.add(_AttributesView(snapshot: snapshot, profile: profile));
     }
-    if (layout.showInventory) {
+    if (layout.showInventory && panelVisible('inventory', 'inventory')) {
       tabs.add(const Tab(text: '背包'));
       views.add(_InventoryView(snapshot: snapshot));
     }
-    if (layout.showChat) {
+    if (layout.showChat && panelVisible('chat', 'chat')) {
       tabs.add(const Tab(text: '聊天'));
       views.add(_ChatView(snapshot: snapshot));
     }
-    if (layout.showRoom) {
+    if (layout.showRoom && panelVisible('room', 'room')) {
       tabs.add(const Tab(text: '房间'));
       views.add(_RoomView(snapshot: snapshot, onCommand: onCommand));
     }
