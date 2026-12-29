@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          flutter analyze --machine > analyze.machine.json 2>&1
+          dart analyze --format machine > analyze.machine.json 2>&1
           analyze_status=$?
           python - <<'PY'
           import json
