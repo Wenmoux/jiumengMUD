@@ -56,16 +56,38 @@ jobs:
       - name: Static analysis
         shell: bash
         run: |
-          set -o pipefail
-          flutter analyze 2>&1 | tee analyze.log
-          exit ${PIPESTATUS[0]}
+          set +e
+          flutter analyze --machine > analyze.machine.json 2>&1
+          analyze_status=$?
+          python - <<'PY'
+          import json
+
+          with open('analyze.machine.json', encoding='utf-8') as stream:
+              for line in stream:
+                  try:
+                      issue = json.loads(line)
+                  except json.JSONDecodeError:
+                      continue
+                  if issue.get('type') != 'issue':
+                      continue
+                  level = 'error' if issue.get('kind') == 'error' else 'warning'
+                  path = issue.get('path', '')
+                  line_number = issue.get('startLine', 1)
+                  column = issue.get('startColumn', 1)
+                  message = issue.get('problemMessage', 'Flutter analysis issue')
+                  print(
+                      f'::{level} file={path},line={line_number},col={column}::{message}'
+                  )
+          PY
+          cat analyze.machine.json
+          exit $analyze_status
 
       - name: Upload analysis log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: jiumeng-analysis-log
-          path: analyze.log
+          path: analyze.machine.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -73,9 +95,9 @@ jobs:
         if: always()
         shell: bash
         run: |
-          if [[ -f analyze.log ]]; then
+          if [[ -f analyze.machine.json ]]; then
             echo '### flutter analyze output' >> "$GITHUB_STEP_SUMMARY"
-            cat analyze.log >> "$GITHUB_STEP_SUMMARY"
+            cat analyze.machine.json >> "$GITHUB_STEP_SUMMARY"
           fi
 
   windows:
