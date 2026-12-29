@@ -11,6 +11,7 @@ import '../protocol.dart';
 import '../session.dart';
 
 part 'mud_chrome.dart';
+part 'mud_left_panels.dart';
 part 'mud_terminal.dart';
 part 'mud_panels.dart';
 
@@ -91,7 +92,12 @@ class MudV2Workspace extends StatelessWidget {
                     onCommand: onCommand,
                   );
                 }
-                if (constraints.maxWidth < 820) {
+                final wideWorkbench =
+                    constraints.maxWidth >=
+                    1040 +
+                        (layout.showLeftPanel ? layout.leftPanelWidth : 0) +
+                        (layout.showRightPanel ? layout.rightPanelWidth : 0);
+                if (!wideWorkbench && constraints.maxWidth < 820) {
                   return Column(
                     children: [
                       Expanded(
@@ -117,8 +123,45 @@ class MudV2Workspace extends StatelessWidget {
                     ],
                   );
                 }
+                if (!wideWorkbench) {
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: _TerminalColumn(
+                          snapshot: snapshot,
+                          profile: profile,
+                          theme: theme,
+                          palette: palette,
+                          showQuickCommands: layout.showQuickCommands,
+                          onCommand: onCommand,
+                        ),
+                      ),
+                      if (layout.showRightPanel)
+                        SizedBox(
+                          width: layout.rightPanelWidth.toDouble(),
+                          child: _SidePanels(
+                            snapshot: snapshot,
+                            profile: profile,
+                            layout: layout,
+                            palette: palette,
+                            onCommand: onCommand,
+                          ),
+                        ),
+                    ],
+                  );
+                }
                 return Row(
                   children: [
+                    if (layout.showLeftPanel)
+                      SizedBox(
+                        width: layout.leftPanelWidth.toDouble(),
+                        child: _LeftPanels(
+                          snapshot: snapshot,
+                          profile: profile,
+                          palette: palette,
+                          onCommand: onCommand,
+                        ),
+                      ),
                     Expanded(
                       child: _TerminalColumn(
                         snapshot: snapshot,
@@ -129,16 +172,17 @@ class MudV2Workspace extends StatelessWidget {
                         onCommand: onCommand,
                       ),
                     ),
-                    SizedBox(
-                      width: layout.rightPanelWidth.toDouble(),
-                      child: _SidePanels(
-                        snapshot: snapshot,
-                        profile: profile,
-                        layout: layout,
-                        palette: palette,
-                        onCommand: onCommand,
+                    if (layout.showRightPanel)
+                      SizedBox(
+                        width: layout.rightPanelWidth.toDouble(),
+                        child: _SidePanels(
+                          snapshot: snapshot,
+                          profile: profile,
+                          layout: layout,
+                          palette: palette,
+                          onCommand: onCommand,
+                        ),
                       ),
-                    ),
                   ],
                 );
               },

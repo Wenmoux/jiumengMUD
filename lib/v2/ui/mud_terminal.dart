@@ -130,22 +130,27 @@ class _TerminalOutput extends StatelessWidget {
         ),
       );
     }
-    return ListView.builder(
-      reverse: true,
-      padding: EdgeInsets.fromLTRB(12, compact ? 6 : 12, 12, 12),
-      itemCount: lines.length,
-      itemBuilder: (context, index) {
-        final line = lines[lines.length - index - 1];
-        return SelectableText(
-          line.text,
-          style: TextStyle(
-            color: textColor,
-            fontFamily: 'monospace',
-            fontSize: compact ? 12 : 13,
-            height: compact ? 1.18 : 1.35,
+    return SelectionArea(
+      child: ListView.builder(
+        reverse: true,
+        cacheExtent: 240,
+        padding: EdgeInsets.fromLTRB(12, compact ? 6 : 12, 12, 12),
+        itemCount: lines.length,
+        itemBuilder: (context, index) {
+          final line = lines[lines.length - index - 1];
+          return RepaintBoundary(
+            child: Text(
+              line.text,
+              style: TextStyle(
+                color: textColor,
+                fontFamily: 'monospace',
+                fontSize: compact ? 12 : 13,
+                height: compact ? 1.18 : 1.35,
+              ),
+            ),
           ),
-        );
-      },
+        },
+      ),
     );
   }
 }

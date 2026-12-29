@@ -25,35 +25,58 @@ class _SidePanels extends StatelessWidget {
   Widget build(BuildContext context) {
     final tabs = <Widget>[];
     final views = <Widget>[];
+    MudPanelDefinition? panelFor(String id, String kind) => _panelFor(
+      profile,
+      region: 'right',
+      ids: {id},
+      kinds: kind == 'attributes'
+          ? {'attributes', 'fields', 'status'}
+          : {kind},
+    );
+
     bool panelVisible(String id, String kind) {
       final configured = profile?.panels ?? const <MudPanelDefinition>[];
       if (configured.isEmpty) return true;
-      return configured.any((item) {
-        if (!item.visible) return false;
-        if (item.id == id || item.kind == kind) return true;
-        return kind == 'attributes' &&
-            (item.kind == 'fields' || item.kind == 'status');
-      });
+      if (panelFor(id, kind) != null) return true;
+      return kind == 'room' &&
+          !configured.any(
+            (item) => item.id == 'room' || item.kind == 'room',
+          );
     }
 
     if (layout.showAttributes && panelVisible('attributes', 'attributes')) {
-      tabs.add(const Tab(text: '属性'));
+      final panel = panelFor('attributes', 'attributes');
+      tabs.add(Tab(text: panel?.title ?? '属性'));
       views.add(
-        _AttributesView(snapshot: snapshot, profile: profile, palette: palette),
+        _AttributesView(
+          snapshot: snapshot,
+          config: panel,
+          palette: palette,
+        ),
       );
     }
     if (layout.showInventory && panelVisible('inventory', 'inventory')) {
-      tabs.add(const Tab(text: '背包'));
-      views.add(_InventoryView(snapshot: snapshot, palette: palette));
+      final panel = panelFor('inventory', 'inventory');
+      tabs.add(Tab(text: panel?.title ?? '背包'));
+      views.add(
+        _InventoryView(snapshot: snapshot, config: panel, palette: palette),
+      );
     }
     if (layout.showChat && panelVisible('chat', 'chat')) {
-      tabs.add(const Tab(text: '聊天'));
-      views.add(_ChatView(snapshot: snapshot, palette: palette));
+      final panel = panelFor('chat', 'chat');
+      tabs.add(Tab(text: panel?.title ?? '聊天'));
+      views.add(_ChatView(snapshot: snapshot, config: panel, palette: palette));
     }
     if (layout.showRoom && panelVisible('room', 'room')) {
-      tabs.add(const Tab(text: '房间'));
+      final panel = panelFor('room', 'room');
+      tabs.add(Tab(text: panel?.title ?? '房间'));
       views.add(
-        _RoomView(snapshot: snapshot, palette: palette, onCommand: onCommand),
+        _RoomView(
+          snapshot: snapshot,
+          config: panel,
+          palette: palette,
+          onCommand: onCommand,
+        ),
       );
     }
     if (tabs.isEmpty) return const SizedBox.shrink();
@@ -93,35 +116,36 @@ class _SidePanels extends StatelessWidget {
 class _AttributesView extends StatelessWidget {
   const _AttributesView({
     required this.snapshot,
-    required this.profile,
+    required this.config,
     required this.palette,
   });
 
   final MudSnapshot snapshot;
-  final MudServerProfile? profile;
+  final MudPanelDefinition? config;
   final _MudChromePalette palette;
 
   @override
   Widget build(BuildContext context) {
-    final configured =
-        profile?.panels
-            .where((item) => item.kind == 'attributes' || item.kind == 'fields')
-            .expand((item) => item.fields)
-            .where((item) => item.visible)
-            .toList() ??
+    final configured = config?.fields.where((item) => item.visible).toList() ??
         const <MudPanelField>[];
     final entries = configured.isEmpty
-        ? snapshot.attributes.entries.toList()
+        ? snapshot.attributes.entries.take(config?.maxItems ?? 200).toList()
         : [
             for (final field in configured)
-              MapEntry(field.label, snapshot.attributes[field.key] ?? '—'),
+              MapEntry(
+                field.label,
+                _attributeValue(snapshot.attributes, field.key).isEmpty
+                    ? '—'
+                    : _attributeValue(snapshot.attributes, field.key),
+              ),
           ];
     if (entries.isEmpty) return const _EmptyPanel(text: '等待属性解析');
+    final columns = config?.columns ?? 2;
     return GridView.builder(
       padding: const EdgeInsets.all(8),
       itemCount: entries.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
         mainAxisSpacing: 5,
         crossAxisSpacing: 5,
         childAspectRatio: 1.8,
@@ -165,25 +189,31 @@ class _AttributesView extends StatelessWidget {
 }
 
 class _InventoryView extends StatelessWidget {
-  const _InventoryView({required this.snapshot, required this.palette});
+  const _InventoryView({
+    required this.snapshot,
+    required this.config,
+    required this.palette,
+  });
 
   final MudSnapshot snapshot;
+  final MudPanelDefinition? config;
   final _MudChromePalette palette;
 
   @override
   Widget build(BuildContext context) {
-    if (snapshot.inventory.isEmpty) return const _EmptyPanel(text: '等待背包解析');
+    final items = snapshot.inventory.take(config?.maxItems ?? 5000).toList();
+    if (items.isEmpty) return const _EmptyPanel(text: '等待背包解析');
     return GridView.builder(
       padding: const EdgeInsets.all(8),
-      itemCount: snapshot.inventory.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
+      itemCount: items.length,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: config?.columns ?? 2,
         mainAxisSpacing: 5,
         crossAxisSpacing: 5,
         childAspectRatio: 1.9,
       ),
       itemBuilder: (context, index) {
-        final item = snapshot.inventory[index];
+        final item = items[index];
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
           decoration: BoxDecoration(
@@ -231,20 +261,26 @@ class _InventoryView extends StatelessWidget {
 }
 
 class _ChatView extends StatelessWidget {
-  const _ChatView({required this.snapshot, required this.palette});
+  const _ChatView({
+    required this.snapshot,
+    required this.config,
+    required this.palette,
+  });
 
   final MudSnapshot snapshot;
+  final MudPanelDefinition? config;
   final _MudChromePalette palette;
 
   @override
   Widget build(BuildContext context) {
-    if (snapshot.chats.isEmpty) return const _EmptyPanel(text: '等待聊天消息');
+    final messages = snapshot.chats.take(config?.maxItems ?? 200).toList();
+    if (messages.isEmpty) return const _EmptyPanel(text: '等待聊天消息');
     return ListView.builder(
       reverse: true,
       padding: const EdgeInsets.all(10),
-      itemCount: snapshot.chats.length,
+      itemCount: messages.length,
       itemBuilder: (context, index) {
-        final message = snapshot.chats[snapshot.chats.length - index - 1];
+        final message = messages[messages.length - index - 1];
         final sender = message.sender == null ? '' : '${message.sender}：';
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
@@ -264,11 +300,13 @@ class _ChatView extends StatelessWidget {
 class _RoomView extends StatelessWidget {
   const _RoomView({
     required this.snapshot,
+    required this.config,
     required this.palette,
     this.onCommand,
   });
 
   final MudSnapshot snapshot;
+  final MudPanelDefinition? config;
   final _MudChromePalette palette;
   final ValueChanged<String>? onCommand;
 
@@ -300,7 +338,7 @@ class _RoomView extends StatelessWidget {
             spacing: 4,
             runSpacing: 4,
             children: [
-              for (final exit in room.exits)
+              for (final exit in room.exits.take(config?.maxItems ?? 8))
                 ActionChip(
                   label: Text(exit),
                   backgroundColor: palette.terminal,

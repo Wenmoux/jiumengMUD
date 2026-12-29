@@ -328,6 +328,7 @@ class MudPanelDefinition {
     required this.id,
     required this.title,
     required this.kind,
+    this.region = 'right',
     this.fields = const [],
     this.columns = 1,
     this.maxItems = 200,
@@ -338,6 +339,7 @@ class MudPanelDefinition {
   final String id;
   final String title;
   final String kind;
+  final String region;
   final List<MudPanelField> fields;
   final int columns;
   final int maxItems;
@@ -353,6 +355,9 @@ class MudPanelDefinition {
       id: id,
       title: _text(json['title'], id),
       kind: _text(json['kind'], 'fields'),
+      region: _text(json['region'], _text(json['side'], 'right'))
+          .trim()
+          .toLowerCase(),
       fields: List.unmodifiable(fields),
       columns: _boundedInt(json['columns'], 1, 1, 4),
       maxItems: _boundedInt(json['maxItems'], 200, 1, 5000),
@@ -448,7 +453,10 @@ class MudPluginDefinition {
 
 class MudLayoutDefinition {
   const MudLayoutDefinition({
+    this.leftPanelWidth = 238,
     this.rightPanelWidth = 300,
+    this.showLeftPanel = true,
+    this.showRightPanel = true,
     this.showAttributes = true,
     this.showInventory = true,
     this.showChat = true,
@@ -456,7 +464,10 @@ class MudLayoutDefinition {
     this.showQuickCommands = true,
   });
 
+  final int leftPanelWidth;
   final int rightPanelWidth;
+  final bool showLeftPanel;
+  final bool showRightPanel;
   final bool showAttributes;
   final bool showInventory;
   final bool showChat;
@@ -465,7 +476,10 @@ class MudLayoutDefinition {
 
   factory MudLayoutDefinition.fromJson(Map<String, dynamic> json) {
     return MudLayoutDefinition(
+      leftPanelWidth: _boundedInt(json['leftPanelWidth'], 238, 190, 360),
       rightPanelWidth: _boundedInt(json['rightPanelWidth'], 300, 220, 520),
+      showLeftPanel: _boolean(json['showLeftPanel'], true),
+      showRightPanel: _boolean(json['showRightPanel'], true),
       showAttributes: _boolean(json['showAttributes'], true),
       showInventory: _boolean(json['showInventory'], true),
       showChat: _boolean(json['showChat'], true),

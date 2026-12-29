@@ -40,7 +40,8 @@ flutter run
 - 顶部是旧梦品牌、当前区服、连接状态和工作区操作。
 - 中央是原文终端。终端保持等宽文字、可选择复制和高频输出习惯。
 - 终端下方是区服配置提供的快捷命令。命令按 `group` 分组，按钮只负责发送命令。
-- 右侧是统一面板。属性、背包、聊天和房间使用同一套尺寸、边框和滚动规则。
+- 宽屏工作台是左、中、右三栏。左侧显示人物状态、房间摘要和快捷命令，中间是原文终端，右侧是属性、背包、聊天和房间面板。
+- 中等宽度保留中央终端和右侧面板。窄屏把右侧面板放到终端下方，纯终端模式隐藏两侧面板。
 - 最底部是命令输入框。输入命令后按 Enter 或发送按钮执行。
 
 `jiumeng` 和 `jiumengDark` 使用旧梦宣纸、棕红印章、青绿色辅助色、黑金层次和细边框面板。`classic` 只改变颜色与密度，保留同一套终端、快捷命令、右侧面板和底部输入结构。
@@ -87,7 +88,7 @@ flutter run
 | `panels` | object 或 array | 属性、背包、聊天、房间等面板定义。 |
 | `automations` | array | 触发器、别名和定时器。旧字段 `triggers` 仍可读取。 |
 | `plugins` | array | Lua 插件定义。旧字段 `scripts` 仍可读取。 |
-| `layout` | object | `rightPanelWidth`、`showAttributes`、`showInventory`、`showChat`、`showRoom`。 |
+| `layout` | object | `leftPanelWidth`、`rightPanelWidth`、`showLeftPanel`、`showRightPanel`、`showAttributes`、`showInventory`、`showChat`、`showRoom`、`showQuickCommands`。 |
 
 `endpoint` 也可以写在顶层，使用 `ip` 作为 `host` 的兼容字段。
 
@@ -141,6 +142,9 @@ ANSI、GBK、UTF-8 和 ZJ 配置都进入同一个 `MudEvent` 模型。UI 不按
   "status": {
     "title": "人物属性",
     "kind": "fields",
+    "region": "left",
+    "columns": 1,
+    "maxItems": 12,
     "fields": [
       { "key": "hp", "label": "气血" },
       { "key": "cultivation", "label": "修为" },
@@ -151,6 +155,8 @@ ANSI、GBK、UTF-8 和 ZJ 配置都进入同一个 `MudEvent` 模型。UI 不按
 ```
 
 属性名称由区服 JSON 决定。不同区服可以使用不同字段名，但统一显示在同一个属性面板。
+
+面板 `region` 使用 `left` 或 `right`。`left` 面板用于人物状态、房间摘要和快捷命令，`right` 面板进入右侧标签页。`columns` 控制属性或背包网格列数，`maxItems` 限制面板最多渲染的条目数。未配置左侧面板时，工作台仍提供通用人物状态卡和房间摘要。
 
 ## 自动化
 
