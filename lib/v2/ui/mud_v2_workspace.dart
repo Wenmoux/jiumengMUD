@@ -1,8 +1,18 @@
+/*
+ * [INPUT]: MudSnapshot、MudServerProfile 与当前会话状态。
+ * [OUTPUT]: 统一 MUD 工作区，提供终端、快捷命令、右侧面板和底部输入。
+ * [POS]: V2 应用的工作区入口。主题、终端和面板实现位于同一 Dart library 的 part 文件。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 import 'package:flutter/material.dart';
 
 import '../events.dart';
 import '../protocol.dart';
 import '../session.dart';
+
+part 'mud_chrome.dart';
+part 'mud_terminal.dart';
+part 'mud_panels.dart';
 
 class MudV2Workspace extends StatelessWidget {
   const MudV2Workspace({
@@ -45,9 +55,9 @@ class MudV2Workspace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final layout = profile?.layout ?? const MudLayoutDefinition();
-    final colorScheme = Theme.of(context).colorScheme;
+    final palette = _MudChromePalette.from(context, theme);
     return ColoredBox(
-      color: colorScheme.surface,
+      color: palette.shell,
       child: Column(
         children: [
           _WorkspaceToolbar(
@@ -57,6 +67,7 @@ class MudV2Workspace extends StatelessWidget {
             theme: theme,
             error: error,
             sessions: sessions,
+            palette: palette,
             onConnect: onConnect,
             onDisconnect: onDisconnect,
             onModeChanged: onModeChanged,
@@ -75,6 +86,7 @@ class MudV2Workspace extends StatelessWidget {
                     snapshot: snapshot,
                     profile: profile,
                     theme: theme,
+                    palette: palette,
                     showQuickCommands: layout.showQuickCommands,
                     onCommand: onCommand,
                   );
@@ -87,6 +99,7 @@ class MudV2Workspace extends StatelessWidget {
                           snapshot: snapshot,
                           profile: profile,
                           theme: theme,
+                          palette: palette,
                           showQuickCommands: layout.showQuickCommands,
                           onCommand: onCommand,
                         ),
@@ -97,6 +110,7 @@ class MudV2Workspace extends StatelessWidget {
                           snapshot: snapshot,
                           profile: profile,
                           layout: layout,
+                          palette: palette,
                           onCommand: onCommand,
                         ),
                       ),
@@ -110,6 +124,7 @@ class MudV2Workspace extends StatelessWidget {
                         snapshot: snapshot,
                         profile: profile,
                         theme: theme,
+                        palette: palette,
                         showQuickCommands: layout.showQuickCommands,
                         onCommand: onCommand,
                       ),
@@ -120,6 +135,7 @@ class MudV2Workspace extends StatelessWidget {
                         snapshot: snapshot,
                         profile: profile,
                         layout: layout,
+                        palette: palette,
                         onCommand: onCommand,
                       ),
                     ),
@@ -155,6 +171,7 @@ class _WorkspaceToolbar extends StatelessWidget {
     required this.mode,
     required this.theme,
     required this.sessions,
+    required this.palette,
     this.error,
     this.onConnect,
     this.onDisconnect,
@@ -171,6 +188,7 @@ class _WorkspaceToolbar extends StatelessWidget {
   final MudViewMode mode;
   final MudTerminalTheme theme;
   final List<MudWorkspaceSession> sessions;
+  final _MudChromePalette palette;
   final String? error;
   final VoidCallback? onConnect;
   final VoidCallback? onDisconnect;
@@ -186,33 +204,73 @@ class _WorkspaceToolbar extends StatelessWidget {
     final connected = phase == MudSessionPhase.connected;
     final busy =
         phase == MudSessionPhase.connecting || phase == MudSessionPhase.closing;
-    final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: scheme.surfaceContainerHighest,
+      color: palette.toolbar,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 5),
         child: Row(
           children: [
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: palette.accent,
+                border: Border.all(color: palette.accent),
+                borderRadius: BorderRadius.circular(3),
+              ),
+              child: Text(
+                '旧梦',
+                style: TextStyle(
+                  color: palette.toolbar,
+                  fontFamily: 'serif',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    '旧梦 MUD',
+                    style: TextStyle(
+                      color: palette.accent,
+                      fontFamily: 'serif',
+                      fontSize: 16,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  Text(
+                    profile?.name ?? '选择区服',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: palette.muted, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
             Icon(
               connected ? Icons.circle : Icons.circle_outlined,
-              size: 12,
-              color: connected ? Colors.green : scheme.outline,
+              size: 11,
+              color: connected ? palette.secondary : palette.muted,
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                profile?.name ?? '选择区服',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
+            const SizedBox(width: 5),
+            Text(
+              connected ? '已连接' : phase == MudSessionPhase.connecting
+                  ? '连接中'
+                  : '未连接',
+              style: TextStyle(color: palette.muted, fontSize: 11),
             ),
             if (error != null)
               Tooltip(
                 message: error!,
                 child: Semantics(
                   label: '查看连接错误',
-                  child: Icon(Icons.error_outline, color: scheme.error),
+                  child: Icon(Icons.error_outline, color: palette.accent),
                 ),
               ),
             if (onOpenProfiles != null)
@@ -312,404 +370,6 @@ class _WorkspaceToolbar extends StatelessWidget {
               ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _TerminalColumn extends StatelessWidget {
-  const _TerminalColumn({
-    required this.snapshot,
-    required this.profile,
-    required this.theme,
-    required this.showQuickCommands,
-    this.onCommand,
-  });
-
-  final MudSnapshot snapshot;
-  final MudServerProfile? profile;
-  final MudTerminalTheme theme;
-  final bool showQuickCommands;
-  final ValueChanged<String>? onCommand;
-
-  @override
-  Widget build(BuildContext context) {
-    final commands =
-        profile?.commands.where((item) => item.visible).toList() ??
-        const <MudCommand>[];
-    final terminalColor = switch (theme) {
-      MudTerminalTheme.jiumeng => const Color(0xfffaf7f0),
-      MudTerminalTheme.jiumengDark => const Color(0xff171816),
-      MudTerminalTheme.classic => const Color(0xff101514),
-      MudTerminalTheme.clean => Theme.of(context).colorScheme.surface,
-      MudTerminalTheme.compact => const Color(0xff151719),
-    };
-    final textColor = switch (theme) {
-      MudTerminalTheme.jiumeng => const Color(0xff30332e),
-      MudTerminalTheme.jiumengDark => const Color(0xffe8e3d7),
-      MudTerminalTheme.clean => Theme.of(context).colorScheme.onSurface,
-      _ => const Color(0xffd7e5df),
-    };
-    return Column(
-      children: [
-        Expanded(
-          child: ColoredBox(
-            color: terminalColor,
-            child: _TerminalOutput(
-              snapshot: snapshot,
-              textColor: textColor,
-              compact: theme == MudTerminalTheme.compact,
-            ),
-          ),
-        ),
-        if (showQuickCommands && commands.isNotEmpty)
-          _QuickCommandBar(commands: commands, onCommand: onCommand),
-        _CommandInput(onCommand: onCommand),
-      ],
-    );
-  }
-}
-
-class _TerminalOutput extends StatelessWidget {
-  const _TerminalOutput({
-    required this.snapshot,
-    required this.textColor,
-    required this.compact,
-  });
-
-  final MudSnapshot snapshot;
-  final Color textColor;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final lines = snapshot.terminalLines;
-    if (lines.isEmpty) {
-      return Center(
-        child: Text(
-          '连接后显示服务器输出',
-          style: TextStyle(color: textColor.withValues(alpha: .6)),
-        ),
-      );
-    }
-    return ListView.builder(
-      reverse: true,
-      padding: EdgeInsets.fromLTRB(12, compact ? 6 : 12, 12, 12),
-      itemCount: lines.length,
-      itemBuilder: (context, index) {
-        final line = lines[lines.length - index - 1];
-        return SelectableText(
-          line.text,
-          style: TextStyle(
-            color: textColor,
-            fontFamily: 'monospace',
-            fontSize: compact ? 12 : 13,
-            height: compact ? 1.18 : 1.35,
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _CommandInput extends StatefulWidget {
-  const _CommandInput({this.onCommand});
-
-  final ValueChanged<String>? onCommand;
-
-  @override
-  State<_CommandInput> createState() => _CommandInputState();
-}
-
-class _CommandInputState extends State<_CommandInput> {
-  final _controller = TextEditingController();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _submit() {
-    final command = _controller.text.trim();
-    if (command.isEmpty) return;
-    widget.onCommand?.call(command);
-    _controller.clear();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-      child: TextField(
-        controller: _controller,
-        textInputAction: TextInputAction.send,
-        decoration: InputDecoration(
-          hintText: '输入命令',
-          prefixIcon: const Icon(Icons.chevron_right),
-          suffixIcon: IconButton(
-            tooltip: '执行命令',
-            onPressed: _submit,
-            icon: const Icon(Icons.send),
-          ),
-          isDense: true,
-          border: const OutlineInputBorder(),
-        ),
-        onSubmitted: (_) => _submit(),
-      ),
-    );
-  }
-}
-
-class _QuickCommandBar extends StatelessWidget {
-  const _QuickCommandBar({required this.commands, this.onCommand});
-
-  final List<MudCommand> commands;
-  final ValueChanged<String>? onCommand;
-
-  @override
-  Widget build(BuildContext context) {
-    final groups = <String, List<MudCommand>>{};
-    for (final command in commands) {
-      groups.putIfAbsent(command.group, () => []).add(command);
-    }
-    return Container(
-      height: 42,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainer,
-        border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
-      ),
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          for (final group in groups.entries) ...[
-            if (groups.length > 1)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, 8, 0),
-                child: Text(
-                  group.key,
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-              ),
-            for (final command in group.value)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: OutlinedButton(
-                  onPressed: () => onCommand?.call(command.command),
-                  child: Text(command.label),
-                ),
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _SidePanels extends StatelessWidget {
-  const _SidePanels({
-    required this.snapshot,
-    required this.profile,
-    required this.layout,
-    this.onCommand,
-  });
-
-  final MudSnapshot snapshot;
-  final MudServerProfile? profile;
-  final MudLayoutDefinition layout;
-  final ValueChanged<String>? onCommand;
-
-  @override
-  Widget build(BuildContext context) {
-    final tabs = <Widget>[];
-    final views = <Widget>[];
-    bool panelVisible(String id, String kind) {
-      final configured = profile?.panels ?? const <MudPanelDefinition>[];
-      if (configured.isEmpty) return true;
-      return configured.any((item) {
-        if (!item.visible) return false;
-        if (item.id == id || item.kind == kind) return true;
-        return kind == 'attributes' &&
-            (item.kind == 'fields' || item.kind == 'status');
-      });
-    }
-
-    if (layout.showAttributes && panelVisible('attributes', 'attributes')) {
-      tabs.add(const Tab(text: '属性'));
-      views.add(_AttributesView(snapshot: snapshot, profile: profile));
-    }
-    if (layout.showInventory && panelVisible('inventory', 'inventory')) {
-      tabs.add(const Tab(text: '背包'));
-      views.add(_InventoryView(snapshot: snapshot));
-    }
-    if (layout.showChat && panelVisible('chat', 'chat')) {
-      tabs.add(const Tab(text: '聊天'));
-      views.add(_ChatView(snapshot: snapshot));
-    }
-    if (layout.showRoom && panelVisible('room', 'room')) {
-      tabs.add(const Tab(text: '房间'));
-      views.add(_RoomView(snapshot: snapshot, onCommand: onCommand));
-    }
-    if (tabs.isEmpty) return const SizedBox.shrink();
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerLowest,
-      child: DefaultTabController(
-        length: tabs.length,
-        child: Column(
-          children: [
-            TabBar(tabs: tabs, isScrollable: true),
-            Expanded(child: TabBarView(children: views)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AttributesView extends StatelessWidget {
-  const _AttributesView({required this.snapshot, required this.profile});
-
-  final MudSnapshot snapshot;
-  final MudServerProfile? profile;
-
-  @override
-  Widget build(BuildContext context) {
-    final configured =
-        profile?.panels
-            .where((item) => item.kind == 'attributes' || item.kind == 'fields')
-            .expand((item) => item.fields)
-            .where((item) => item.visible)
-            .toList() ??
-        const <MudPanelField>[];
-    final entries = configured.isEmpty
-        ? snapshot.attributes.entries.toList()
-        : [
-            for (final field in configured)
-              MapEntry(field.label, snapshot.attributes[field.key] ?? '—'),
-          ];
-    if (entries.isEmpty) return const _EmptyPanel(text: '等待属性解析');
-    return ListView.separated(
-      padding: const EdgeInsets.all(10),
-      itemCount: entries.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (context, index) {
-        final entry = entries[index];
-        return ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: Text(entry.key),
-          trailing: Text(
-            entry.value,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _InventoryView extends StatelessWidget {
-  const _InventoryView({required this.snapshot});
-
-  final MudSnapshot snapshot;
-
-  @override
-  Widget build(BuildContext context) {
-    if (snapshot.inventory.isEmpty) return const _EmptyPanel(text: '等待背包解析');
-    return ListView.separated(
-      padding: const EdgeInsets.all(10),
-      itemCount: snapshot.inventory.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
-      itemBuilder: (context, index) {
-        final item = snapshot.inventory[index];
-        return ListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: Text(item.name),
-          subtitle: item.category.isEmpty ? null : Text(item.category),
-          trailing: Text('×${item.count}'),
-        );
-      },
-    );
-  }
-}
-
-class _ChatView extends StatelessWidget {
-  const _ChatView({required this.snapshot});
-
-  final MudSnapshot snapshot;
-
-  @override
-  Widget build(BuildContext context) {
-    if (snapshot.chats.isEmpty) return const _EmptyPanel(text: '等待聊天消息');
-    return ListView.builder(
-      reverse: true,
-      padding: const EdgeInsets.all(10),
-      itemCount: snapshot.chats.length,
-      itemBuilder: (context, index) {
-        final message = snapshot.chats[snapshot.chats.length - index - 1];
-        final sender = message.sender == null ? '' : '${message.sender}：';
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Text('[${message.channel}] $sender${message.text}'),
-        );
-      },
-    );
-  }
-}
-
-class _RoomView extends StatelessWidget {
-  const _RoomView({required this.snapshot, this.onCommand});
-
-  final MudSnapshot snapshot;
-  final ValueChanged<String>? onCommand;
-
-  @override
-  Widget build(BuildContext context) {
-    final room = snapshot.room;
-    if (room == null) return const _EmptyPanel(text: '等待房间解析');
-    return ListView(
-      padding: const EdgeInsets.all(10),
-      children: [
-        Text(
-          room.name.isEmpty ? room.id : room.name,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        Text(room.description),
-        if (room.exits.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Text('出口', style: Theme.of(context).textTheme.labelLarge),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 4,
-            runSpacing: 4,
-            children: [
-              for (final exit in room.exits)
-                ActionChip(
-                  label: Text(exit),
-                  onPressed: () => onCommand?.call(exit),
-                ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _EmptyPanel extends StatelessWidget {
-  const _EmptyPanel({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Text(
-        text,
-        style: TextStyle(color: Theme.of(context).colorScheme.outline),
       ),
     );
   }
