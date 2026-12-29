@@ -174,7 +174,7 @@ class _WorkspaceToolbar extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                profile?.name ?? '选择区服配置',
+                profile?.name ?? '选择区服',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w600),
@@ -183,28 +183,31 @@ class _WorkspaceToolbar extends StatelessWidget {
             if (error != null)
               Tooltip(
                 message: error!,
-                child: Icon(Icons.error_outline, color: scheme.error),
+                child: Semantics(
+                  label: '查看连接错误',
+                  child: Icon(Icons.error_outline, color: scheme.error),
+                ),
               ),
             if (onOpenProfiles != null)
               IconButton(
-                tooltip: '区服配置',
+                tooltip: '切换区服',
                 onPressed: onOpenProfiles,
                 icon: const Icon(Icons.storage_outlined),
               ),
             if (onOpenRemote != null)
               IconButton(
-                tooltip: '远程访问',
+                tooltip: '开启远程',
                 onPressed: onOpenRemote,
                 icon: const Icon(Icons.public),
               ),
             if (onOpenPlugins != null)
               IconButton(
-                tooltip: '插件和触发器',
+                tooltip: '打开自动化',
                 onPressed: onOpenPlugins,
                 icon: const Icon(Icons.extension_outlined),
               ),
             PopupMenuButton<MudTerminalTheme>(
-              tooltip: '终端样式',
+              tooltip: '终端外观',
               initialValue: theme,
               onSelected: onThemeChanged,
               itemBuilder: (context) => const [
@@ -224,7 +227,7 @@ class _WorkspaceToolbar extends StatelessWidget {
               icon: const Icon(Icons.palette_outlined),
             ),
             PopupMenuButton<MudViewMode>(
-              tooltip: '界面模式',
+              tooltip: '显示模式',
               initialValue: mode,
               onSelected: onModeChanged,
               itemBuilder: (context) => const [
@@ -244,7 +247,9 @@ class _WorkspaceToolbar extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: busy ? null : onDisconnect,
                 icon: const Icon(Icons.link_off, size: 18),
-                label: const Text('断开'),
+                label: Text(
+                  phase == MudSessionPhase.closing ? '断开中' : '断开',
+                ),
               )
             else
               FilledButton.icon(
@@ -256,7 +261,13 @@ class _WorkspaceToolbar extends StatelessWidget {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.link, size: 18),
-                label: const Text('连接'),
+                label: Text(
+                  switch (phase) {
+                    MudSessionPhase.connecting => '连接中',
+                    MudSessionPhase.closing => '断开中',
+                    _ => profile == null ? '选择区服' : '连接',
+                  },
+                ),
               ),
           ],
         ),
@@ -389,7 +400,7 @@ class _CommandInputState extends State<_CommandInput> {
           hintText: '输入命令',
           prefixIcon: const Icon(Icons.chevron_right),
           suffixIcon: IconButton(
-            tooltip: '发送',
+            tooltip: '执行命令',
             onPressed: _submit,
             icon: const Icon(Icons.send),
           ),

@@ -246,7 +246,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
               ),
             ListTile(
               leading: const Icon(Icons.code),
-              title: const Text('粘贴 JSON 配置'),
+              title: const Text('导入区服配置'),
               onTap: () {
                 Navigator.of(context).pop();
                 unawaited(_showJsonProfileDialog());
@@ -285,7 +285,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             ),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(controller.text),
-              child: const Text('载入'),
+              child: const Text('导入配置'),
             ),
           ],
         ),
@@ -320,8 +320,8 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           children: [
             const ListTile(
               leading: Icon(Icons.extension_outlined),
-              title: Text('机器人和插件'),
-              subtitle: Text('每个会话独立运行，事件按队列串行投递'),
+              title: Text('自动化'),
+              subtitle: Text('Lua 插件与正则触发器按会话独立运行'),
             ),
             ListTile(
               title: const Text('Lua 插件'),
@@ -369,7 +369,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             ),
             FilledButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('关闭'),
+              child: const Text('完成'),
             ),
           ],
         ),
