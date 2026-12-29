@@ -17,6 +17,7 @@ import 'plugins.dart';
 import 'profile_store.dart';
 import 'protocol.dart';
 import 'remote.dart';
+import 'robot_store.dart';
 import 'session.dart';
 import 'transport.dart';
 import 'ui/mud_v2_workspace.dart';
@@ -38,7 +39,7 @@ class _MudSessionEntry {
   });
 
   final String id;
-  final MudServerProfile profile;
+  MudServerProfile profile;
   final MudSessionEngine engine;
   MudAutomationEngine automation;
   final MudSessionRuntimeTracker tracker;
@@ -162,6 +163,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     }
     final sessionId = _newSessionId(profile.id);
     final engine = MudSessionEngine(profile);
+    final savedRobots = await loadMudUserRobots(profile.id);
     late final _MudSessionEntry entry;
     final tracker =
         MudSessionRuntimeTracker(
@@ -169,6 +171,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           profile: profile,
           sendCommand: (cmd) => _sendForEntry(entry, cmd),
           onUpdated: () => _queueRefresh(entry),
+          robots: savedRobots,
         )..configureLimits(
           maxLogs: _settings.logRetentionLimit,
           maxHistory: _settings.commandHistoryLimit,
@@ -461,6 +464,51 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     )..start();
   }
 
+  MudServerProfile _withRuntimeConfig(
+    MudServerProfile profile, {
+    List<MudAutomationRule>? automations,
+    List<MudPluginDefinition>? plugins,
+  }) {
+    return MudServerProfile(
+      id: profile.id,
+      name: profile.name,
+      protocol: profile.protocol,
+      encoding: profile.encoding,
+      endpoint: profile.endpoint,
+      transport: profile.transport,
+      lineEnding: profile.lineEnding,
+      commands: profile.commands,
+      parsers: profile.parsers,
+      panels: profile.panels,
+      automations: automations ?? profile.automations,
+      plugins: plugins ?? profile.plugins,
+      viewMode: profile.viewMode,
+      terminalTheme: profile.terminalTheme,
+      layout: profile.layout,
+      workbench: profile.workbench,
+      connectCommands: profile.connectCommands,
+      metadata: profile.metadata,
+    );
+  }
+
+  void _persistRuntimeProfile(
+    _MudSessionEntry entry, {
+    List<MudAutomationRule>? automations,
+    List<MudPluginDefinition>? plugins,
+  }) {
+    entry.profile = _withRuntimeConfig(
+      entry.profile,
+      automations: automations,
+      plugins: plugins,
+    );
+    _profiles = [
+      ..._profiles.where((profile) => profile.id != entry.profile.id),
+      entry.profile,
+    ];
+    unawaited(saveMudUserProfiles(_profiles));
+    _queueRefresh(entry);
+  }
+
   void _updateSettings(MudUiSettings next) {
     setState(() {
       _settings = next;
@@ -645,25 +693,42 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         final entry = _activeSession;
         if (entry == null) return;
         entry.tracker.toggleRule(ruleId, enabled);
+        _persistRuntimeProfile(entry, automations: entry.tracker.rules);
         unawaited(_rebuildAutomation(entry));
       },
       onSaveRule: (rule) {
         final entry = _activeSession;
         if (entry == null) return;
         entry.tracker.upsertRule(rule);
+        _persistRuntimeProfile(entry, automations: entry.tracker.rules);
         unawaited(_rebuildAutomation(entry));
       },
       onDeleteRule: (ruleId) {
         final entry = _activeSession;
         if (entry == null) return;
         entry.tracker.deleteRule(ruleId);
+        _persistRuntimeProfile(entry, automations: entry.tracker.rules);
         unawaited(_rebuildAutomation(entry));
       },
       onStartRobot: (id) => _activeSession?.tracker.startRobot(id),
       onPauseRobot: (id) => _activeSession?.tracker.pauseRobot(id),
       onStopRobot: (id) => _activeSession?.tracker.stopRobot(id),
-      onSaveRobot: (plan) => _activeSession?.tracker.upsertRobot(plan),
-      onDeleteRobot: (id) => _activeSession?.tracker.deleteRobot(id),
+      onSaveRobot: (plan) {
+        final entry = _activeSession;
+        if (entry == null) return;
+        entry.tracker.upsertRobot(plan);
+        unawaited(
+          saveMudUserRobots(entry.profile.id, entry.tracker.view.robots),
+        );
+      },
+      onDeleteRobot: (id) {
+        final entry = _activeSession;
+        if (entry == null) return;
+        entry.tracker.deleteRobot(id);
+        unawaited(
+          saveMudUserRobots(entry.profile.id, entry.tracker.view.robots),
+        );
+      },
       onTogglePlugin: (pluginId, enabled) async {
         final entry = _activeSession;
         if (entry == null) return;
@@ -676,7 +741,27 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         if (rec == null) return;
         if (!enabled) {
           await entry.plugins.unload(pluginId);
+          entry.tracker.upsertPluginRecord(
+            rec.copyWith(
+              definition: MudPluginDefinition(
+                id: rec.definition.id,
+                name: rec.definition.name,
+                language: rec.definition.language,
+                source: rec.definition.source ?? rec.sourcePreview,
+                asset: rec.definition.asset,
+                enabled: false,
+                entry: rec.definition.entry,
+              ),
+              status: MudPluginStatus.disabled,
+            ),
+          );
           entry.tracker.markPluginStatus(pluginId, MudPluginStatus.disabled);
+          _persistRuntimeProfile(
+            entry,
+            plugins: [
+              for (final item in entry.tracker.view.plugins) item.definition,
+            ],
+          );
           return;
         }
         try {
@@ -687,25 +772,31 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           if (source.trim().isEmpty) {
             throw StateError('插件源码为空');
           }
-          await entry.plugins.load(
-            MudPluginDefinition(
-              id: rec.definition.id,
-              name: rec.definition.name,
-              language: rec.definition.language,
-              source: rec.sourcePreview,
-              enabled: true,
-              entry: rec.definition.entry,
-            ),
+          final definition = MudPluginDefinition(
+            id: rec.definition.id,
+            name: rec.definition.name,
+            language: rec.definition.language,
             source: source,
+            asset: rec.definition.asset,
+            enabled: true,
+            entry: rec.definition.entry,
           );
+          await entry.plugins.load(definition, source: source);
           entry.tracker.upsertPluginRecord(
             rec.copyWith(
+              definition: definition,
               status: MudPluginStatus.enabled,
               sourcePreview: source,
               clearError: true,
             ),
           );
           entry.tracker.markPluginStatus(pluginId, MudPluginStatus.enabled);
+          _persistRuntimeProfile(
+            entry,
+            plugins: [
+              for (final item in entry.tracker.view.plugins) item.definition,
+            ],
+          );
         } catch (error) {
           entry.tracker.markPluginStatus(
             pluginId,
@@ -719,14 +810,31 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         if (entry == null) return '没有可用会话';
         entry.tracker.upsertPluginRecord(
           MudPluginRecord(
-            definition: def,
+            definition: MudPluginDefinition(
+              id: def.id,
+              name: def.name,
+              language: def.language,
+              source: source,
+              asset: def.asset,
+              enabled: def.enabled,
+              entry: def.entry,
+            ),
             status: MudPluginStatus.loading,
             sourcePreview: source,
           ),
         );
         try {
-          await entry.plugins.load(def, source: source);
+          final definition = entry.tracker.view.plugins
+              .firstWhere((item) => item.definition.id == def.id)
+              .definition;
+          await entry.plugins.load(definition, source: source);
           entry.tracker.markPluginStatus(def.id, MudPluginStatus.enabled);
+          _persistRuntimeProfile(
+            entry,
+            plugins: [
+              for (final item in entry.tracker.view.plugins) item.definition,
+            ],
+          );
           return null;
         } catch (error) {
           entry.tracker.markPluginStatus(
@@ -742,6 +850,12 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         if (entry == null) return;
         unawaited(entry.plugins.unload(id));
         entry.tracker.removePluginRecord(id);
+        _persistRuntimeProfile(
+          entry,
+          plugins: [
+            for (final item in entry.tracker.view.plugins) item.definition,
+          ],
+        );
       },
       onGpsLocate: () => unawaited(_dispatchCommand('look')),
       onGpsNavigate: (roomId) => _activeSession?.tracker.navigateToRoom(roomId),

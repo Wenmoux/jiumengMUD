@@ -20,6 +20,7 @@ class MudSessionRuntimeTracker {
     required this.profile,
     required this.sendCommand,
     this.onUpdated,
+    List<MudRobotPlan> robots = const [],
   }) : _rules = List<MudAutomationRule>.from(profile.automations),
        _plugins = [
          for (final def in profile.plugins)
@@ -31,18 +32,7 @@ class MudSessionRuntimeTracker {
              sourcePreview: def.source ?? def.asset ?? '',
            ),
        ],
-       _robots = [
-         const MudRobotPlan(
-           id: 'robot_patrol_demo',
-           name: '常规巡检方案',
-           description: '示例阶段机器人：观察当前环境并刷新人物属性',
-           stages: [
-             MudRobotStage(name: '观察环境', command: 'look', delayMs: 800),
-             MudRobotStage(name: '查询状态', command: 'score', delayMs: 1200),
-           ],
-           maxRuns: 1,
-         ),
-       ];
+       _robots = List<MudRobotPlan>.from(robots);
 
   final String sessionId;
   final MudServerProfile profile;
