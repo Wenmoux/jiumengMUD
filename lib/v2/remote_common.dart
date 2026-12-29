@@ -1,5 +1,3 @@
-import 'session.dart';
-
 class MudRemoteAccessInfo {
   const MudRemoteAccessInfo({
     required this.localPort,

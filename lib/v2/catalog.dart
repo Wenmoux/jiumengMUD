@@ -15,12 +15,11 @@ class MudProfileCatalog {
 
   final List<String> assets;
 
-  Future<List<MudServerProfile>> loadBuiltIns([
-    AssetBundle bundle = rootBundle,
-  ]) async {
+  Future<List<MudServerProfile>> loadBuiltIns([AssetBundle? bundle]) async {
+    final assetBundle = bundle ?? rootBundle;
     final profiles = <MudServerProfile>[];
     for (final asset in assets) {
-      final source = await bundle.loadString(asset);
+      final source = await assetBundle.loadString(asset);
       profiles.add(MudServerProfile.decode(source));
     }
     return List.unmodifiable(profiles);

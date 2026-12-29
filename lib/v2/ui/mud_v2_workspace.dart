@@ -329,7 +329,7 @@ class _TerminalOutput extends StatelessWidget {
       return Center(
         child: Text(
           '连接后显示服务器输出',
-          style: TextStyle(color: textColor.withOpacity(.6)),
+          style: TextStyle(color: textColor.withValues(alpha: .6)),
         ),
       );
     }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'events.dart';
 import 'remote_common.dart';
 import 'session.dart';
 

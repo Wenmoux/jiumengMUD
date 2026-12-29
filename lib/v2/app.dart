@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,7 +30,6 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   MudServerProfile? _profile;
   MudSessionEngine? _engine;
   MudAutomationEngine? _automation;
-  MudPluginManager? _plugins;
   MudSnapshot _snapshot = const MudSnapshot();
   MudSessionPhase _phase = MudSessionPhase.idle;
   MudViewMode _mode = MudViewMode.workbench;
@@ -94,7 +92,6 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     _cancelSubscriptions();
     _engine = engine;
     _automation = automation;
-    _plugins = plugins;
     _profile = profile;
     _snapshot = const MudSnapshot();
     _phase = engine.phase;
