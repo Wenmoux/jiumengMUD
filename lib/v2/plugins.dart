@@ -69,7 +69,7 @@ class MudLuaPluginRuntime {
   }
 
   Future<bool> interceptCommand(String command) {
-    return _enqueue(() async {
+    return _enqueueResult(() async {
       if (!_loaded) return false;
       return _invokeBoolean('on_command', [
         (state) => state.pushString(command),
@@ -219,8 +219,12 @@ class MudLuaPluginRuntime {
   }
 
   Future<void> _enqueue(Future<void> Function() action) {
+    return _enqueueResult<void>(action);
+  }
+
+  Future<T> _enqueueResult<T>(Future<T> Function() action) {
     final operation = _tail.then((_) => action());
-    _tail = operation.catchError((Object _, StackTrace __) {});
+    _tail = operation.then<void>((_) {}).catchError((Object error, StackTrace stack) {});
     return operation;
   }
 
