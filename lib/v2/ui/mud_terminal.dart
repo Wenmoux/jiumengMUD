@@ -266,7 +266,10 @@ class _QuickCommandBar extends StatelessWidget {
                       borderRadius: BorderRadius.all(Radius.circular(3)),
                     ),
                   ),
-                  child: Text(command.label, style: const TextStyle(fontSize: 12)),
+                  child: Text(
+                    command.label,
+                    style: const TextStyle(fontSize: 12),
+                  ),
                 ),
               ),
           ],

@@ -35,14 +35,11 @@ class _SidePanels extends StatelessWidget {
             (item.kind == 'fields' || item.kind == 'status');
       });
     }
+
     if (layout.showAttributes && panelVisible('attributes', 'attributes')) {
       tabs.add(const Tab(text: '属性'));
       views.add(
-        _AttributesView(
-          snapshot: snapshot,
-          profile: profile,
-          palette: palette,
-        ),
+        _AttributesView(snapshot: snapshot, profile: profile, palette: palette),
       );
     }
     if (layout.showInventory && panelVisible('inventory', 'inventory')) {
@@ -56,11 +53,7 @@ class _SidePanels extends StatelessWidget {
     if (layout.showRoom && panelVisible('room', 'room')) {
       tabs.add(const Tab(text: '房间'));
       views.add(
-        _RoomView(
-          snapshot: snapshot,
-          palette: palette,
-          onCommand: onCommand,
-        ),
+        _RoomView(snapshot: snapshot, palette: palette, onCommand: onCommand),
       );
     }
     if (tabs.isEmpty) return const SizedBox.shrink();
@@ -301,10 +294,7 @@ class _RoomView extends StatelessWidget {
         ),
         if (room.exits.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text(
-            '出口',
-            style: TextStyle(color: palette.muted, fontSize: 11),
-          ),
+          Text('出口', style: TextStyle(color: palette.muted, fontSize: 11)),
           const SizedBox(height: 4),
           Wrap(
             spacing: 4,

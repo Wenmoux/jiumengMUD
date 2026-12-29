@@ -260,7 +260,9 @@ class _WorkspaceToolbar extends StatelessWidget {
             ),
             const SizedBox(width: 5),
             Text(
-              connected ? '已连接' : phase == MudSessionPhase.connecting
+              connected
+                  ? '已连接'
+                  : phase == MudSessionPhase.connecting
                   ? '连接中'
                   : '未连接',
               style: TextStyle(color: palette.muted, fontSize: 11),
