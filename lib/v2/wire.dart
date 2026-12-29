@@ -16,6 +16,19 @@ part 'wire_mapper.dart';
 
 enum MudWireFrameKind { text, zj, gmcp, telnet }
 
+String _mudWireDisplayText(Iterable<MudEvent> events) {
+  return events
+      .where(
+        (event) =>
+            event.kind == MudEventKind.text ||
+            event.kind == MudEventKind.unknown ||
+            event.kind == MudEventKind.prompt,
+      )
+      .map((event) => event.text)
+      .where((text) => text.isNotEmpty)
+      .join('\n');
+}
+
 class MudWireFrame {
   const MudWireFrame({
     required this.kind,
@@ -191,7 +204,7 @@ class MudWireParser {
       text: raw,
       cleanText: raw,
       events: events,
-      displayText: _displayText(events),
+      displayText: _mudWireDisplayText(events),
       receivedAt: receivedAt,
     );
   }
@@ -273,7 +286,7 @@ class _MudWireTextFramer {
 
   int _firstNonWhitespace(String value) {
     for (var index = 0; index < value.length; index++) {
-      if (!value[index].trim().isEmpty) return index;
+      if (value[index].trim().isNotEmpty) return index;
     }
     return value.length;
   }
@@ -350,7 +363,7 @@ class _MudWireTextFramer {
       text: text,
       cleanText: MudAnsiTerminal.stripAnsi(body),
       events: events,
-      displayText: _displayText(events),
+      displayText: _mudWireDisplayText(events),
       receivedAt: receivedAt,
     );
   }
@@ -367,7 +380,7 @@ class _MudWireTextFramer {
         text: text,
         cleanText: text,
         events: events,
-        displayText: _displayText(events),
+        displayText: _mudWireDisplayText(events),
         receivedAt: receivedAt,
       );
     } on FormatException {
@@ -384,16 +397,4 @@ class _MudWireTextFramer {
     );
   }
 
-  String _displayText(Iterable<MudEvent> events) {
-    return events
-        .where(
-          (event) =>
-              event.kind == MudEventKind.text ||
-              event.kind == MudEventKind.unknown ||
-              event.kind == MudEventKind.prompt,
-        )
-        .map((event) => event.text)
-        .where((text) => text.isNotEmpty)
-        .join('\n');
-  }
 }
