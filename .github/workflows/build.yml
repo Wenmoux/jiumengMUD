@@ -69,6 +69,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Add analysis log to summary
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f analyze.log ]]; then
+            echo '### flutter analyze output' >> "$GITHUB_STEP_SUMMARY"
+            cat analyze.log >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   windows:
     name: Build Windows package
     needs: analyze
