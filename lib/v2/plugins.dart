@@ -224,7 +224,9 @@ class MudLuaPluginRuntime {
 
   Future<T> _enqueueResult<T>(Future<T> Function() action) {
     final operation = _tail.then((_) => action());
-    _tail = operation.then<void>((_) {}).catchError((Object error, StackTrace stack) {});
+    _tail = operation
+        .then<void>((_) {})
+        .catchError((Object error, StackTrace stack) {});
     return operation;
   }
 
