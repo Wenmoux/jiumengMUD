@@ -396,5 +396,4 @@ class _MudWireTextFramer {
       receivedAt: receivedAt,
     );
   }
-
 }
