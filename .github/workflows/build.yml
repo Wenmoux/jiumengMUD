@@ -64,6 +64,19 @@ jobs:
 
           with open('analyze.machine.json', encoding='utf-8') as stream:
               for line in stream:
+                  if line.startswith(('ERROR|', 'WARNING|', 'INFO|')):
+                      parts = line.rstrip('\n').split('|')
+                      if len(parts) >= 8:
+                          level = {
+                              'ERROR': 'error',
+                              'WARNING': 'warning',
+                              'INFO': 'notice',
+                          }[parts[0]]
+                          print(
+                              f'::{level} file={parts[3]},line={parts[4]},'
+                              f'col={parts[5]}::{"|".join(parts[7:])}'
+                          )
+                      continue
                   try:
                       issue = json.loads(line)
                   except json.JSONDecodeError:
