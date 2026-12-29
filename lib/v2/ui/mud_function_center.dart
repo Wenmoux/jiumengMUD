@@ -255,7 +255,7 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
             children: [
               Expanded(
                 child: Text(
-                  '已安装插件 ${plugins.length} 个 · 支持 Lua / JS 生命周期钩子',
+                  '已安装插件 ${plugins.length} 个 · 当前运行时支持 Lua 生命周期钩子',
                   style: TextStyle(color: palette.muted, fontSize: 12),
                 ),
               ),
@@ -273,7 +273,7 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
         ),
         Expanded(
           child: plugins.isEmpty
-              ? const _EmptyPanel(text: '暂无插件，点击「导入插件」添加 Lua 或 JS 脚本')
+              ? const _EmptyPanel(text: '暂无插件，点击「导入插件」添加 Lua 脚本')
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(12, 2, 12, 14),
                   itemCount: plugins.length,
