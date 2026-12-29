@@ -238,6 +238,87 @@ jobs:
         shell: bash
         run: rm -rf "$RUNNER_TEMP/jiumeng-signing"
 
+  preview:
+    name: Publish V2 preview release
+    if: always() && needs.windows.result == 'success'
+    needs:
+      - windows
+      - android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download preview artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: jiumeng-*
+          merge-multiple: true
+          path: preview-assets
+
+      - name: Create preview manifest
+        shell: bash
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          windows_sha256=$(sha256sum preview-assets/jiumeng-windows-x64.zip | awk '{print $1}')
+          cat > preview-assets/preview.json <<JSON
+          {
+            "schema": 1,
+            "product": "jiumeng",
+            "channel": "preview",
+            "version": "2.0.0-preview.${GITHUB_RUN_NUMBER}",
+            "build": "${GITHUB_RUN_NUMBER}",
+            "commit": "${GITHUB_SHA}",
+            "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "windows": {
+              "url": "https://github.com/${REPOSITORY}/releases/download/preview/jiumeng-windows-x64.zip",
+              "sha256": "${windows_sha256}"
+            }
+          }
+          JSON
+          if [[ -f preview-assets/jiumeng-android.apk ]]; then
+            android_sha256=$(sha256sum preview-assets/jiumeng-android.apk | awk '{print $1}')
+            jq \
+              --arg url "https://github.com/${REPOSITORY}/releases/download/preview/jiumeng-android.apk" \
+              --arg sha256 "$android_sha256" \
+              '.android = {package: "cn.jianghu.jiumeng", url: $url, sha256: $sha256}' \
+              preview-assets/preview.json > preview-assets/preview.tmp.json
+            mv preview-assets/preview.tmp.json preview-assets/preview.json
+          fi
+
+      - name: Update preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view preview --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload preview \
+              preview-assets/jiumeng-windows-x64.zip \
+              preview-assets/jiumeng-windows-x64.sha256.json \
+              preview-assets/preview.json \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+            if [[ -f preview-assets/jiumeng-android.apk ]]; then
+              gh release upload preview preview-assets/jiumeng-android.apk preview-assets/jiumeng-android.sha256 \
+                --repo "$GITHUB_REPOSITORY" \
+                --clobber
+            fi
+          else
+            assets=(
+              preview-assets/jiumeng-windows-x64.zip
+              preview-assets/jiumeng-windows-x64.sha256.json
+              preview-assets/preview.json
+            )
+            if [[ -f preview-assets/jiumeng-android.apk ]]; then
+              assets+=(preview-assets/jiumeng-android.apk preview-assets/jiumeng-android.sha256)
+            fi
+            gh release create preview "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "旧梦 V2 Preview" \
+              --prerelease \
+              --notes "main 分支最新可运行预览包。此版本用于体验验证。"
+          fi
+
   release:
     name: Publish GitHub Release and update manifest
     if: startsWith(github.ref, 'refs/tags/v')

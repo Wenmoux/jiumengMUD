@@ -273,3 +273,5 @@ git push origin HEAD:main
 ```
 
 推送到 `main` 会执行格式检查、静态分析和 Windows Release 构建。推送 `v2.0.1` 形式的 Tag 会生成 GitHub Release 和 `latest.json`。Android 只使用仓库中已有的签名 Secret，不配置签名时跳过 Android Release，不生成替代签名。
+
+每次 `main` 构建成功后，Actions 会更新名为 `preview` 的 GitHub Pre-release。预览包包含最新 Windows 构建和 `preview.json`，Android 包只在现有签名 Secret 可用并构建成功时附带。正式更新清单仍使用版本 Tag 生成的 `latest.json`。
