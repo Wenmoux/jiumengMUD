@@ -247,9 +247,7 @@ class _WorkspaceToolbar extends StatelessWidget {
               OutlinedButton.icon(
                 onPressed: busy ? null : onDisconnect,
                 icon: const Icon(Icons.link_off, size: 18),
-                label: Text(
-                  phase == MudSessionPhase.closing ? '断开中' : '断开',
-                ),
+                label: Text(phase == MudSessionPhase.closing ? '断开中' : '断开'),
               )
             else
               FilledButton.icon(
@@ -261,13 +259,11 @@ class _WorkspaceToolbar extends StatelessWidget {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.link, size: 18),
-                label: Text(
-                  switch (phase) {
-                    MudSessionPhase.connecting => '连接中',
-                    MudSessionPhase.closing => '断开中',
-                    _ => profile == null ? '选择区服' : '连接',
-                  },
-                ),
+                label: Text(switch (phase) {
+                  MudSessionPhase.connecting => '连接中',
+                  MudSessionPhase.closing => '断开中',
+                  _ => profile == null ? '选择区服' : '连接',
+                }),
               ),
           ],
         ),
