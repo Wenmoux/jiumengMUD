@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 旧账号中心只提供 HTTP。 -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">106.52.84.40</domain>
+    </domain-config>
+</network-security-config>

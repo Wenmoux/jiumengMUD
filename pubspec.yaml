@@ -1,0 +1,22 @@
+name: jiumeng
+description: "旧梦 V2 通用 MUD 客户端框架"
+publish_to: 'none'
+version: 2.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  enough_convert: ^1.7.1
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/ansi-adapters/

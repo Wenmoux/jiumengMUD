@@ -1,0 +1,47 @@
+{
+  "id": "example-ansi",
+  "name": "通用 ANSI 示例",
+  "protocol": "ansi",
+  "encoding": "auto",
+  "endpoint": {
+    "host": "mud.example.invalid",
+    "port": 4000,
+    "tls": false
+  },
+  "viewMode": "workbench",
+  "commands": [
+    { "id": "status", "label": "属性", "command": "score" },
+    { "id": "inventory", "label": "背包", "command": "inventory" }
+  ],
+  "parsers": [
+    {
+      "id": "status",
+      "kind": "status",
+      "pattern": "(?m)^气血[:：]\\s*(\\d+)\\s*/\\s*(\\d+)",
+      "fields": {
+        "hp": { "pattern": "气血[:：]\\s*(\\d+)", "group": 1 },
+        "hpMax": { "pattern": "气血[:：]\\s*\\d+\\s*/\\s*(\\d+)", "group": 1 }
+      }
+    },
+    {
+      "id": "inventory",
+      "kind": "inventory",
+      "rowPattern": "^\\s*(.+?)\\s+\\(([A-Za-z][A-Za-z0-9_-]*)\\)(?:\\s*[x×]\\s*(\\d+))?\\s*$",
+      "fields": {
+        "name": { "pattern": "^\\s*(.+?)\\s+\\(", "group": 1, "transform": "trim" },
+        "id": { "pattern": "\\(([A-Za-z][A-Za-z0-9_-]*)\\)", "group": 1, "transform": "lower" },
+        "count": { "pattern": "[x×]\\s*(\\d+)", "group": 1 }
+      }
+    },
+    {
+      "id": "chat",
+      "kind": "chat",
+      "pattern": "(?m)^\\[([^\\]]+)\\]\\s*([^:：]+)[:：]\\s*(.+)$",
+      "fields": {
+        "channel": { "pattern": "^\\[([^\\]]+)\\]", "group": 1 },
+        "sender": { "pattern": "^\\[[^\\]]+\\]\\s*([^:：]+)", "group": 1, "transform": "trim" },
+        "text": { "pattern": "[:：]\\s*(.+)$", "group": 1, "transform": "trim" }
+      }
+    }
+  ]
+}
