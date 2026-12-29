@@ -54,7 +54,20 @@ jobs:
           git push origin HEAD:main
 
       - name: Static analysis
-        run: flutter analyze
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter analyze 2>&1 | tee analyze.log
+          exit ${PIPESTATUS[0]}
+
+      - name: Upload analysis log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jiumeng-analysis-log
+          path: analyze.log
+          if-no-files-found: ignore
+          retention-days: 7
 
   windows:
     name: Build Windows package
