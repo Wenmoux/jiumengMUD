@@ -1,16 +1,32 @@
 /*
- * [INPUT]: MudSnapshot、MudServerProfile 与当前会话状态。
- * [OUTPUT]: 统一 MUD 工作区，提供终端、快捷命令、右侧面板和底部输入。
- * [POS]: V2 应用的工作区入口。主题、终端和面板实现位于同一 Dart library 的 part 文件。
+ * [INPUT]: MudSnapshot、MudServerProfile、MudUiSettings、MudSessionRuntimeView 与 MudWorkspaceActions。
+ * [OUTPUT]: 旧梦 V2 统一工作区入口（旧梦原生三卷/竖屏工作台、LS/ZMUD 终端模式、通用工作台、功能中心与设置中心）。
+ * [POS]: V2 界面框架组合根；主题、工作台、终端、子页面与设置中心均共享同一套快照与设计令牌。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../events.dart';
 import '../protocol.dart';
 import '../session.dart';
+import 'mud_ansi_text.dart';
+import 'mud_dialogs.dart';
+import 'mud_runtime_tracker.dart';
+import 'mud_ui_models.dart';
+import 'mud_v2_actions.dart';
+
+export 'mud_ansi_text.dart';
+export 'mud_dialogs.dart';
+export 'mud_preferences.dart';
+export 'mud_runtime_tracker.dart';
+export 'mud_ui_models.dart';
+export 'mud_v2_actions.dart';
 
 part 'mud_chrome.dart';
+part 'mud_toolbar.dart';
 part 'mud_left_panels.dart';
 part 'mud_terminal.dart';
 part 'mud_panels.dart';
@@ -18,15 +34,25 @@ part 'mud_jiumeng_workbench.dart';
 part 'mud_jiumeng_character.dart';
 part 'mud_jiumeng_commands.dart';
 part 'mud_jiumeng_chat.dart';
+part 'mud_character_folio.dart';
+part 'mud_stage_overlay.dart';
+part 'mud_subpages.dart';
+part 'mud_function_center.dart';
+part 'mud_settings_center.dart';
 
-class MudV2Workspace extends StatelessWidget {
+class MudV2Workspace extends StatefulWidget {
   const MudV2Workspace({
     super.key,
     required this.snapshot,
     this.profile,
+    this.profiles = const [],
     this.phase = MudSessionPhase.idle,
-    this.mode = MudViewMode.workbench,
+    this.mode = MudViewMode.jiumeng,
     this.theme = MudTerminalTheme.jiumeng,
+    this.settings = const MudUiSettings(),
+    this.runtime = const MudSessionRuntimeView(),
+    this.remote = const MudRemoteUiSnapshot(),
+    this.actions = const MudWorkspaceActions(),
     this.error,
     this.sessions = const [],
     this.onCommand,
@@ -42,9 +68,14 @@ class MudV2Workspace extends StatelessWidget {
 
   final MudSnapshot snapshot;
   final MudServerProfile? profile;
+  final List<MudServerProfile> profiles;
   final MudSessionPhase phase;
   final MudViewMode mode;
   final MudTerminalTheme theme;
+  final MudUiSettings settings;
+  final MudSessionRuntimeView runtime;
+  final MudRemoteUiSnapshot remote;
+  final MudWorkspaceActions actions;
   final String? error;
   final List<MudWorkspaceSession> sessions;
   final ValueChanged<String>? onCommand;
@@ -58,381 +89,522 @@ class MudV2Workspace extends StatelessWidget {
   final VoidCallback? onOpenRemote;
 
   @override
+  State<MudV2Workspace> createState() => _MudV2WorkspaceState();
+}
+
+class _MudV2WorkspaceState extends State<MudV2Workspace> {
+  bool _splitView = false;
+  _StagePanelRequest? _stagePanel;
+  bool _stageExpanded = false;
+  bool _folioOpen = false;
+
+  @override
+  void didUpdateWidget(covariant MudV2Workspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mode != widget.mode && _stagePanel != null) {
+      _stagePanel = null;
+      _stageExpanded = false;
+    }
+  }
+
+  void _openFolio() {
+    setState(() {
+      _stagePanel = null;
+      _folioOpen = true;
+    });
+  }
+
+  void _closeFolio() {
+    if (!_folioOpen) return;
+    setState(() => _folioOpen = false);
+  }
+
+  void _openStagePanel(_StagePanelRequest req) {
+    setState(() {
+      if (_stagePanel?.kind == req.kind &&
+          _stagePanel?.title == req.title &&
+          req.kind != _StagePanelKind.attributes &&
+          req.kind != _StagePanelKind.entity) {
+        _stagePanel = null;
+        _stageExpanded = false;
+      } else {
+        _stagePanel = req;
+        _stageExpanded = false;
+      }
+    });
+  }
+
+  void _closeStagePanel() {
+    if (_stagePanel == null) return;
+    setState(() {
+      _stagePanel = null;
+      _stageExpanded = false;
+    });
+  }
+
+  void _dispatchCommand(String raw) {
+    widget.onCommand?.call(raw);
+    final lower = raw.trim().toLowerCase();
+    if (lower == 'hp') {
+      _openAttributes(initialTab: 'hp');
+    } else if (lower == 'score' || lower == 'score1') {
+      _openAttributes(initialTab: 'score');
+    } else if (lower == 'equip' || lower == 'eq') {
+      _openAttributes(initialTab: 'equip');
+    } else if (lower == 'inventory' || lower == 'i' || lower == 'inv') {
+      _openInventory();
+    } else if (lower == 'map') {
+      _openMapPage();
+    }
+  }
+
+  void _openFunctionCenter(
+    BuildContext context,
+    MudChromePalette palette,
+    MudFunctionSection initialSection,
+  ) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => _MudFunctionCenterPage(
+          initialSection: initialSection,
+          palette: palette,
+          snapshot: widget.snapshot,
+          profile: widget.profile,
+          profiles: widget.profiles,
+          sessions: widget.sessions,
+          runtime: widget.runtime,
+          actions: widget.actions,
+          onCommand: widget.onCommand,
+        ),
+      ),
+    );
+  }
+
+  void _openSettings(BuildContext context, MudChromePalette palette) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => _MudSettingsCenterPage(
+          settings: widget.settings,
+          theme: widget.theme,
+          mode: widget.mode,
+          palette: palette,
+          remote: widget.remote,
+          actions: widget.actions,
+          onThemeChanged: widget.onThemeChanged,
+          onModeChanged: widget.onModeChanged,
+        ),
+      ),
+    );
+  }
+
+  void _openProfiles(BuildContext context, MudChromePalette palette) {
+    if (widget.profiles.isEmpty && widget.onOpenProfiles != null) {
+      widget.onOpenProfiles!();
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => _ModalPageScaffold(
+          palette: palette,
+          title: '区服选择与配置',
+          subtitle: '所有区服通过 JSON 配置包进入统一会话模型',
+          icon: Icons.dns_outlined,
+          body: _MudProfilesView(
+            profiles: widget.profiles,
+            activeProfileId: widget.profile?.id,
+            palette: palette,
+            actions: widget.actions,
+            onClose: () => Navigator.of(ctx).pop(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openSessions(BuildContext context, MudChromePalette palette) {
+    if (widget.actions.onSelectSession == null &&
+        widget.onOpenSessions != null) {
+      widget.onOpenSessions!();
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => _ModalPageScaffold(
+          palette: palette,
+          title: '多账号会话管理',
+          subtitle: '切换、重连、观察副号状态，各会话独立运行不互相阻塞',
+          icon: Icons.layers_outlined,
+          body: _MudSessionsView(
+            sessions: widget.sessions,
+            palette: palette,
+            actions: widget.actions,
+            onOpenProfiles: () {
+              Navigator.of(ctx).pop();
+              _openProfiles(context, palette);
+            },
+            onClose: () => Navigator.of(ctx).pop(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openRemote(BuildContext context, MudChromePalette palette) {
+    if (widget.actions.onStartRemote == null && widget.onOpenRemote != null) {
+      widget.onOpenRemote!();
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (ctx) => _ModalPageScaffold(
+          palette: palette,
+          title: '远程网页访问',
+          subtitle: '随机端口与令牌鉴权，支持终端与宽屏旧梦工作台',
+          icon: Icons.public,
+          body: _MudRemoteAccessView(
+            remote: widget.remote,
+            palette: palette,
+            actions: widget.actions,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openAttributes({String? initialTab}) {
+    final wb = widget.profile?.workbench ?? const MudWorkbenchDefinition();
+    final name =
+        widget.snapshot.attributes[wb.playerNameKey] ??
+        widget.snapshot.attributes['姓名'] ??
+        '行者';
+    _openStagePanel(
+      _StagePanelRequest(
+        kind: _StagePanelKind.attributes,
+        title: '人物属性 · $name',
+        initialTab: initialTab,
+        preferredWidth: 660,
+      ),
+    );
+  }
+
+  void _openInventory() {
+    _openStagePanel(
+      const _StagePanelRequest(
+        kind: _StagePanelKind.inventory,
+        title: '行囊背包',
+        preferredWidth: 720,
+      ),
+    );
+  }
+
+  void _openChatPage() {
+    _openStagePanel(
+      const _StagePanelRequest(
+        kind: _StagePanelKind.chat,
+        title: '江湖传音',
+        preferredWidth: 600,
+      ),
+    );
+  }
+
+  void _openMapPage() {
+    _openStagePanel(
+      const _StagePanelRequest(
+        kind: _StagePanelKind.map,
+        title: '舆图与 GPS 导航',
+        preferredWidth: 760,
+      ),
+    );
+  }
+
+  void _openEntity(MudRoomEntity entity) {
+    _openStagePanel(
+      _StagePanelRequest(
+        kind: _StagePanelKind.entity,
+        title: entity.name,
+        entity: entity,
+        preferredWidth: 380,
+        compactForm: true,
+      ),
+    );
+  }
+
+  void _openPortraitCommand() {
+    _openStagePanel(
+      const _StagePanelRequest(
+        kind: _StagePanelKind.command,
+        title: '输入江湖指令',
+        preferredWidth: 420,
+        compactForm: true,
+      ),
+    );
+  }
+
+  void _stopAllRobots() {
+    for (final robot in widget.runtime.robots) {
+      if (robot.status == MudRobotStatus.running ||
+          robot.status == MudRobotStatus.paused) {
+        widget.actions.onStopRobot?.call(robot.id);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final layout = profile?.layout ?? const MudLayoutDefinition();
-    final palette = _MudChromePalette.from(context, theme);
+    final layout = widget.profile?.layout ?? const MudLayoutDefinition();
+    final palette = MudChromePalette.from(context, widget.theme);
     return ColoredBox(
       color: palette.shell,
-      child: Column(
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          _WorkspaceToolbar(
-            profile: profile,
-            phase: phase,
-            mode: mode,
-            theme: theme,
-            error: error,
-            sessions: sessions,
-            palette: palette,
-            onConnect: onConnect,
-            onDisconnect: onDisconnect,
-            onModeChanged: onModeChanged,
-            onThemeChanged: onThemeChanged,
-            onOpenPlugins: onOpenPlugins,
-            onOpenProfiles: onOpenProfiles,
-            onOpenSessions: onOpenSessions,
-            onOpenRemote: onOpenRemote,
-          ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                if (mode == MudViewMode.jiumeng) {
-                  return _JiumengWorkbench(
-                    snapshot: snapshot,
-                    profile: profile,
-                    palette: palette,
-                    onCommand: onCommand,
-                  );
-                }
-                final showPanels = mode == MudViewMode.workbench;
-                if (!showPanels) {
-                  return _TerminalColumn(
-                    snapshot: snapshot,
-                    profile: profile,
-                    theme: theme,
-                    palette: palette,
-                    showQuickCommands: layout.showQuickCommands,
-                    onCommand: onCommand,
-                  );
-                }
-                final wideWorkbench =
-                    constraints.maxWidth >=
-                    1040 +
-                        (layout.showLeftPanel ? layout.leftPanelWidth : 0) +
-                        (layout.showRightPanel ? layout.rightPanelWidth : 0);
-                if (!wideWorkbench && constraints.maxWidth < 820) {
-                  return Column(
-                    children: [
-                      Expanded(
-                        child: _TerminalColumn(
-                          snapshot: snapshot,
-                          profile: profile,
-                          theme: theme,
-                          palette: palette,
-                          showQuickCommands: layout.showQuickCommands,
-                          onCommand: onCommand,
-                        ),
-                      ),
-                      SizedBox(
-                        height: 270,
-                        child: _SidePanels(
-                          snapshot: snapshot,
-                          profile: profile,
-                          layout: layout,
-                          palette: palette,
-                          onCommand: onCommand,
-                        ),
-                      ),
-                    ],
-                  );
-                }
-                if (!wideWorkbench) {
-                  return Row(
-                    children: [
-                      Expanded(
-                        child: _TerminalColumn(
-                          snapshot: snapshot,
-                          profile: profile,
-                          theme: theme,
-                          palette: palette,
-                          showQuickCommands: layout.showQuickCommands,
-                          onCommand: onCommand,
-                        ),
-                      ),
-                      if (layout.showRightPanel)
-                        SizedBox(
-                          width: layout.rightPanelWidth.toDouble(),
-                          child: _SidePanels(
-                            snapshot: snapshot,
-                            profile: profile,
-                            layout: layout,
-                            palette: palette,
-                            onCommand: onCommand,
-                          ),
-                        ),
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    if (layout.showLeftPanel)
-                      SizedBox(
-                        width: layout.leftPanelWidth.toDouble(),
-                        child: _LeftPanels(
-                          snapshot: snapshot,
-                          profile: profile,
-                          palette: palette,
-                          onCommand: onCommand,
-                        ),
-                      ),
-                    Expanded(
-                      child: _TerminalColumn(
-                        snapshot: snapshot,
-                        profile: profile,
-                        theme: theme,
-                        palette: palette,
-                        showQuickCommands: layout.showQuickCommands,
-                        onCommand: onCommand,
-                      ),
+          LayoutBuilder(
+            builder: (context, outerBounds) {
+              final isMobilePortraitJiumeng =
+                  widget.mode == MudViewMode.jiumeng &&
+                  (outerBounds.maxWidth < 680 ||
+                      (outerBounds.maxHeight > outerBounds.maxWidth * 1.15 &&
+                          outerBounds.maxWidth < 820));
+              return Column(
+                children: [
+                  // 手机竖屏旧梦工作台直接采用原版顶部传音条+底栏「设置」，不叠额外顶栏占用阅读高度
+                  if (!isMobilePortraitJiumeng)
+                    _WorkspaceToolbar(
+                      profile: widget.profile,
+                      phase: widget.phase,
+                      mode: widget.mode,
+                      theme: widget.theme,
+                      error: widget.error,
+                      sessions: widget.sessions,
+                      palette: palette,
+                      runtime: widget.runtime,
+                      remoteRunning: widget.remote.running,
+                      splitView: _splitView && widget.sessions.length > 1,
+                      onConnect: widget.onConnect,
+                      onDisconnect: widget.onDisconnect,
+                      onModeChanged: widget.onModeChanged,
+                      onThemeChanged: widget.onThemeChanged,
+                      onToggleSplit: () =>
+                          setState(() => _splitView = !_splitView),
+                      onSelectSession: widget.actions.onSelectSession,
+                      onCloseSession: widget.actions.onCloseSession,
+                      onNewSession: () => _openProfiles(context, palette),
+                      onOpenFunctionCenter: (sec) =>
+                          _openFunctionCenter(context, palette, sec),
+                      onOpenProfiles: () => _openProfiles(context, palette),
+                      onOpenSessions: () => _openSessions(context, palette),
+                      onOpenRemote: () => _openRemote(context, palette),
+                      onOpenSettings: () => _openSettings(context, palette),
+                      onShowError: widget.error == null
+                          ? null
+                          : () => showMudErrorDialog(
+                              context,
+                              palette: palette,
+                              title: '会话错误提示',
+                              message: widget.error!,
+                              onRetry: widget.onConnect,
+                              onOpenConfig: () =>
+                                  _openProfiles(context, palette),
+                              onStopTask: widget.runtime.activeRobotCount > 0
+                                  ? _stopAllRobots
+                                  : null,
+                            ),
                     ),
-                    if (layout.showRightPanel)
-                      SizedBox(
-                        width: layout.rightPanelWidth.toDouble(),
-                        child: _SidePanels(
-                          snapshot: snapshot,
-                          profile: profile,
-                          layout: layout,
-                          palette: palette,
-                          onCommand: onCommand,
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final mainContent = _buildWorkspaceBody(
+                          context,
+                          constraints,
+                          layout,
+                          palette,
+                        );
+                        final showSplit =
+                            _splitView &&
+                            widget.sessions.length > 1 &&
+                            constraints.maxWidth >= 980;
+                        if (!showSplit) return mainContent;
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(flex: 7, child: mainContent),
+                            Expanded(
+                              flex: 3,
+                              child: _SecondaryWatchRail(
+                                sessions: widget.sessions,
+                                palette: palette,
+                                actions: widget.actions,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
+          if (_folioOpen)
+            _CharacterFolioOverlay(
+              snapshot: widget.snapshot,
+              profile: widget.profile,
+              palette: palette,
+              inCombat: widget.runtime.inCombat,
+              onClose: _closeFolio,
+              onCommand: widget.onCommand,
+            ),
         ],
       ),
     );
   }
-}
 
-class MudWorkspaceSession {
-  const MudWorkspaceSession({
-    required this.id,
-    required this.name,
-    required this.phase,
-    this.active = false,
-  });
+  Widget _buildWorkspaceBody(
+    BuildContext context,
+    BoxConstraints constraints,
+    MudLayoutDefinition layout,
+    MudChromePalette palette,
+  ) {
+    if (widget.mode == MudViewMode.jiumeng) {
+      return _JiumengWorkbench(
+        snapshot: widget.snapshot,
+        profile: widget.profile,
+        phase: widget.phase,
+        palette: palette,
+        settings: widget.settings,
+        runtime: widget.runtime,
+        actions: widget.actions,
+        sessions: widget.sessions,
+        stagePanel: _stagePanel,
+        stageExpanded: _stageExpanded,
+        onCloseStagePanel: _closeStagePanel,
+        onToggleStageExpand: () =>
+            setState(() => _stageExpanded = !_stageExpanded),
+        onOpenFolio: _openFolio,
+        onOpenEntity: _openEntity,
+        onOpenPortraitCommand: _openPortraitCommand,
+        onCommand: _dispatchCommand,
+        onConnect: widget.onConnect,
+        onDisconnect: widget.onDisconnect,
+        onSwitchToTerminal: widget.onModeChanged == null
+            ? null
+            : () => widget.onModeChanged!(MudViewMode.terminal),
+        onOpenAttributes: _openFolio,
+        onOpenInventory: _openInventory,
+        onOpenChat: _openChatPage,
+        onOpenMap: _openMapPage,
+        onOpenProfiles: () => _openProfiles(context, palette),
+        onOpenSessions: () => _openSessions(context, palette),
+        onOpenFunctionCenter: (sec) =>
+            _openFunctionCenter(context, palette, sec),
+        onOpenSettings: () => _openSettings(context, palette),
+        onSettingsChanged: widget.actions.onSettingsChanged,
+        onClearTerminal: widget.actions.onClearTerminal,
+        onClearChat: widget.actions.onClearChat,
+        onStopRobots: _stopAllRobots,
+        onGpsStop: widget.actions.onGpsStop,
+      );
+    }
 
-  final String id;
-  final String name;
-  final MudSessionPhase phase;
-  final bool active;
-}
+    final terminalWidget = _TerminalColumn(
+      snapshot: widget.snapshot,
+      profile: widget.profile,
+      phase: widget.phase,
+      theme: widget.theme,
+      palette: palette,
+      settings: widget.settings,
+      runtime: widget.runtime,
+      actions: widget.actions,
+      stagePanel: _stagePanel,
+      stageExpanded: _stageExpanded,
+      onCloseStagePanel: _closeStagePanel,
+      onToggleStageExpand: () =>
+          setState(() => _stageExpanded = !_stageExpanded),
+      onOpenFolio: _openFolio,
+      showQuickCommands:
+          layout.showQuickCommands && widget.settings.showQuickCommands,
+      onCommand: _dispatchCommand,
+      onClearTerminal: widget.actions.onClearTerminal,
+      onOpenFunctionCenter: (sec) => _openFunctionCenter(context, palette, sec),
+      onOpenMap: _openMapPage,
+      onOpenInventory: _openInventory,
+      onOpenAttributes: () => _openAttributes(),
+      onStopRobots: _stopAllRobots,
+    );
 
-class _WorkspaceToolbar extends StatelessWidget {
-  const _WorkspaceToolbar({
-    required this.profile,
-    required this.phase,
-    required this.mode,
-    required this.theme,
-    required this.sessions,
-    required this.palette,
-    this.error,
-    this.onConnect,
-    this.onDisconnect,
-    this.onModeChanged,
-    this.onThemeChanged,
-    this.onOpenPlugins,
-    this.onOpenProfiles,
-    this.onOpenSessions,
-    this.onOpenRemote,
-  });
+    if (widget.mode == MudViewMode.terminal) {
+      return Padding(
+        padding: EdgeInsets.all(widget.settings.panelGap),
+        child: terminalWidget,
+      );
+    }
 
-  final MudServerProfile? profile;
-  final MudSessionPhase phase;
-  final MudViewMode mode;
-  final MudTerminalTheme theme;
-  final List<MudWorkspaceSession> sessions;
-  final _MudChromePalette palette;
-  final String? error;
-  final VoidCallback? onConnect;
-  final VoidCallback? onDisconnect;
-  final ValueChanged<MudViewMode>? onModeChanged;
-  final ValueChanged<MudTerminalTheme>? onThemeChanged;
-  final VoidCallback? onOpenPlugins;
-  final VoidCallback? onOpenProfiles;
-  final VoidCallback? onOpenSessions;
-  final VoidCallback? onOpenRemote;
-
-  @override
-  Widget build(BuildContext context) {
-    final connected = phase == MudSessionPhase.connected;
-    final busy =
-        phase == MudSessionPhase.connecting || phase == MudSessionPhase.closing;
-    return Material(
-      color: palette.toolbar,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 5),
-        child: Row(
-          children: [
-            Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: palette.accent,
-                border: Border.all(color: palette.accent),
-                borderRadius: BorderRadius.circular(3),
-              ),
-              child: Text(
-                '旧梦',
-                style: TextStyle(
-                  color: palette.toolbar,
-                  fontFamily: 'serif',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
+    // 通用工作台模式（桌面三栏 / 平板两栏 / 手机上下分栏）
+    final wideWorkbench =
+        constraints.maxWidth >=
+        920 +
+            (layout.showLeftPanel ? layout.leftPanelWidth : 0) +
+            (layout.showRightPanel ? layout.rightPanelWidth : 0);
+    if (!wideWorkbench && constraints.maxWidth < 780) {
+      return Column(
+        children: [
+          Expanded(child: terminalWidget),
+          SizedBox(
+            height: 250,
+            child: _SidePanels(
+              snapshot: widget.snapshot,
+              profile: widget.profile,
+              layout: layout,
+              palette: palette,
+              onCommand: widget.onCommand,
+            ),
+          ),
+        ],
+      );
+    }
+    if (!wideWorkbench) {
+      return Row(
+        children: [
+          Expanded(child: terminalWidget),
+          if (layout.showRightPanel)
+            SizedBox(
+              width: layout.rightPanelWidth.toDouble(),
+              child: _SidePanels(
+                snapshot: widget.snapshot,
+                profile: widget.profile,
+                layout: layout,
+                palette: palette,
+                onCommand: widget.onCommand,
               ),
             ),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '旧梦 MUD',
-                    style: TextStyle(
-                      color: palette.accent,
-                      fontFamily: 'serif',
-                      fontSize: 16,
-                      letterSpacing: 1,
-                    ),
-                  ),
-                  Text(
-                    profile?.name ?? '选择区服',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: palette.muted, fontSize: 11),
-                  ),
-                ],
-              ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        if (layout.showLeftPanel)
+          SizedBox(
+            width: layout.leftPanelWidth.toDouble(),
+            child: _LeftPanels(
+              snapshot: widget.snapshot,
+              profile: widget.profile,
+              palette: palette,
+              onCommand: widget.onCommand,
             ),
-            Icon(
-              connected ? Icons.circle : Icons.circle_outlined,
-              size: 11,
-              color: connected ? palette.secondary : palette.muted,
+          ),
+        Expanded(child: terminalWidget),
+        if (layout.showRightPanel)
+          SizedBox(
+            width: layout.rightPanelWidth.toDouble(),
+            child: _SidePanels(
+              snapshot: widget.snapshot,
+              profile: widget.profile,
+              layout: layout,
+              palette: palette,
+              onCommand: widget.onCommand,
             ),
-            const SizedBox(width: 5),
-            Text(
-              connected
-                  ? '已连接'
-                  : phase == MudSessionPhase.connecting
-                  ? '连接中'
-                  : '未连接',
-              style: TextStyle(color: palette.muted, fontSize: 11),
-            ),
-            if (error != null)
-              Tooltip(
-                message: error!,
-                child: Semantics(
-                  label: '查看连接错误',
-                  child: Icon(Icons.error_outline, color: palette.accent),
-                ),
-              ),
-            if (onOpenProfiles != null)
-              IconButton(
-                tooltip: '切换区服',
-                onPressed: onOpenProfiles,
-                icon: const Icon(Icons.storage_outlined),
-              ),
-            if (onOpenSessions != null)
-              IconButton(
-                tooltip: '切换会话',
-                onPressed: onOpenSessions,
-                icon: Badge(
-                  isLabelVisible: sessions.length > 1,
-                  label: Text('${sessions.length}'),
-                  child: const Icon(Icons.layers_outlined),
-                ),
-              ),
-            if (onOpenRemote != null)
-              IconButton(
-                tooltip: '开启远程',
-                onPressed: onOpenRemote,
-                icon: const Icon(Icons.public),
-              ),
-            if (onOpenPlugins != null)
-              IconButton(
-                tooltip: '打开自动化',
-                onPressed: onOpenPlugins,
-                icon: const Icon(Icons.extension_outlined),
-              ),
-            PopupMenuButton<MudTerminalTheme>(
-              tooltip: '终端外观',
-              initialValue: theme,
-              onSelected: onThemeChanged,
-              itemBuilder: (context) => const [
-                PopupMenuItem(
-                  value: MudTerminalTheme.jiumeng,
-                  child: Text('旧梦宣纸'),
-                ),
-                PopupMenuItem(
-                  value: MudTerminalTheme.jiumengDark,
-                  child: Text('旧梦黑金'),
-                ),
-                PopupMenuItem(
-                  value: MudTerminalTheme.classic,
-                  child: Text('经典终端'),
-                ),
-                PopupMenuItem(
-                  value: MudTerminalTheme.clean,
-                  child: Text('简洁终端'),
-                ),
-                PopupMenuItem(
-                  value: MudTerminalTheme.compact,
-                  child: Text('紧凑终端'),
-                ),
-              ],
-              icon: const Icon(Icons.palette_outlined),
-            ),
-            PopupMenuButton<MudViewMode>(
-              tooltip: '显示模式',
-              initialValue: mode,
-              onSelected: onModeChanged,
-              itemBuilder: (context) => const [
-                PopupMenuItem(
-                  value: MudViewMode.jiumeng,
-                  child: Text('旧梦原生工作台'),
-                ),
-                PopupMenuItem(
-                  value: MudViewMode.workbench,
-                  child: Text('通用工作台'),
-                ),
-                PopupMenuItem(
-                  value: MudViewMode.terminal,
-                  child: Text('纯终端模式'),
-                ),
-              ],
-              icon: const Icon(Icons.view_quilt_outlined),
-            ),
-            const SizedBox(width: 4),
-            if (connected)
-              OutlinedButton.icon(
-                onPressed: busy ? null : onDisconnect,
-                icon: const Icon(Icons.link_off, size: 18),
-                label: Text(phase == MudSessionPhase.closing ? '断开中' : '断开'),
-              )
-            else
-              FilledButton.icon(
-                onPressed: busy || profile == null ? null : onConnect,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.link, size: 18),
-                label: Text(switch (phase) {
-                  MudSessionPhase.connecting => '连接中',
-                  MudSessionPhase.closing => '断开中',
-                  _ => profile == null ? '选择区服' : '连接',
-                }),
-              ),
-          ],
-        ),
-      ),
+          ),
+      ],
     );
   }
 }

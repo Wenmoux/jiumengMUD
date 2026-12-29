@@ -1,0 +1,798 @@
+/*
+ * [INPUT]: MudFrame、命令发送记录、机器人计划、插件事件与连接阶段。
+ * [OUTPUT]: 每个会话独立的命令历史、分类运行日志、GPS 动态路网、机器人执行器与战报指标。
+ * [POS]: 会话级 UI 运行态聚合层，避免单条日志或副号更新牵动整个工作台重建。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+import 'dart:async';
+import 'dart:collection';
+
+import 'package:flutter/foundation.dart';
+
+import '../events.dart';
+import '../protocol.dart';
+import '../session.dart';
+import 'mud_ui_models.dart';
+
+class MudSessionRuntimeTracker {
+  MudSessionRuntimeTracker({
+    required this.sessionId,
+    required this.profile,
+    required this.sendCommand,
+    this.onUpdated,
+  }) : _rules = List<MudAutomationRule>.from(profile.automations),
+       _plugins = [
+         for (final def in profile.plugins)
+           MudPluginRecord(
+             definition: def,
+             status: def.enabled
+                 ? MudPluginStatus.loading
+                 : MudPluginStatus.disabled,
+             sourcePreview: def.source ?? def.asset ?? '',
+           ),
+       ],
+       _robots = [
+         const MudRobotPlan(
+           id: 'robot_patrol_demo',
+           name: '常规巡检方案',
+           description: '示例阶段机器人：观察当前环境并刷新人物属性',
+           stages: [
+             MudRobotStage(name: '观察环境', command: 'look', delayMs: 800),
+             MudRobotStage(name: '查询状态', command: 'score', delayMs: 1200),
+           ],
+           maxRuns: 1,
+         ),
+       ];
+
+  final String sessionId;
+  final MudServerProfile profile;
+  final Future<void> Function(String command) sendCommand;
+  final VoidCallback? onUpdated;
+
+  final List<String> _commandHistory = [];
+  final List<MudAutomationRule> _rules;
+  final Map<String, int> _triggerHits = {};
+  final List<MudRobotPlan> _robots;
+  final List<MudPluginRecord> _plugins;
+  final List<MudRuntimeLogEntry> _logs = [];
+  final Map<String, MudGpsNode> _gpsNodes = {};
+  final Map<String, int> _topCommands = {};
+  final Map<String, Timer> _robotTimers = {};
+
+  MudGpsState _gps = const MudGpsState();
+  MudChronicleMetrics _metrics = const MudChronicleMetrics();
+  List<MudRoomEntity> _entities = const [];
+  List<MudCommand> _sceneActions = const [];
+  bool _inCombat = false;
+  int? _latencyMs;
+  DateTime? _lastCommandSentAt;
+  DateTime? _connectedAt;
+  String? _lastMoveDirection;
+  String? _lastRoomId;
+  String? _lastSendError;
+  int _logSeq = 0;
+  int _navStepIndex = 0;
+  int _maxLogs = 500;
+  int _maxHistory = 80;
+  bool _disposed = false;
+
+  List<MudAutomationRule> get rules => List.unmodifiable(_rules);
+
+  MudSessionRuntimeView get view => MudSessionRuntimeView(
+    commandHistory: List.unmodifiable(_commandHistory),
+    rules: List.unmodifiable(_rules),
+    triggerHitCounts: UnmodifiableMapView(_triggerHits),
+    robots: List.unmodifiable(_robots),
+    plugins: List.unmodifiable(_plugins),
+    logs: List.unmodifiable(_logs),
+    gps: _gps,
+    metrics: _currentMetrics(),
+    entities: _entities,
+    sceneActions: _sceneActions,
+    inCombat: _inCombat,
+    latencyMs: _latencyMs,
+    busyLabel: _computeBusyLabel(),
+    lastSendError: _lastSendError,
+  );
+
+  void configureLimits({int? maxLogs, int? maxHistory}) {
+    if (maxLogs != null) _maxLogs = maxLogs.clamp(100, 3000);
+    if (maxHistory != null) _maxHistory = maxHistory.clamp(20, 500);
+  }
+
+  void addLog(
+    MudLogCategory category,
+    String source,
+    String message, {
+    bool isError = false,
+  }) {
+    if (_disposed || message.trim().isEmpty) return;
+    _logs.add(
+      MudRuntimeLogEntry(
+        id: 'log_${++_logSeq}',
+        category: category,
+        source: source,
+        message: message.trim(),
+        timestamp: DateTime.now(),
+        isError: isError,
+      ),
+    );
+    if (_logs.length > _maxLogs) {
+      _logs.removeRange(0, _logs.length - _maxLogs);
+    }
+    if (isError) {
+      _metrics = _metrics.copyWith(errorCount: _metrics.errorCount + 1);
+    }
+    _notify();
+  }
+
+  void clearLogs() {
+    _logs.clear();
+    _notify();
+  }
+
+  void onPhaseChanged(MudSessionPhase phase) {
+    if (phase == MudSessionPhase.connected) {
+      _connectedAt ??= DateTime.now();
+      final realmCounts = Map<String, int>.from(_metrics.realmSessions);
+      realmCounts[profile.name] = (realmCounts[profile.name] ?? 0) + 1;
+      _metrics = _metrics.copyWith(realmSessions: realmCounts);
+      addLog(MudLogCategory.network, profile.name, '会话已连接');
+    } else if (phase == MudSessionPhase.closed ||
+        phase == MudSessionPhase.failed ||
+        phase == MudSessionPhase.idle) {
+      if (_connectedAt != null) {
+        final elapsed = DateTime.now().difference(_connectedAt!).inSeconds;
+        _metrics = _metrics.copyWith(
+          connectedSeconds: _metrics.connectedSeconds + elapsed,
+        );
+        _connectedAt = null;
+      }
+      if (phase == MudSessionPhase.failed) {
+        addLog(MudLogCategory.network, profile.name, '连接异常中断', isError: true);
+      }
+    }
+    _notify();
+  }
+
+  void recordCommand(String command, {String? sendError}) {
+    final trimmed = command.trim();
+    if (trimmed.isEmpty) return;
+    _lastSendError = sendError;
+    if (sendError != null) {
+      addLog(MudLogCategory.system, '发令', '发送失败：$sendError', isError: true);
+      _notify();
+      return;
+    }
+    _lastCommandSentAt = DateTime.now();
+    if (_isMoveCommand(trimmed)) {
+      _lastMoveDirection = trimmed.toLowerCase();
+    }
+    _commandHistory.remove(trimmed);
+    _commandHistory.add(trimmed);
+    if (_commandHistory.length > _maxHistory) {
+      _commandHistory.removeAt(0);
+    }
+    final verb = trimmed.split(RegExp(r'\s+')).first;
+    _topCommands[verb] = (_topCommands[verb] ?? 0) + 1;
+    _metrics = _metrics.copyWith(
+      commandCount: _metrics.commandCount + 1,
+      topCommands: Map<String, int>.from(_topCommands),
+    );
+    _notify();
+  }
+
+  void onFrame(MudFrame frame) {
+    if (_disposed) return;
+    if (_lastCommandSentAt != null) {
+      final ms = DateTime.now().difference(_lastCommandSentAt!).inMilliseconds;
+      if (ms >= 0 && ms < 15000) _latencyMs = ms;
+      _lastCommandSentAt = null;
+    }
+
+    final text = frame.cleanText;
+    if (text.isNotEmpty) {
+      if (RegExp(r'(击中|招式|想杀死你|气血受损|开始战斗|发起攻击)').hasMatch(text)) {
+        _inCombat = true;
+        _metrics = _metrics.copyWith(combatEvents: _metrics.combatEvents + 1);
+      } else if (RegExp(r'(战斗结束|离开了战斗|不再攻击|打坐完毕)').hasMatch(text)) {
+        _inCombat = false;
+      }
+      for (final rule in _rules) {
+        if (!rule.enabled ||
+            rule.kind != MudAutomationKind.trigger ||
+            rule.pattern == null ||
+            rule.pattern!.isEmpty) {
+          continue;
+        }
+        try {
+          if (RegExp(rule.pattern!, multiLine: true).hasMatch(text)) {
+            _triggerHits[rule.id] = (_triggerHits[rule.id] ?? 0) + 1;
+            _metrics = _metrics.copyWith(triggerHits: _metrics.triggerHits + 1);
+            addLog(
+              MudLogCategory.trigger,
+              rule.name,
+              '命中规则，执行：${rule.command ?? rule.commands.join('; ')}',
+            );
+          }
+        } on FormatException {
+          // 忽略非法正则
+        }
+      }
+      _advanceRobotsOnText(text);
+    }
+
+    _entities = extractRoomEntities(frame.snapshot, profile);
+    _sceneActions = _extractSceneActions(frame.snapshot);
+    _updateGpsFromSnapshot(frame.snapshot);
+    _notify();
+  }
+
+  void markPluginStatus(
+    String pluginId,
+    MudPluginStatus status, {
+    String? error,
+  }) {
+    final index = _plugins.indexWhere((p) => p.definition.id == pluginId);
+    if (index < 0) return;
+    _plugins[index] = _plugins[index].copyWith(
+      status: status,
+      lastError: error,
+      clearError: error == null,
+    );
+    addLog(
+      MudLogCategory.plugin,
+      _plugins[index].definition.name,
+      error ?? '插件状态变更：${pluginStatusLabel(status)}',
+      isError: status == MudPluginStatus.error,
+    );
+  }
+
+  void upsertPluginRecord(MudPluginRecord record) {
+    final index = _plugins.indexWhere(
+      (p) => p.definition.id == record.definition.id,
+    );
+    if (index >= 0) {
+      _plugins[index] = record;
+    } else {
+      _plugins.add(record);
+    }
+    _notify();
+  }
+
+  void removePluginRecord(String pluginId) {
+    _plugins.removeWhere((p) => p.definition.id == pluginId);
+    _notify();
+  }
+
+  void upsertRule(MudAutomationRule rule) {
+    final index = _rules.indexWhere((r) => r.id == rule.id);
+    if (index >= 0) {
+      _rules[index] = rule;
+    } else {
+      _rules.add(rule);
+    }
+    addLog(MudLogCategory.trigger, rule.name, '已保存自动化规则');
+  }
+
+  void toggleRule(String ruleId, bool enabled) {
+    final index = _rules.indexWhere((r) => r.id == ruleId);
+    if (index < 0) return;
+    final old = _rules[index];
+    _rules[index] = MudAutomationRule(
+      id: old.id,
+      name: old.name,
+      kind: old.kind,
+      pattern: old.pattern,
+      command: old.command,
+      commands: old.commands,
+      enabled: enabled,
+      cooldownMs: old.cooldownMs,
+      stopPropagation: old.stopPropagation,
+      intervalMs: old.intervalMs,
+      runOnStart: old.runOnStart,
+    );
+    addLog(MudLogCategory.trigger, old.name, enabled ? '已启用规则' : '已停用规则');
+  }
+
+  void deleteRule(String ruleId) {
+    _rules.removeWhere((r) => r.id == ruleId);
+    _triggerHits.remove(ruleId);
+    _notify();
+  }
+
+  void upsertRobot(MudRobotPlan plan) {
+    final index = _robots.indexWhere((r) => r.id == plan.id);
+    if (index >= 0) {
+      _robots[index] = plan;
+    } else {
+      _robots.add(plan);
+    }
+    addLog(MudLogCategory.robot, plan.name, '已保存机器人方案');
+  }
+
+  void deleteRobot(String id) {
+    stopRobot(id);
+    _robots.removeWhere((r) => r.id == id);
+    _notify();
+  }
+
+  void startRobot(String id) {
+    final index = _robots.indexWhere((r) => r.id == id);
+    if (index < 0) return;
+    final plan = _robots[index];
+    if (plan.stages.isEmpty) {
+      _robots[index] = plan.copyWith(
+        status: MudRobotStatus.error,
+        lastError: '方案尚无执行步骤',
+      );
+      addLog(MudLogCategory.robot, plan.name, '无法启动：方案尚无步骤', isError: true);
+      return;
+    }
+    _robots[index] = plan.copyWith(
+      status: MudRobotStatus.running,
+      clearError: true,
+    );
+    addLog(MudLogCategory.robot, plan.name, '机器人已启动');
+    _executeRobotStage(id);
+  }
+
+  void pauseRobot(String id) {
+    _robotTimers.remove(id)?.cancel();
+    final index = _robots.indexWhere((r) => r.id == id);
+    if (index < 0) return;
+    _robots[index] = _robots[index].copyWith(status: MudRobotStatus.paused);
+    addLog(MudLogCategory.robot, _robots[index].name, '机器人已暂停');
+  }
+
+  void stopRobot(String id) {
+    _robotTimers.remove(id)?.cancel();
+    final index = _robots.indexWhere((r) => r.id == id);
+    if (index < 0) return;
+    _robots[index] = _robots[index].copyWith(
+      status: MudRobotStatus.idle,
+      currentStageIndex: 0,
+      waitingReceipt: '',
+    );
+    addLog(MudLogCategory.robot, _robots[index].name, '机器人已停止');
+  }
+
+  void stopAllRobots() {
+    for (final robot in _robots.toList()) {
+      if (robot.status == MudRobotStatus.running ||
+          robot.status == MudRobotStatus.paused) {
+        stopRobot(robot.id);
+      }
+    }
+  }
+
+  void _executeRobotStage(String id) {
+    if (_disposed) return;
+    final index = _robots.indexWhere((r) => r.id == id);
+    if (index < 0) return;
+    final plan = _robots[index];
+    if (plan.status != MudRobotStatus.running || plan.stages.isEmpty) return;
+    final stageIdx = plan.currentStageIndex.clamp(0, plan.stages.length - 1);
+    final stage = plan.stages[stageIdx];
+    _robots[index] = plan.copyWith(
+      lastCommand: stage.command,
+      waitingReceipt: stage.waitPattern,
+    );
+    addLog(
+      MudLogCategory.robot,
+      plan.name,
+      '阶段「${stage.name}」发送：${stage.command}',
+    );
+    unawaited(
+      sendCommand(stage.command).catchError((Object error) {
+        final idx = _robots.indexWhere((r) => r.id == id);
+        if (idx >= 0) {
+          _robots[idx] = _robots[idx].copyWith(
+            status: MudRobotStatus.error,
+            lastError: '$error',
+          );
+          addLog(MudLogCategory.robot, plan.name, '执行失败：$error', isError: true);
+        }
+      }),
+    );
+    if (stage.waitPattern.trim().isEmpty) {
+      _robotTimers[id]?.cancel();
+      _robotTimers[id] = Timer(
+        Duration(milliseconds: stage.delayMs.clamp(250, 30000)),
+        () => _stepRobotNext(id),
+      );
+    }
+  }
+
+  void _advanceRobotsOnText(String text) {
+    for (var i = 0; i < _robots.length; i++) {
+      final plan = _robots[i];
+      if (plan.status != MudRobotStatus.running ||
+          plan.waitingReceipt.trim().isEmpty) {
+        continue;
+      }
+      try {
+        if (RegExp(plan.waitingReceipt, multiLine: true).hasMatch(text)) {
+          _stepRobotNext(plan.id);
+        }
+      } on FormatException {
+        // 忽略非法正则
+      }
+    }
+  }
+
+  void _stepRobotNext(String id) {
+    if (_disposed) return;
+    final index = _robots.indexWhere((r) => r.id == id);
+    if (index < 0) return;
+    final plan = _robots[index];
+    if (plan.status != MudRobotStatus.running) return;
+    final nextIdx = plan.currentStageIndex + 1;
+    if (nextIdx < plan.stages.length) {
+      _robots[index] = plan.copyWith(
+        currentStageIndex: nextIdx,
+        waitingReceipt: '',
+      );
+      _executeRobotStage(id);
+      return;
+    }
+    final nextRun = plan.runCount + 1;
+    _metrics = _metrics.copyWith(robotRuns: _metrics.robotRuns + 1);
+    if (plan.maxRuns > 0 && nextRun >= plan.maxRuns) {
+      _robots[index] = plan.copyWith(
+        status: MudRobotStatus.idle,
+        currentStageIndex: 0,
+        runCount: nextRun,
+        waitingReceipt: '',
+      );
+      addLog(MudLogCategory.robot, plan.name, '已完成 $nextRun 轮并停止');
+    } else {
+      _robots[index] = plan.copyWith(
+        currentStageIndex: 0,
+        runCount: nextRun,
+        waitingReceipt: '',
+      );
+      _executeRobotStage(id);
+    }
+  }
+
+  void _updateGpsFromSnapshot(MudSnapshot snapshot) {
+    final room = snapshot.room;
+    if (room == null || (room.id.isEmpty && room.name.isEmpty)) return;
+    final roomId = room.id.isNotEmpty ? room.id : room.name;
+    final roomName = room.name.isNotEmpty ? room.name : room.id;
+
+    final existing = _gpsNodes[roomId];
+    var x = existing?.x ?? 0;
+    var y = existing?.y ?? 0;
+    if (existing == null &&
+        _lastRoomId != null &&
+        _gpsNodes.containsKey(_lastRoomId)) {
+      final prev = _gpsNodes[_lastRoomId]!;
+      final delta = _directionDelta(_lastMoveDirection);
+      x = prev.x + delta.$1;
+      y = prev.y + delta.$2;
+      if (_lastMoveDirection != null) {
+        final prevExits = Map<String, String>.from(prev.exits);
+        prevExits[_lastMoveDirection!] = roomId;
+        _gpsNodes[_lastRoomId!] = MudGpsNode(
+          id: prev.id,
+          name: prev.name,
+          area: prev.area,
+          exits: prevExits,
+          x: prev.x,
+          y: prev.y,
+          tags: prev.tags,
+        );
+      }
+    }
+
+    final exitsMap = Map<String, String>.from(existing?.exits ?? const {});
+    for (final exit in room.exits) {
+      exitsMap.putIfAbsent(exit.toLowerCase(), () => '');
+    }
+    _gpsNodes[roomId] = MudGpsNode(
+      id: roomId,
+      name: roomName,
+      area: existing?.area ?? profile.name,
+      exits: exitsMap,
+      x: x,
+      y: y,
+      tags: existing?.tags ?? const [],
+    );
+    _lastRoomId = roomId;
+    _lastMoveDirection = null;
+
+    var navigating = _gps.navigating;
+    var route = _gps.route;
+    var statusText = navigating ? '导航中' : '已定位';
+    if (navigating && _gps.targetRoomId == roomId) {
+      navigating = false;
+      route = const [];
+      statusText = '已到达';
+      addLog(MudLogCategory.system, 'GPS', '已到达目标：$roomName');
+    } else if (navigating && _navStepIndex < route.length) {
+      final step = route[_navStepIndex++];
+      unawaited(sendCommand(step).catchError((_) {}));
+    }
+
+    _gps = _gps.copyWith(
+      nodes: UnmodifiableMapView(Map<String, MudGpsNode>.from(_gpsNodes)),
+      currentRoomId: roomId,
+      navigating: navigating,
+      clearTarget: !navigating,
+      route: route,
+      statusText: statusText,
+    );
+  }
+
+  void navigateToRoom(String targetId) {
+    final startId = _gps.currentRoomId;
+    if (startId == null || !_gpsNodes.containsKey(targetId)) {
+      addLog(
+        MudLogCategory.system,
+        'GPS',
+        'GPS 定位失败：未找到起点或目标房间',
+        isError: true,
+      );
+      return;
+    }
+    if (startId == targetId) return;
+    final path = _bfsRoute(startId, targetId);
+    if (path.isEmpty) {
+      addLog(MudLogCategory.system, 'GPS', '暂无从当前房间到目标的已记录路线', isError: true);
+      return;
+    }
+    _navStepIndex = 0;
+    _gps = _gps.copyWith(
+      navigating: true,
+      targetRoomId: targetId,
+      route: path,
+      statusText: '导航中',
+    );
+    final first = path[_navStepIndex++];
+    addLog(
+      MudLogCategory.system,
+      'GPS',
+      '开始导航至 ${_gpsNodes[targetId]!.name}（共 ${path.length} 步）',
+    );
+    unawaited(sendCommand(first).catchError((_) {}));
+    _notify();
+  }
+
+  void stopNavigation() {
+    if (!_gps.navigating) return;
+    _gps = _gps.copyWith(
+      navigating: false,
+      clearTarget: true,
+      route: const [],
+      statusText: _gps.currentRoomId == null ? '未定位' : '已定位',
+    );
+    addLog(MudLogCategory.system, 'GPS', '已停止导航');
+  }
+
+  List<String> _bfsRoute(String start, String target) {
+    final queue = Queue<(String, List<String>)>()..add((start, const []));
+    final visited = <String>{start};
+    while (queue.isNotEmpty) {
+      final (nodeId, path) = queue.removeFirst();
+      final node = _gpsNodes[nodeId];
+      if (node == null) continue;
+      for (final entry in node.exits.entries) {
+        final nextId = entry.value;
+        if (nextId.isEmpty || !visited.add(nextId)) continue;
+        final nextPath = [...path, entry.key];
+        if (nextId == target) return nextPath;
+        queue.add((nextId, nextPath));
+      }
+    }
+    return const [];
+  }
+
+  List<MudCommand> _extractSceneActions(MudSnapshot snapshot) {
+    final compassKeys = {
+      'n',
+      's',
+      'e',
+      'w',
+      'ne',
+      'nw',
+      'se',
+      'sw',
+      'north',
+      'south',
+      'east',
+      'west',
+      'northeast',
+      'northwest',
+      'southeast',
+      'southwest',
+      'up',
+      'down',
+      'u',
+      'd',
+      'in',
+      'out',
+      '北',
+      '南',
+      '东',
+      '西',
+      '上',
+      '下',
+      '入',
+      '出',
+    };
+    final actions = <MudCommand>[];
+    for (final exit in snapshot.room?.exits ?? const <String>[]) {
+      final trimmed = exit.trim();
+      if (trimmed.isEmpty || compassKeys.contains(trimmed.toLowerCase())) {
+        continue;
+      }
+      actions.add(
+        MudCommand(
+          id: 'scene_$trimmed',
+          label: trimmed,
+          command: trimmed,
+          group: '场景',
+        ),
+      );
+    }
+    return actions;
+  }
+
+  MudChronicleMetrics _currentMetrics() {
+    var seconds = _metrics.connectedSeconds;
+    if (_connectedAt != null) {
+      seconds += DateTime.now().difference(_connectedAt!).inSeconds;
+    }
+    return _metrics.copyWith(connectedSeconds: seconds);
+  }
+
+  String _computeBusyLabel() {
+    if (_robots.any((r) => r.status == MudRobotStatus.running)) {
+      return '脚本运行中';
+    }
+    if (_robots.any((r) => r.status == MudRobotStatus.paused)) {
+      return '机器人暂停';
+    }
+    if (_gps.navigating) return '导航中';
+    if (_lastCommandSentAt != null) return '等待服务端';
+    return '';
+  }
+
+  MudWorkspaceSession buildSummary({
+    required MudSnapshot snapshot,
+    required MudSessionPhase phase,
+    required bool active,
+    String? error,
+  }) {
+    final wb = profile.workbench;
+    final charName =
+        snapshot.attributes[wb.playerNameKey] ??
+        snapshot.attributes['姓名'] ??
+        '';
+    final hp = snapshot.attributes['hp'] ?? snapshot.attributes['气血'] ?? '';
+    final hpMax = snapshot.attributes['hpMax'] ?? '';
+    final hpSummary = hp.isEmpty
+        ? ''
+        : hpMax.isEmpty
+        ? hp
+        : '$hp/$hpMax';
+    double? hpRatio;
+    if (hp.isNotEmpty) {
+      final split = RegExp(r'(\d[\d,]*)\s*[/／]\s*(\d[\d,]*)').firstMatch(hp);
+      final cur = double.tryParse(
+        (split?.group(1) ?? hp).replaceAll(',', '').trim(),
+      );
+      final max = double.tryParse(
+        (split?.group(2) ?? hpMax).replaceAll(',', '').trim(),
+      );
+      if (cur != null && max != null && max > 0) {
+        hpRatio = (cur / max).clamp(0.0, 1.0);
+      }
+    }
+    final activeRobot = _robots.any((r) => r.status == MudRobotStatus.running)
+        ? MudRobotStatus.running
+        : _robots.any((r) => r.status == MudRobotStatus.paused)
+        ? MudRobotStatus.paused
+        : _robots.any((r) => r.status == MudRobotStatus.error)
+        ? MudRobotStatus.error
+        : MudRobotStatus.idle;
+    final lastLine = snapshot.terminalLines.isNotEmpty
+        ? snapshot.terminalLines.last.text
+        : '';
+    return MudWorkspaceSession(
+      id: sessionId,
+      name: profile.name,
+      profileId: profile.id,
+      characterName: charName,
+      phase: phase,
+      active: active,
+      roomName: snapshot.room?.name ?? '',
+      hpSummary: hpSummary,
+      hpRatio: hpRatio,
+      inCombat: _inCombat,
+      robotStatus: activeRobot,
+      busyLabel: phase == MudSessionPhase.connecting
+          ? '连接中'
+          : _computeBusyLabel(),
+      lastMessage: lastLine,
+      latencyMs: _latencyMs,
+      error: error,
+    );
+  }
+
+  bool _isMoveCommand(String cmd) => const {
+    'n',
+    's',
+    'e',
+    'w',
+    'ne',
+    'nw',
+    'se',
+    'sw',
+    'u',
+    'd',
+    'north',
+    'south',
+    'east',
+    'west',
+    'northeast',
+    'northwest',
+    'southeast',
+    'southwest',
+    'up',
+    'down',
+    'in',
+    'out',
+  }.contains(cmd.toLowerCase());
+
+  (int, int) _directionDelta(String? dir) => switch (dir) {
+    'n' || 'north' || '北' => (0, -1),
+    's' || 'south' || '南' => (0, 1),
+    'e' || 'east' || '东' => (1, 0),
+    'w' || 'west' || '西' => (-1, 0),
+    'ne' || 'northeast' => (1, -1),
+    'nw' || 'northwest' => (-1, -1),
+    'se' || 'southeast' => (1, 1),
+    'sw' || 'southwest' => (-1, 1),
+    'u' || 'up' || '上' => (1, -1),
+    'd' || 'down' || '下' => (-1, 1),
+    _ => (1, 0),
+  };
+
+  void _notify() {
+    if (!_disposed) onUpdated?.call();
+  }
+
+  void dispose() {
+    _disposed = true;
+    for (final timer in _robotTimers.values) {
+      timer.cancel();
+    }
+    _robotTimers.clear();
+  }
+}
+
+String pluginStatusLabel(MudPluginStatus status) => switch (status) {
+  MudPluginStatus.enabled => '已启用',
+  MudPluginStatus.disabled => '已停用',
+  MudPluginStatus.loading => '加载中',
+  MudPluginStatus.error => '运行异常',
+  MudPluginStatus.pendingPermission => '等待权限',
+};
+
+String robotStatusLabel(MudRobotStatus status) => switch (status) {
+  MudRobotStatus.idle => '已停止',
+  MudRobotStatus.running => '运行中',
+  MudRobotStatus.paused => '已暂停',
+  MudRobotStatus.error => '执行异常',
+};
+
+String logCategoryLabel(MudLogCategory category) => switch (category) {
+  MudLogCategory.system => '系统',
+  MudLogCategory.trigger => '触发器',
+  MudLogCategory.robot => '机器人',
+  MudLogCategory.plugin => '插件',
+  MudLogCategory.network => '网络',
+};

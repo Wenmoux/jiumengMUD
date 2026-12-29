@@ -14,12 +14,30 @@ class MudRemoteAccessInfo {
   String get url => publicUrl == null ? localUrl : '$publicUrl/?token=$token';
 }
 
+class MudRemoteClientInfo {
+  const MudRemoteClientInfo({
+    required this.id,
+    required this.address,
+    required this.connectedAt,
+  });
+
+  final String id;
+  final String address;
+  final DateTime connectedAt;
+}
+
 abstract interface class MudRemoteAccessService {
   bool get isRunning;
 
   MudRemoteAccessInfo? get info;
 
+  List<MudRemoteClientInfo> get clients;
+
   Future<MudRemoteAccessInfo> start({int port = 0});
 
   Future<void> stop();
+
+  Future<MudRemoteAccessInfo?> refreshToken();
+
+  Future<void> disconnectAllClients();
 }

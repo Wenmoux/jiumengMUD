@@ -1,5 +1,5 @@
-import 'session.dart';
 import 'remote_common.dart';
+import 'session.dart';
 
 class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
   MudRemoteAccessServiceImpl(this.registry);
@@ -13,12 +13,21 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
   MudRemoteAccessInfo? get info => null;
 
   @override
+  List<MudRemoteClientInfo> get clients => const [];
+
+  @override
   Future<MudRemoteAccessInfo> start({int port = 0}) async {
     throw UnsupportedError('浏览器端不能启动本地远程网关');
   }
 
   @override
   Future<void> stop() async {}
+
+  @override
+  Future<MudRemoteAccessInfo?> refreshToken() async => null;
+
+  @override
+  Future<void> disconnectAllClients() async {}
 }
 
 MudRemoteAccessService createMudRemoteAccessService(

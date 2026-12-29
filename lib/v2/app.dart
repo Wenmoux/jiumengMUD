@@ -1,3 +1,9 @@
+/*
+ * [INPUT]: 区服 JSON 目录、V2 本地设置偏好与多会话运行引擎。
+ * [OUTPUT]: 旧梦 V2 应用组合根，驱动多账号会话、独立自动化/插件运行时、设置持久化与远程访问服务。
+ * [POS]: V2 应用主入口组件，只协调会话生命周期与 UI 投影，不写死任何区服业务。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
 import 'dart:async';
 import 'dart:convert';
 
@@ -8,6 +14,7 @@ import 'automation.dart';
 import 'catalog.dart';
 import 'events.dart';
 import 'plugins.dart';
+import 'profile_store.dart';
 import 'protocol.dart';
 import 'remote.dart';
 import 'session.dart';
@@ -27,12 +34,14 @@ class _MudSessionEntry {
     required this.profile,
     required this.engine,
     required this.automation,
+    required this.tracker,
   });
 
   final String id;
   final MudServerProfile profile;
   final MudSessionEngine engine;
-  final MudAutomationEngine automation;
+  MudAutomationEngine automation;
+  final MudSessionRuntimeTracker tracker;
   late final MudPluginManager plugins;
   final subscriptions = <StreamSubscription<dynamic>>[];
   MudSnapshot snapshot = const MudSnapshot();
@@ -40,9 +49,13 @@ class _MudSessionEntry {
   String? error;
   bool refreshQueued = false;
   bool popupShowing = false;
+  Timer? reconnectTimer;
   final shownPopupIds = <String>{};
 
   Future<void> disposeRuntime() async {
+    reconnectTimer?.cancel();
+    reconnectTimer = null;
+    tracker.dispose();
     await automation.dispose();
     await plugins.clear();
     for (final subscription in subscriptions) {
@@ -65,8 +78,12 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   final _sessions = <String, _MudSessionEntry>{};
   String? _activeSessionId;
   var _sessionSequence = 0;
+  MudUiSettings _settings = const MudUiSettings();
   MudViewMode _mode = MudViewMode.jiumeng;
   MudTerminalTheme _theme = MudTerminalTheme.jiumeng;
+  String? _remoteError;
+  Timer? _inactiveRefreshTimer;
+  bool _inactiveRefreshPending = false;
   bool _loading = true;
 
   _MudSessionEntry? get _activeSession =>
@@ -76,11 +93,12 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   void initState() {
     super.initState();
     _remote = createMudRemoteAccessService(_registry);
-    unawaited(_loadProfiles());
+    unawaited(_bootstrap());
   }
 
   @override
   void dispose() {
+    _inactiveRefreshTimer?.cancel();
     for (final session in _sessions.values) {
       unawaited(session.disposeRuntime());
     }
@@ -89,15 +107,32 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     super.dispose();
   }
 
+  Future<void> _bootstrap() async {
+    final loadedSettings = await loadMudUiSettings();
+    if (!mounted) return;
+    _settings = loadedSettings;
+    _mode = loadedSettings.defaultMode;
+    _theme = loadedSettings.defaultTheme;
+    await _loadProfiles();
+  }
+
   Future<void> _loadProfiles() async {
     try {
-      final profiles = await _catalog.loadBuiltIns();
+      final builtIns = await _catalog.loadBuiltIns();
+      final saved = await loadMudUserProfiles();
+      final merged = <String, MudServerProfile>{
+        for (final profile in builtIns) profile.id: profile,
+        for (final profile in saved) profile.id: profile,
+      };
+      final profiles = merged.values.toList(growable: false);
       if (!mounted) return;
       setState(() {
         _profiles = profiles;
         _loading = false;
       });
-      if (profiles.isNotEmpty) await _selectProfile(profiles.first);
+      if (profiles.isNotEmpty) {
+        await _selectProfile(profiles.first, preserveUserMode: true);
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -110,6 +145,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   Future<void> _selectProfile(
     MudServerProfile profile, {
     bool newSession = false,
+    bool preserveUserMode = false,
   }) async {
     if (!newSession) {
       _MudSessionEntry? existing;
@@ -120,61 +156,96 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         }
       }
       if (existing != null) {
-        _activateSession(existing.id);
+        _activateSession(existing.id, preserveUserMode: true);
         return;
       }
     }
     final sessionId = _newSessionId(profile.id);
     final engine = MudSessionEngine(profile);
+    late final _MudSessionEntry entry;
+    final tracker =
+        MudSessionRuntimeTracker(
+          sessionId: sessionId,
+          profile: profile,
+          sendCommand: (cmd) => _sendForEntry(entry, cmd),
+          onUpdated: () => _queueRefresh(entry),
+        )..configureLimits(
+          maxLogs: _settings.logRetentionLimit,
+          maxHistory: _settings.commandHistoryLimit,
+        );
     final automation = MudAutomationEngine(
       rules: profile.automations,
       send: engine.sendCommand,
-      notice: (message) => _showNoticeFor(sessionId, message),
+      maxCommandsPerRun: _settings.maxCommandsPerRun,
+      notice: (message) {
+        tracker.addLog(MudLogCategory.trigger, '自动化', message);
+        _showNoticeFor(sessionId, message);
+      },
     );
-    final entry = _MudSessionEntry(
+    entry = _MudSessionEntry(
       id: sessionId,
       profile: profile,
       engine: engine,
       automation: automation,
+      tracker: tracker,
     );
     final plugins = MudPluginManager(
       host: MudPluginHost(
         sendCommand: engine.sendCommand,
         readValue: (key) => _readPluginValue(entry, key),
-        notice: (message) => _showNoticeFor(sessionId, message),
+        notice: (message) {
+          tracker.addLog(MudLogCategory.plugin, 'Lua 插件', message);
+        },
       ),
     );
     entry.plugins = plugins;
     _sessions[sessionId] = entry;
     _activeSessionId = sessionId;
-    _mode = profile.viewMode;
-    _theme = profile.terminalTheme;
+    if (!preserveUserMode) {
+      _mode = profile.viewMode;
+      _theme = profile.terminalTheme;
+    }
     await _registry.add(sessionId, engine);
 
     entry.subscriptions.add(
       engine.frames.listen((frame) {
         entry.snapshot = frame.snapshot;
-        unawaited(automation.onFrame(frame));
+        entry.tracker.onFrame(frame);
+        unawaited(entry.automation.onFrame(frame));
         unawaited(plugins.onFrame(frame));
-        _queueActiveRefresh(entry);
+        _queueRefresh(entry);
         _queuePendingPopup(entry);
       }),
     );
     entry.subscriptions.add(
       engine.phases.listen((phase) {
         entry.phase = phase;
-        _queueActiveRefresh(entry);
+        entry.tracker.onPhaseChanged(phase);
+        if (phase == MudSessionPhase.connected) {
+          entry.reconnectTimer?.cancel();
+          entry.reconnectTimer = null;
+        } else if (phase == MudSessionPhase.failed ||
+            phase == MudSessionPhase.idle) {
+          _scheduleReconnect(entry);
+        }
+        _queueRefresh(entry);
       }),
     );
     entry.subscriptions.add(
       engine.errors.listen((error) {
         entry.error = '$error';
-        _queueActiveRefresh(entry);
+        entry.tracker.addLog(
+          MudLogCategory.network,
+          profile.name,
+          '$error',
+          isError: true,
+        );
+        _queueRefresh(entry);
       }),
     );
     automation.start();
-    await _loadPlugins(profile, plugins);
-    _activateSession(sessionId);
+    await _loadPlugins(profile, entry);
+    _activateSession(sessionId, preserveUserMode: true);
   }
 
   String _newSessionId(String profileId) {
@@ -186,21 +257,37 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     return id;
   }
 
-  void _activateSession(String id) {
+  void _activateSession(String id, {bool preserveUserMode = true}) {
     final session = _sessions[id];
     if (session == null) return;
     _activeSessionId = id;
-    _mode = session.profile.viewMode;
-    _theme = session.profile.terminalTheme;
+    if (!preserveUserMode) {
+      _mode = session.profile.viewMode;
+      _theme = session.profile.terminalTheme;
+    }
     if (mounted) setState(() {});
   }
 
-  void _queueActiveRefresh(_MudSessionEntry entry) {
-    if (!mounted || _activeSessionId != entry.id || entry.refreshQueued) return;
+  void _queueRefresh(_MudSessionEntry entry) {
+    if (!mounted || entry.refreshQueued) return;
+    if (entry.id != _activeSessionId) {
+      _inactiveRefreshPending = true;
+      if (_inactiveRefreshTimer != null) return;
+      _inactiveRefreshTimer = Timer(
+        Duration(milliseconds: _settings.multiAccountRefreshMs),
+        () {
+          _inactiveRefreshTimer = null;
+          if (!_inactiveRefreshPending || !mounted) return;
+          _inactiveRefreshPending = false;
+          setState(() {});
+        },
+      );
+      return;
+    }
     entry.refreshQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       entry.refreshQueued = false;
-      if (mounted && _activeSessionId == entry.id) setState(() {});
+      if (mounted) setState(() {});
     });
   }
 
@@ -231,24 +318,11 @@ class _JiumengV2AppState extends State<JiumengV2App> {
 
   Future<void> _showMudPopup(MudPopup popup) async {
     if (!mounted) return;
-    final command = await showDialog<MudCommand>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(popup.title),
-        content: SingleChildScrollView(child: Text(popup.text)),
-        actions: [
-          for (final action in popup.actions)
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(action),
-              child: Text(action.label),
-            ),
-          if (popup.actions.isEmpty)
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('关闭'),
-            ),
-        ],
-      ),
+    final palette = MudChromePalette.from(context, _theme);
+    final command = await showMudServerPopupDialog(
+      context,
+      palette: palette,
+      popup: popup,
     );
     if (command != null && command.command.trim().isNotEmpty) {
       await _dispatchCommand(command.command);
@@ -257,7 +331,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
 
   Future<void> _loadPlugins(
     MudServerProfile profile,
-    MudPluginManager plugins,
+    _MudSessionEntry entry,
   ) async {
     for (final definition in profile.plugins) {
       try {
@@ -266,24 +340,44 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             (definition.asset == null
                 ? null
                 : await rootBundle.loadString(definition.asset!));
-        if (source == null || source.trim().isEmpty) continue;
-        await plugins.load(definition, source: source);
+        if (source == null || source.trim().isEmpty) {
+          entry.tracker.markPluginStatus(
+            definition.id,
+            MudPluginStatus.disabled,
+          );
+          continue;
+        }
+        await entry.plugins.load(definition, source: source);
+        entry.tracker.markPluginStatus(
+          definition.id,
+          definition.enabled
+              ? MudPluginStatus.enabled
+              : MudPluginStatus.disabled,
+        );
       } catch (error) {
-        _showNotice('插件 ${definition.name} 加载失败：$error');
+        entry.tracker.markPluginStatus(
+          definition.id,
+          MudPluginStatus.error,
+          error: '$error',
+        );
       }
     }
   }
 
-  Future<void> _connect() async {
-    final entry = _activeSession;
-    if (entry == null) return;
+  Future<void> _connectEntry(_MudSessionEntry entry) async {
+    entry.reconnectTimer?.cancel();
+    entry.reconnectTimer = null;
     entry.error = null;
     if (mounted) setState(() {});
     try {
       if (entry.profile.transport == MudTransportKind.simulator) {
         final simulator = MudSimulatorTransport(onSend: _simulateCommand);
         await entry.engine.connect(transport: simulator);
-        entry.engine.feedText('旧梦 V2 模拟线路已连接\n气血：100 / 100\n青锋剑 (sword) × 1\n');
+        entry.engine.feedText(
+          '旧梦 V2 模拟线路已连接\n'
+          '气血：100 / 100\n'
+          '青锋剑 (sword) × 1\n',
+        );
       } else {
         await entry.engine.connect();
       }
@@ -304,11 +398,10 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     return [Uint8List.fromList(utf8.encode(response))];
   }
 
-  Future<void> _disconnect() async {
-    final entry = _activeSession;
-    if (entry == null) return;
+  Future<void> _disconnectEntry(_MudSessionEntry entry) async {
+    entry.reconnectTimer?.cancel();
+    entry.reconnectTimer = null;
     await entry.engine.close();
-    entry.snapshot = const MudSnapshot();
     if (mounted) setState(() {});
   }
 
@@ -319,31 +412,89 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     await _registry.remove(id);
     if (_activeSessionId == id) {
       _activeSessionId = _sessions.isEmpty ? null : _sessions.keys.first;
-      final next = _activeSession;
-      if (next != null) {
-        _mode = next.profile.viewMode;
-        _theme = next.profile.terminalTheme;
-      }
     }
     if (mounted) setState(() {});
   }
 
-  Future<void> _dispatchCommand(String command) async {
-    final entry = _activeSession;
-    if (entry == null) return;
-    final automation = entry.automation;
-    if (await automation.interceptCommand(command)) {
+  Future<void> _sendForEntry(_MudSessionEntry entry, String command) async {
+    if (await entry.automation.interceptCommand(command)) {
+      entry.tracker.recordCommand(command);
       return;
     }
     if (await entry.plugins.interceptCommand(command)) {
+      entry.tracker.recordCommand(command);
       return;
     }
     entry.engine.appendLocalText('> $command');
     try {
       await entry.engine.sendCommand(command);
+      entry.tracker.recordCommand(command);
     } catch (error) {
-      _showNotice('$error');
+      entry.tracker.recordCommand(command, sendError: '$error');
+      _showNoticeFor(entry.id, '$error');
     }
+  }
+
+  Future<void> _dispatchCommand(String command) async {
+    final entry = _activeSession;
+    if (entry == null) return;
+    await _sendForEntry(entry, command);
+  }
+
+  Future<void> _rebuildAutomation(_MudSessionEntry entry) async {
+    await entry.automation.dispose();
+    entry.automation = MudAutomationEngine(
+      rules: entry.tracker.rules,
+      send: entry.engine.sendCommand,
+      maxCommandsPerRun: _settings.maxCommandsPerRun,
+      notice: (msg) {
+        entry.tracker.addLog(MudLogCategory.trigger, '自动化', msg);
+        _showNoticeFor(entry.id, msg);
+      },
+    )..start();
+  }
+
+  void _updateSettings(MudUiSettings next) {
+    setState(() {
+      _settings = next;
+    });
+    if (!next.autoReconnect) {
+      for (final entry in _sessions.values) {
+        entry.reconnectTimer?.cancel();
+        entry.reconnectTimer = null;
+      }
+    }
+    for (final entry in _sessions.values) {
+      entry.tracker.configureLimits(
+        maxLogs: next.logRetentionLimit,
+        maxHistory: next.commandHistoryLimit,
+      );
+    }
+    unawaited(saveMudUiSettings(next));
+  }
+
+  void _scheduleReconnect(_MudSessionEntry entry) {
+    if (!mounted || !_settings.autoReconnect) return;
+    if (entry.phase == MudSessionPhase.connected ||
+        entry.phase == MudSessionPhase.connecting ||
+        entry.reconnectTimer != null) {
+      return;
+    }
+    final delay = Duration(seconds: _settings.reconnectDelaySec);
+    entry.tracker.addLog(
+      MudLogCategory.network,
+      entry.profile.name,
+      '${delay.inSeconds} 秒后自动重连',
+    );
+    entry.reconnectTimer = Timer(delay, () {
+      entry.reconnectTimer = null;
+      if (!mounted ||
+          entry.phase == MudSessionPhase.connected ||
+          entry.phase == MudSessionPhase.connecting) {
+        return;
+      }
+      unawaited(_connectEntry(entry));
+    });
   }
 
   String? _readPluginValue(_MudSessionEntry entry, String key) {
@@ -358,13 +509,6 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     if (mounted && _activeSessionId == id) setState(() {});
   }
 
-  void _showNotice(String message) {
-    final entry = _activeSession;
-    if (entry != null) {
-      _showNoticeFor(entry.id, message);
-    }
-  }
-
   void _createStartupError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -374,220 +518,233 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   List<MudWorkspaceSession> _workspaceSessions() {
     return [
       for (final entry in _sessions.values)
-        MudWorkspaceSession(
-          id: entry.id,
-          name: entry.profile.name,
+        entry.tracker.buildSummary(
+          snapshot: entry.snapshot,
           phase: entry.phase,
           active: entry.id == _activeSessionId,
+          error: entry.error,
         ),
     ];
   }
 
-  Future<void> _showSessions() async {
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final entry in _sessions.values)
-              ListTile(
-                leading: Icon(
-                  entry.phase == MudSessionPhase.connected
-                      ? Icons.circle
-                      : Icons.circle_outlined,
-                  color: entry.phase == MudSessionPhase.connected
-                      ? Colors.green
-                      : null,
-                  size: 14,
-                ),
-                title: Text(entry.profile.name),
-                subtitle: Text('${entry.id} · ${entry.phase.name}'),
-                selected: entry.id == _activeSessionId,
-                onTap: () {
-                  Navigator.of(context).pop();
-                  _activateSession(entry.id);
-                },
-                trailing: IconButton(
-                  tooltip: '关闭会话',
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    unawaited(_closeSession(entry.id));
-                  },
-                  icon: const Icon(Icons.close),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showProfiles() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final profile in _profiles)
-              ListTile(
-                leading: Icon(
-                  profile.transport == MudTransportKind.simulator
-                      ? Icons.science_outlined
-                      : Icons.dns_outlined,
-                ),
-                title: Text(profile.name),
-                subtitle: Text(
-                  '${profile.protocol.name.toUpperCase()} · ${profile.encoding.name}',
-                ),
-                selected: profile.id == _activeSession?.profile.id,
-                onTap: () {
-                  Navigator.of(context).pop();
-                  unawaited(_selectProfile(profile));
-                },
-                trailing: IconButton(
-                  tooltip: '新建会话',
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    unawaited(_selectProfile(profile, newSession: true));
-                  },
-                  icon: const Icon(Icons.add),
-                ),
-              ),
-            ListTile(
-              leading: const Icon(Icons.code),
-              title: const Text('导入区服配置'),
-              onTap: () {
-                Navigator.of(context).pop();
-                unawaited(_showJsonProfileDialog());
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showJsonProfileDialog() async {
-    final controller = TextEditingController();
-    try {
-      final source = await showDialog<String>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('导入区服 JSON'),
-          content: SizedBox(
-            width: 600,
-            child: TextField(
-              controller: controller,
-              minLines: 12,
-              maxLines: 20,
-              decoration: const InputDecoration(
-                hintText: '{"id":"...","host":"...","port":4000}',
-                border: OutlineInputBorder(),
-              ),
-            ),
+  MudRemoteUiSnapshot _remoteSnapshot() {
+    return MudRemoteUiSnapshot(
+      running: _remote.isRunning,
+      info: _remote.info,
+      clients: [
+        for (final c in _remote.clients)
+          MudRemoteClientStatus(
+            id: c.id,
+            address: c.address,
+            connectedAt: c.connectedAt,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(controller.text),
-              child: const Text('导入配置'),
-            ),
-          ],
-        ),
-      );
-      if (source == null || source.trim().isEmpty) return;
-      final profile = _catalog.decodeUserJson(source);
-      if (!mounted) return;
-      setState(() {
-        _profiles = [
-          ..._profiles.where((item) => item.id != profile.id),
-          profile,
-        ];
-      });
-      await _selectProfile(profile);
-    } catch (error) {
-      _showNotice('区服 JSON 无效：$error');
-    } finally {
-      controller.dispose();
-    }
-  }
-
-  Future<void> _showPlugins() async {
-    final profile = _activeSession?.profile;
-    if (!mounted) return;
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: 16),
-          children: [
-            const ListTile(
-              leading: Icon(Icons.extension_outlined),
-              title: Text('自动化'),
-              subtitle: Text('Lua 插件与正则触发器按会话独立运行'),
-            ),
-            ListTile(
-              title: const Text('Lua 插件'),
-              trailing: Text('${profile?.plugins.length ?? 0} 个'),
-            ),
-            ListTile(
-              title: const Text('正则触发器'),
-              trailing: Text('${profile?.automations.length ?? 0} 个'),
-            ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                'Lua 支持 on_load、on_frame、on_event、on_command、on_unload。\n'
-                'mud_send、mud_get、mud_log、mud_timer 可直接调用。',
-              ),
-            ),
-          ],
-        ),
-      ),
+      ],
+      lastError: _remoteError,
     );
   }
 
-  Future<void> _showRemote() async {
-    if (!mounted) return;
-    try {
-      final info = _remote.isRunning ? _remote.info : await _remote.start();
-      if (!mounted || info == null) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('远程访问'),
-          content: SelectableText(
-            '本地地址\n${info.localUrl}\n\n'
-            '公开地址\n${info.publicUrl ?? '等待 cloudflared 或未安装 cloudflared'}',
+  MudWorkspaceActions _buildActions() {
+    return MudWorkspaceActions(
+      onSelectSession: (id) => _activateSession(id, preserveUserMode: true),
+      onCloseSession: (id) => unawaited(_closeSession(id)),
+      onReconnectSession: (id) {
+        final entry = _sessions[id];
+        if (entry != null) unawaited(_connectEntry(entry));
+      },
+      onDisconnectSession: (id) {
+        final entry = _sessions[id];
+        if (entry != null) unawaited(_disconnectEntry(entry));
+      },
+      onSelectProfile: (profile) =>
+          unawaited(_selectProfile(profile, preserveUserMode: true)),
+      onNewSessionForProfile: (profile) => unawaited(
+        _selectProfile(profile, newSession: true, preserveUserMode: true),
+      ),
+      onImportProfileJson: (jsonText) async {
+        try {
+          final profile = _catalog.decodeUserJson(jsonText);
+          if (!mounted) return null;
+          setState(() {
+            _profiles = [
+              ..._profiles.where((p) => p.id != profile.id),
+              profile,
+            ];
+          });
+          unawaited(saveMudUserProfiles(_profiles));
+          await _selectProfile(profile, preserveUserMode: true);
+          return null;
+        } catch (error) {
+          return '$error';
+        }
+      },
+      onSaveProfile: (profile) {
+        setState(() {
+          _profiles = [..._profiles.where((p) => p.id != profile.id), profile];
+        });
+        unawaited(saveMudUserProfiles(_profiles));
+      },
+      onDeleteProfile: (profileId) {
+        setState(() {
+          _profiles = _profiles.where((p) => p.id != profileId).toList();
+        });
+        unawaited(saveMudUserProfiles(_profiles));
+      },
+      onTestProfile: (profile) async {
+        if (profile.transport == MudTransportKind.simulator) {
+          return '模拟线路可用，无需网络连接。';
+        }
+        if (profile.endpoint.host.trim().isEmpty ||
+            (profile.transport == MudTransportKind.tcp &&
+                profile.endpoint.port <= 0)) {
+          return '配置不完整：请先填写有效的服务器地址和端口。';
+        }
+        return '配置校验通过：${profile.endpoint.host}:${profile.endpoint.port} (${profile.protocol.name.toUpperCase()} / ${profile.encoding.name.toUpperCase()})';
+      },
+      onSettingsChanged: _updateSettings,
+      onClearTerminal: () {
+        final entry = _activeSession;
+        if (entry == null) return;
+        entry.snapshot = MudSnapshot(
+          attributes: entry.snapshot.attributes,
+          inventory: entry.snapshot.inventory,
+          chats: entry.snapshot.chats,
+          popups: entry.snapshot.popups,
+          quickCommands: entry.snapshot.quickCommands,
+          terminalLines: const [],
+          events: entry.snapshot.events,
+          room: entry.snapshot.room,
+          revision: entry.snapshot.revision + 1,
+        );
+        setState(() {});
+      },
+      onClearChat: () {
+        final entry = _activeSession;
+        if (entry == null) return;
+        entry.snapshot = MudSnapshot(
+          attributes: entry.snapshot.attributes,
+          inventory: entry.snapshot.inventory,
+          chats: const [],
+          popups: entry.snapshot.popups,
+          quickCommands: entry.snapshot.quickCommands,
+          terminalLines: entry.snapshot.terminalLines,
+          events: entry.snapshot.events,
+          room: entry.snapshot.room,
+          revision: entry.snapshot.revision + 1,
+        );
+        setState(() {});
+      },
+      onClearLogs: () => _activeSession?.tracker.clearLogs(),
+      onToggleRule: (ruleId, enabled) {
+        final entry = _activeSession;
+        if (entry == null) return;
+        entry.tracker.toggleRule(ruleId, enabled);
+        unawaited(_rebuildAutomation(entry));
+      },
+      onSaveRule: (rule) {
+        final entry = _activeSession;
+        if (entry == null) return;
+        entry.tracker.upsertRule(rule);
+        unawaited(_rebuildAutomation(entry));
+      },
+      onDeleteRule: (ruleId) {
+        final entry = _activeSession;
+        if (entry == null) return;
+        entry.tracker.deleteRule(ruleId);
+        unawaited(_rebuildAutomation(entry));
+      },
+      onStartRobot: (id) => _activeSession?.tracker.startRobot(id),
+      onPauseRobot: (id) => _activeSession?.tracker.pauseRobot(id),
+      onStopRobot: (id) => _activeSession?.tracker.stopRobot(id),
+      onSaveRobot: (plan) => _activeSession?.tracker.upsertRobot(plan),
+      onDeleteRobot: (id) => _activeSession?.tracker.deleteRobot(id),
+      onTogglePlugin: (pluginId, enabled) async {
+        final entry = _activeSession;
+        if (entry == null) return;
+        final rec = entry.tracker.view.plugins
+            .cast<MudPluginRecord?>()
+            .firstWhere(
+              (p) => p?.definition.id == pluginId,
+              orElse: () => null,
+            );
+        if (rec == null) return;
+        if (!enabled) {
+          entry.tracker.markPluginStatus(pluginId, MudPluginStatus.disabled);
+          return;
+        }
+        try {
+          await entry.plugins.load(
+            MudPluginDefinition(
+              id: rec.definition.id,
+              name: rec.definition.name,
+              language: rec.definition.language,
+              source: rec.sourcePreview,
+              enabled: true,
+              entry: rec.definition.entry,
+            ),
+            source: rec.sourcePreview,
+          );
+          entry.tracker.markPluginStatus(pluginId, MudPluginStatus.enabled);
+        } catch (error) {
+          entry.tracker.markPluginStatus(
+            pluginId,
+            MudPluginStatus.error,
+            error: '$error',
+          );
+        }
+      },
+      onImportPlugin: (def, source) async {
+        final entry = _activeSession;
+        if (entry == null) return '没有可用会话';
+        entry.tracker.upsertPluginRecord(
+          MudPluginRecord(
+            definition: def,
+            status: MudPluginStatus.loading,
+            sourcePreview: source,
           ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                await _remote.stop();
-                if (context.mounted) Navigator.of(context).pop();
-              },
-              child: const Text('停止远程访问'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('完成'),
-            ),
-          ],
-        ),
-      );
-    } catch (error) {
-      _showNotice('远程访问启动失败：$error');
-    }
+        );
+        try {
+          await entry.plugins.load(def, source: source);
+          entry.tracker.markPluginStatus(def.id, MudPluginStatus.enabled);
+          return null;
+        } catch (error) {
+          entry.tracker.markPluginStatus(
+            def.id,
+            MudPluginStatus.error,
+            error: '$error',
+          );
+          return '$error';
+        }
+      },
+      onDeletePlugin: (id) => _activeSession?.tracker.removePluginRecord(id),
+      onGpsLocate: () => unawaited(_dispatchCommand('look')),
+      onGpsNavigate: (roomId) => _activeSession?.tracker.navigateToRoom(roomId),
+      onGpsStop: () => _activeSession?.tracker.stopNavigation(),
+      onStartRemote: () async {
+        try {
+          _remoteError = null;
+          final info = await _remote.start();
+          if (mounted) setState(() {});
+          return info;
+        } catch (error) {
+          _remoteError = '远程访问启动失败：$error';
+          if (mounted) setState(() {});
+          return null;
+        }
+      },
+      onStopRemote: () async {
+        await _remote.stop();
+        if (mounted) setState(() {});
+      },
+      onRefreshRemoteToken: () async {
+        final info = await _remote.refreshToken();
+        if (mounted) setState(() {});
+        return info;
+      },
+      onDisconnectRemoteClients: () async {
+        await _remote.disconnectAllClients();
+        if (mounted) setState(() {});
+      },
+    );
   }
 
   @override
@@ -602,34 +759,59 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       seedColor:
           _theme == MudTerminalTheme.jiumeng ||
               _theme == MudTerminalTheme.jiumengDark
-          ? const Color(0xffad4438)
+          ? const Color(0xffb33a2b)
           : const Color(0xff315f58),
       brightness: dark ? Brightness.dark : Brightness.light,
+    );
+    final active = _activeSession;
+    final shape3 = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(3),
     );
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: '旧梦 V2',
-      theme: ThemeData(colorScheme: scheme, useMaterial3: true),
+      theme: ThemeData(
+        colorScheme: scheme,
+        useMaterial3: true,
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(shape: shape3),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(shape: shape3),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(shape: shape3),
+        ),
+        chipTheme: ChipThemeData(shape: shape3),
+      ),
       home: Scaffold(
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : MudV2Workspace(
-                snapshot: _activeSession?.snapshot ?? const MudSnapshot(),
-                profile: _activeSession?.profile,
-                phase: _activeSession?.phase ?? MudSessionPhase.idle,
+                snapshot: active?.snapshot ?? const MudSnapshot(),
+                profile: active?.profile,
+                profiles: _profiles,
+                phase: active?.phase ?? MudSessionPhase.idle,
                 mode: _mode,
                 theme: _theme,
-                error: _activeSession?.error,
+                settings: _settings,
+                runtime: active?.tracker.view ?? const MudSessionRuntimeView(),
+                remote: _remoteSnapshot(),
+                actions: _buildActions(),
+                error: active?.error,
                 sessions: _workspaceSessions(),
                 onCommand: (command) => unawaited(_dispatchCommand(command)),
-                onConnect: () => unawaited(_connect()),
-                onDisconnect: () => unawaited(_disconnect()),
+                onConnect: active == null
+                    ? null
+                    : () => unawaited(_connectEntry(active)),
+                onDisconnect: active == null
+                    ? null
+                    : () => unawaited(_disconnectEntry(active)),
                 onModeChanged: (mode) => setState(() => _mode = mode),
-                onThemeChanged: (theme) => setState(() => _theme = theme),
-                onOpenPlugins: () => unawaited(_showPlugins()),
-                onOpenProfiles: () => unawaited(_showProfiles()),
-                onOpenSessions: () => unawaited(_showSessions()),
-                onOpenRemote: () => unawaited(_showRemote()),
+                onThemeChanged: (theme) {
+                  setState(() => _theme = theme);
+                  _updateSettings(_settings.copyWith(defaultTheme: theme));
+                },
               ),
       ),
     );

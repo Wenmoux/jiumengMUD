@@ -1,0 +1,674 @@
+/*
+ * [INPUT]: MudChromePalette、弹窗标题、说明文案与操作项。
+ * [OUTPUT]: V2 统一弹窗组件库（确认、输入、单选、多选、列表、结果、错误、权限、命令编辑与服务端弹窗）。
+ * [POS]: 遵循《旧梦 MUD V2 UI 设计说明》第 8 节，禁止危险操作仅使用“是/否”。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+import 'package:flutter/material.dart';
+
+import '../events.dart';
+import '../protocol.dart';
+import 'mud_v2_workspace.dart';
+
+class MudDialogShell extends StatelessWidget {
+  const MudDialogShell({
+    super.key,
+    required this.palette,
+    required this.title,
+    required this.content,
+    required this.actions,
+    this.subtitle,
+    this.icon,
+    this.danger = false,
+    this.maxWidth = 480,
+  });
+
+  final MudChromePalette palette;
+  final String title;
+  final String? subtitle;
+  final IconData? icon;
+  final bool danger;
+  final double maxWidth;
+  final Widget content;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = danger ? palette.danger : palette.accent;
+    return Dialog(
+      backgroundColor: palette.panel,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(3),
+        side: BorderSide(
+          color: danger ? palette.danger : palette.lineStrong,
+          width: danger ? 1.4 : 1,
+        ),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: 620),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 11, 10, 10),
+              decoration: BoxDecoration(
+                color: palette.panelHeader,
+                border: Border(bottom: BorderSide(color: palette.line)),
+              ),
+              child: Row(
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 17, color: accent),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          style: TextStyle(
+                            color: accent,
+                            fontFamilyFallback: MudChromePalette.serifFallback,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (subtitle != null && subtitle!.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              subtitle!,
+                              style: TextStyle(
+                                color: palette.muted,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '关闭',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(Icons.close, size: 17, color: palette.muted),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(14),
+                child: content,
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+              decoration: BoxDecoration(
+                color: palette.panelHeader,
+                border: Border(top: BorderSide(color: palette.line)),
+              ),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 6,
+                children: actions,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<bool> showMudConfirmDialog(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required String title,
+  required String message,
+  required String confirmLabel,
+  String cancelLabel = '取消',
+  bool danger = false,
+}) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => MudDialogShell(
+      palette: palette,
+      title: title,
+      icon: danger ? Icons.warning_amber_outlined : Icons.help_outline,
+      danger: danger,
+      content: Text(
+        message,
+        style: TextStyle(color: palette.ink, fontSize: 13, height: 1.55),
+      ),
+      actions: [
+        OutlinedButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: Text(cancelLabel),
+        ),
+        FilledButton(
+          autofocus: true,
+          style: FilledButton.styleFrom(
+            backgroundColor: danger ? palette.danger : palette.accent,
+            foregroundColor: palette.toolbar,
+          ),
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: Text(confirmLabel),
+        ),
+      ],
+    ),
+  );
+  return result == true;
+}
+
+Future<String?> showMudInputDialog(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required String title,
+  required String fieldLabel,
+  String initialValue = '',
+  String hintText = '',
+  String confirmLabel = '保存',
+  int maxLines = 1,
+}) async {
+  final controller = TextEditingController(text: initialValue);
+  try {
+    return await showDialog<String>(
+      context: context,
+      builder: (ctx) => MudDialogShell(
+        palette: palette,
+        title: title,
+        icon: Icons.edit_outlined,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              fieldLabel,
+              style: TextStyle(
+                color: palette.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              minLines: maxLines,
+              maxLines: maxLines == 1 ? 1 : maxLines + 4,
+              style: TextStyle(
+                color: palette.ink,
+                fontFamily: maxLines > 1 ? 'monospace' : null,
+                fontSize: 13,
+              ),
+              decoration: InputDecoration(
+                hintText: hintText,
+                hintStyle: TextStyle(color: palette.faint, fontSize: 12),
+                filled: true,
+                fillColor: palette.terminal,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(3),
+                  borderSide: BorderSide(color: palette.line),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(3),
+                  borderSide: BorderSide(color: palette.accent, width: 1.4),
+                ),
+              ),
+              onSubmitted: maxLines == 1
+                  ? (v) => Navigator.of(ctx).pop(v)
+                  : null,
+            ),
+          ],
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.accent,
+              foregroundColor: palette.toolbar,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(controller.text),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+  } finally {
+    controller.dispose();
+  }
+}
+
+Future<T?> showMudSingleSelectDialog<T>(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required String title,
+  required List<(T value, String label, String? subtitle)> options,
+  T? selected,
+}) {
+  return showDialog<T>(
+    context: context,
+    builder: (ctx) => MudDialogShell(
+      palette: palette,
+      title: title,
+      icon: Icons.radio_button_checked,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final item in options)
+            ListTile(
+              dense: true,
+              selected: item.$1 == selected,
+              selectedTileColor: palette.accentSoft,
+              leading: Icon(
+                item.$1 == selected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                size: 18,
+                color: item.$1 == selected ? palette.accent : palette.muted,
+              ),
+              title: Text(
+                item.$2,
+                style: TextStyle(color: palette.ink, fontSize: 13),
+              ),
+              subtitle: item.$3 == null
+                  ? null
+                  : Text(
+                      item.$3!,
+                      style: TextStyle(color: palette.muted, fontSize: 11),
+                    ),
+              onTap: () => Navigator.of(ctx).pop(item.$1),
+            ),
+        ],
+      ),
+      actions: [
+        OutlinedButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('返回'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<Set<T>?> showMudMultiSelectDialog<T>(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required String title,
+  required List<(T value, String label)> options,
+  required Set<T> initialSelected,
+}) {
+  final current = Set<T>.from(initialSelected);
+  return showDialog<Set<T>>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => MudDialogShell(
+        palette: palette,
+        title: title,
+        icon: Icons.checklist,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final item in options)
+              CheckboxListTile(
+                dense: true,
+                value: current.contains(item.$1),
+                activeColor: palette.accent,
+                title: Text(
+                  item.$2,
+                  style: TextStyle(color: palette.ink, fontSize: 13),
+                ),
+                onChanged: (checked) {
+                  setState(() {
+                    if (checked == true) {
+                      current.add(item.$1);
+                    } else {
+                      current.remove(item.$1);
+                    }
+                  });
+                },
+              ),
+          ],
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.accent,
+              foregroundColor: palette.toolbar,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(current),
+            child: const Text('确定'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+Future<void> showMudErrorDialog(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required String title,
+  required String message,
+  VoidCallback? onRetry,
+  VoidCallback? onOpenConfig,
+  VoidCallback? onStopTask,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => MudDialogShell(
+      palette: palette,
+      title: title,
+      icon: Icons.error_outline,
+      danger: true,
+      content: SelectableText(
+        message,
+        style: TextStyle(
+          color: palette.ink,
+          fontFamily: 'monospace',
+          fontSize: 12.5,
+          height: 1.5,
+        ),
+      ),
+      actions: [
+        OutlinedButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('返回'),
+        ),
+        if (onStopTask != null)
+          OutlinedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              onStopTask();
+            },
+            child: const Text('停止任务'),
+          ),
+        if (onOpenConfig != null)
+          OutlinedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              onOpenConfig();
+            },
+            child: const Text('打开配置'),
+          ),
+        if (onRetry != null)
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.accent,
+              foregroundColor: palette.toolbar,
+            ),
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              onRetry();
+            },
+            child: const Text('重试'),
+          ),
+      ],
+    ),
+  );
+}
+
+Future<void> showMudResultDialog(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required String title,
+  required String body,
+  bool success = true,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => MudDialogShell(
+      palette: palette,
+      title: title,
+      icon: success ? Icons.check_circle_outline : Icons.info_outline,
+      content: SelectableText(
+        body,
+        style: TextStyle(color: palette.ink, fontSize: 13, height: 1.55),
+      ),
+      actions: [
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: palette.accent,
+            foregroundColor: palette.toolbar,
+          ),
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('确定'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> showMudPermissionDialog(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required String pluginName,
+  required List<String> permissions,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => MudDialogShell(
+      palette: palette,
+      title: '插件权限 · $pluginName',
+      subtitle: '插件在当前会话隔离沙盒内运行，不能跨会话读写状态。',
+      icon: Icons.verified_user_outlined,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final perm in permissions)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  Icon(Icons.check, size: 15, color: palette.secondary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      perm,
+                      style: TextStyle(color: palette.ink, fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: palette.accent,
+            foregroundColor: palette.toolbar,
+          ),
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('确定'),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<MudCommand?> showMudCommandEditorDialog(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required String title,
+  MudCommand? initial,
+  String defaultGroup = '自定',
+}) async {
+  final labelCtrl = TextEditingController(text: initial?.label ?? '');
+  final cmdCtrl = TextEditingController(text: initial?.command ?? '');
+  final groupCtrl = TextEditingController(text: initial?.group ?? defaultGroup);
+  var confirm = initial?.confirm ?? false;
+  try {
+    return await showDialog<MudCommand>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => MudDialogShell(
+          palette: palette,
+          title: title,
+          icon: Icons.bolt_outlined,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '显示名称',
+                style: TextStyle(color: palette.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 4),
+              TextField(
+                controller: labelCtrl,
+                autofocus: true,
+                style: TextStyle(color: palette.ink, fontSize: 13),
+                decoration: InputDecoration(
+                  hintText: '例如：打坐、回城、状态',
+                  isDense: true,
+                  filled: true,
+                  fillColor: palette.terminal,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '发送命令',
+                style: TextStyle(color: palette.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 4),
+              TextField(
+                controller: cmdCtrl,
+                style: TextStyle(
+                  color: palette.ink,
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  hintText: '例如：score 或 dazuo 50',
+                  isDense: true,
+                  filled: true,
+                  fillColor: palette.terminal,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                '分组名称',
+                style: TextStyle(color: palette.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 4),
+              TextField(
+                controller: groupCtrl,
+                style: TextStyle(color: palette.ink, fontSize: 13),
+                decoration: InputDecoration(
+                  hintText: '常用指令 / 技能相关 / 自定',
+                  isDense: true,
+                  filled: true,
+                  fillColor: palette.terminal,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  '发送前二次确认',
+                  style: TextStyle(color: palette.ink, fontSize: 12.5),
+                ),
+                value: confirm,
+                onChanged: (v) => setState(() => confirm = v),
+              ),
+            ],
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.accent,
+                foregroundColor: palette.toolbar,
+              ),
+              onPressed: () {
+                final label = labelCtrl.text.trim();
+                final cmd = cmdCtrl.text.trim();
+                if (label.isEmpty || cmd.isEmpty) return;
+                Navigator.of(ctx).pop(
+                  MudCommand(
+                    id:
+                        initial?.id ??
+                        'custom_${DateTime.now().microsecondsSinceEpoch}',
+                    label: label,
+                    command: cmd,
+                    group: groupCtrl.text.trim().isEmpty
+                        ? defaultGroup
+                        : groupCtrl.text.trim(),
+                    confirm: confirm,
+                  ),
+                );
+              },
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      ),
+    );
+  } finally {
+    labelCtrl.dispose();
+    cmdCtrl.dispose();
+    groupCtrl.dispose();
+  }
+}
+
+Future<MudCommand?> showMudServerPopupDialog(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required MudPopup popup,
+}) {
+  return showDialog<MudCommand>(
+    context: context,
+    builder: (ctx) => MudDialogShell(
+      palette: palette,
+      title: popup.title.isEmpty ? '江湖提示' : popup.title,
+      icon: Icons.mail_outline,
+      maxWidth: 520,
+      content: SelectableText(
+        popup.text.isEmpty ? '服务端未返回正文内容。' : popup.text,
+        style: TextStyle(
+          color: palette.ink,
+          fontFamily: 'monospace',
+          fontSize: 13,
+          height: 1.5,
+        ),
+      ),
+      actions: [
+        for (final action in popup.actions)
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(action),
+            child: Text(action.label),
+          ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: palette.accent,
+            foregroundColor: palette.toolbar,
+          ),
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('返回'),
+        ),
+      ],
+    ),
+  );
+}
