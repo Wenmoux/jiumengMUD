@@ -44,7 +44,7 @@ jobs:
       - name: Commit formatter result
         shell: bash
         run: |
-          if git diff --quiet; then
+          if git diff --quiet -- lib; then
             exit 0
           fi
           git config user.name "github-actions[bot]"
