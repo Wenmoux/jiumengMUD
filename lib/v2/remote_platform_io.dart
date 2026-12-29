@@ -14,7 +14,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
   final _random = Random.secure();
   HttpServer? _server;
   Process? _cloudflared;
-  StreamSubscription<String>? _cloudflaredOutput;
+  final _cloudflaredOutput = <StreamSubscription<String>>[];
   MudRemoteAccessInfo? _info;
 
   @override
@@ -41,8 +41,10 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
 
   @override
   Future<void> stop() async {
-    await _cloudflaredOutput?.cancel();
-    _cloudflaredOutput = null;
+    for (final subscription in _cloudflaredOutput) {
+      await subscription.cancel();
+    }
+    _cloudflaredOutput.clear();
     _cloudflared?.kill();
     _cloudflared = null;
     await _server?.close(force: true);
@@ -81,20 +83,31 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
   Future<void> _handleSocket(WebSocket socket) async {
     final updates = registry.updates.listen((update) {
       final frame = update.frame;
-      if (frame == null) return;
-      socket.add(jsonEncode(_frameJson(update.id, frame)));
+      if (frame != null) {
+        socket.add(jsonEncode(_frameJson(update.id, frame)));
+      } else if (update.phase != null) {
+        socket.add(jsonEncode(_sessionListJson()));
+      }
     });
-    socket.add(
-      jsonEncode({
-        'type': 'sessions',
-        'sessions': registry.ids.toList(growable: false),
-      }),
-    );
+    socket.add(jsonEncode(_sessionListJson()));
+    for (final id in registry.ids) {
+      final session = registry[id];
+      if (session == null) continue;
+      socket.add(jsonEncode(_snapshotJson(id, session)));
+    }
     try {
       await for (final message in socket) {
         if (message is! String) continue;
         final decoded = jsonDecode(message);
         if (decoded is! Map) continue;
+        if (decoded['type'] == 'snapshot') {
+          final id = '${decoded['session'] ?? ''}';
+          final session = registry[id];
+          if (session != null) {
+            socket.add(jsonEncode(_snapshotJson(id, session)));
+          }
+          continue;
+        }
         if (decoded['type'] != 'command') continue;
         final id = '${decoded['session'] ?? ''}';
         final command = '${decoded['command'] ?? ''}'.trim();
@@ -131,6 +144,39 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
     };
   }
 
+  Map<String, Object?> _snapshotJson(String id, MudSessionEngine session) {
+    final snapshot = session.snapshot;
+    return {
+      'type': 'snapshot',
+      'session': id,
+      'revision': snapshot.revision,
+      'phase': session.phase.name,
+      'lines': [for (final line in snapshot.terminalLines) line.text],
+      'attributes': snapshot.attributes,
+      'inventory': [
+        for (final item in snapshot.inventory)
+          {'id': item.id, 'name': item.name, 'count': item.count},
+      ],
+      'chats': [
+        for (final chat in snapshot.chats)
+          {'channel': chat.channel, 'sender': chat.sender, 'text': chat.text},
+      ],
+    };
+  }
+
+  Map<String, Object?> _sessionListJson() => {
+    'type': 'sessions',
+    'sessions': [
+      for (final id in registry.ids)
+        if (registry[id] != null)
+          {
+            'id': id,
+            'name': registry[id]!.profile.name,
+            'phase': registry[id]!.phase.name,
+          },
+    ],
+  };
+
   Future<void> _tryStartCloudflared(int port, String token) async {
     try {
       final process = await Process.start('cloudflared', [
@@ -140,19 +186,28 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
         '--no-autoupdate',
       ], runInShell: true);
       _cloudflared = process;
-      _cloudflaredOutput = process.stdout
-          .transform(utf8.decoder)
-          .transform(const LineSplitter())
-          .listen((line) {
-            final match = RegExp(r'https://[^ ]+\.trycloudflare\.com')
-                .firstMatch(line);
-            if (match == null || _info == null) return;
-            _info = MudRemoteAccessInfo(
-              localPort: port,
-              token: token,
-              publicUrl: match.group(0),
-            );
-          });
+      void readLine(String line) {
+        final match = RegExp(r'https://[^ ]+\.trycloudflare\.com')
+            .firstMatch(line);
+        if (match == null || _info == null) return;
+        _info = MudRemoteAccessInfo(
+          localPort: port,
+          token: token,
+          publicUrl: match.group(0),
+        );
+      }
+      _cloudflaredOutput.add(
+        process.stdout
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .listen(readLine),
+      );
+      _cloudflaredOutput.add(
+        process.stderr
+            .transform(utf8.decoder)
+            .transform(const LineSplitter())
+            .listen(readLine),
+      );
     } on Object {
       _cloudflared = null;
     }
@@ -169,11 +224,12 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
 <meta charset="utf-8">
 <title>旧梦远程终端</title>
 <style>body{font-family:monospace;background:#111;color:#d7e5df;margin:0}main{padding:12px}pre{white-space:pre-wrap;min-height:70vh}form{display:flex;gap:8px}input{flex:1;background:#222;color:#fff;border:1px solid #555;padding:8px}button{padding:8px}</style>
-<main><pre id="out">正在连接...</pre><form><input id="cmd" autocomplete="off"><button>发送</button></form></main>
+<main><label>会话 <select id="session"></select></label><pre id="out">正在连接...</pre><form><input id="cmd" autocomplete="off" placeholder="输入命令"><button>执行</button></form></main>
 <script>
-const out=document.querySelector('#out'), input=document.querySelector('#cmd'); let session='';
+const out=document.querySelector('#out'), input=document.querySelector('#cmd'), select=document.querySelector('#session'); let session='';
 const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?token=$escapedToken');
-ws.onmessage=e=>{const m=JSON.parse(e.data); if(m.type==='sessions'){session=(m.sessions||[])[0]||'';} else if(m.type==='frame') out.textContent+=(m.lines||[]).join('\\n')+'\\n'; else if(m.type==='error') out.textContent+='\\n'+m.message+'\\n';};
+ws.onmessage=e=>{const m=JSON.parse(e.data); if(m.type==='sessions'){const current=session; select.replaceChildren(...(m.sessions||[]).map(item=>{const option=document.createElement('option');option.value=item.id;option.textContent=item.name+' · '+item.phase;return option;})); session=current && [...select.options].some(option=>option.value===current)?current:(select.value||'');} else if(m.type==='snapshot'){if(m.session===session) out.textContent=(m.lines||[]).join('\\n');} else if(m.type==='frame'){if(m.session===session) out.textContent+=(m.lines||[]).join('\\n')+'\\n';} else if(m.type==='error') out.textContent+='\\n'+m.message+'\\n';};
+select.onchange=()=>{session=select.value;out.textContent='';ws.send(JSON.stringify({type:'snapshot',session}));};
 document.querySelector('form').onsubmit=e=>{e.preventDefault();ws.send(JSON.stringify({type:'command',session,command:input.value}));input.value='';};
 </script>''';
   }

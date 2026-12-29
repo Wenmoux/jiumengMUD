@@ -10,7 +10,7 @@ enum MudLineEnding { lf, crlf, cr }
 
 enum MudViewMode { workbench, terminal }
 
-enum MudTerminalTheme { classic, clean, compact }
+enum MudTerminalTheme { jiumeng, jiumengDark, classic, clean, compact }
 
 enum MudEventKind {
   text,
@@ -58,6 +58,16 @@ MudLineEnding mudLineEndingFromJson(Object? value) {
     'crlf' => MudLineEnding.crlf,
     'cr' => MudLineEnding.cr,
     _ => MudLineEnding.lf,
+  };
+}
+
+MudTerminalTheme mudTerminalThemeFromJson(Object? value) {
+  return switch (value?.toString().trim().toLowerCase()) {
+    'jiumeng' || 'paper' || 'jiumengpaper' => MudTerminalTheme.jiumeng,
+    'jiumengdark' || 'gold' || 'jiumenggold' => MudTerminalTheme.jiumengDark,
+    'classic' => MudTerminalTheme.classic,
+    'compact' => MudTerminalTheme.compact,
+    _ => MudTerminalTheme.clean,
   };
 }
 
@@ -479,7 +489,7 @@ class MudServerProfile {
     this.automations = const [],
     this.plugins = const [],
     this.viewMode = MudViewMode.workbench,
-    this.terminalTheme = MudTerminalTheme.clean,
+    this.terminalTheme = MudTerminalTheme.jiumeng,
     this.layout = const MudLayoutDefinition(),
     this.connectCommands = const [],
     this.metadata = const {},
@@ -574,10 +584,7 @@ class MudServerProfile {
         (item) => item.name == _text(json['viewMode']),
         orElse: () => MudViewMode.workbench,
       ),
-      terminalTheme: MudTerminalTheme.values.firstWhere(
-        (item) => item.name == _text(json['terminalTheme']),
-        orElse: () => MudTerminalTheme.clean,
-      ),
+      terminalTheme: mudTerminalThemeFromJson(json['terminalTheme']),
       layout: MudLayoutDefinition.fromJson(_objectMap(json['layout'])),
       connectCommands: [
         for (final item in _objectList(json['connectCommands']))

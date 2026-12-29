@@ -9,6 +9,7 @@
     "tls": false
   },
   "viewMode": "workbench",
+  "terminalTheme": "jiumeng",
   "commands": [
     { "id": "status", "label": "属性", "command": "score" },
     { "id": "inventory", "label": "背包", "command": "inventory" }

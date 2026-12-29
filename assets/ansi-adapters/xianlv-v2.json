@@ -7,7 +7,7 @@
   "lineEnding": "crlf",
   "endpoint": { "host": "", "port": 0, "tls": false },
   "viewMode": "workbench",
-  "terminalTheme": "clean",
+  "terminalTheme": "jiumeng",
   "metadata": {
     "endpointRequired": true,
     "description": "填写仙侣区服地址后使用"

@@ -1,12 +1,6 @@
-# 旧梦 V2 MUD 客户端
+# 旧梦 V2 通用 MUD 客户端
 
-全新的通用 MUD 客户端框架第一版。当前版本先打通区服 JSON、ANSI、GBK、UTF-8 解码、统一事件模型、状态快照、配置驱动解析和工作台/终端双界面。
-
-## 开发环境
-
-- Flutter SDK，版本要求见 `pubspec.yaml`
-- Dart SDK，版本要求见 `pubspec.yaml`
-- Android 或 Windows 原生构建工具
+`jiumengv2` 是旧梦客户端的新框架目录。它把连接、编码、协议解析、状态快照、自动化和界面拆开，区服差异放进 JSON 配置。旧版客户端不在本仓库中。
 
 ## 运行
 
@@ -15,22 +9,216 @@ flutter pub get
 flutter run
 ```
 
-## 当前框架
+## 框架边界
 
-- `lib/v2/protocol.dart` 定义区服配置、协议、编码和解析规则
-- `lib/v2/decoder.dart` 提供 UTF-8、GBK、Latin-1 和自动编码解码
-- `lib/v2/parser.dart` 将文本匹配为统一语义事件
-- `lib/v2/events.dart` 保存属性、背包、聊天和终端事件快照
-- `lib/v2/session.dart` 串联字节流、解码器、解析器和状态快照
-- `lib/v2/ui/mud_v2_workspace.dart` 提供统一工作台与终端界面
-- `assets/ansi-adapters/jiumeng-v2-example.json` 是区服适配配置示例
+- `lib/v2/protocol.dart` 定义区服配置、协议、编码、面板和自动化模型。
+- `lib/v2/decoder.dart` 支持 UTF-8、GBK、Latin-1 和自动编码。
+- `lib/v2/terminal.dart` 处理 ANSI 控制序列、分片输入和行尾。
+- `lib/v2/parser.dart` 用正则把 ANSI 文本转成统一事件。
+- `lib/v2/events.dart` 保存属性、背包、聊天、房间、弹窗和终端快照。
+- `lib/v2/session.dart` 负责单个连接。每个会话拥有独立快照、自动化队列和插件运行时。
+- `lib/v2/ui/mud_v2_workspace.dart` 提供统一工作台、传统终端和快捷命令界面。
+- `lib/v2/remote_platform_io.dart` 提供本机随机端口网页入口和 Cloudflare Tunnel 尝试。
 
-本地重构分支名为 `jiumengv2`，远端交付使用 `main`。当前仓库内容是 V2 第一版框架，不包含旧版业务目录、分析文档、本地测试目录、地图运行数据、构建缓存或本机配置。
+## 外观
 
-## GitHub Actions 发布
+同一套数据可以切换以下外观。
 
-- 推送到 `main` 会执行 Dart 格式检查、Flutter 静态分析和 Windows Release 构建。
-- 推送 `v2.0.1` 这类 Tag 会创建 GitHub Release，并上传 Windows 压缩包和 `latest.json` 更新清单。
-- 更新清单的固定入口是 GitHub Release 的 `latest.json` 资产，客户端可按清单中的 URL 和 SHA-256 校验下载包。
-- Android Release 只在仓库 Secrets 同时提供 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD` 时构建。
-- Android Secret 必须来自现有发布证书。未配置证书时，工作流会跳过 Android 构建，不会生成新的替代签名。
+- `jiumeng` 旧梦宣纸，保留现有客户端的宣纸、棕红、青绿色和紧凑面板语言。
+- `jiumengDark` 旧梦黑金，保留现有客户端的暗色、金色强调和深色终端语言。
+- `classic` 经典终端，适合 LS、ZMUD 和纯 ANSI 工作习惯。
+- `clean` 简洁终端，使用系统 Material 配色。
+- `compact` 紧凑终端，缩小行距和字号，适合高频输出。
+
+外观只改变显示层。协议、解析规则、快照和命令发送链路保持统一。
+
+## 区服 JSON
+
+最小 TCP 配置如下。
+
+```json
+{
+  "id": "my-mud",
+  "name": "我的区服",
+  "protocol": "ansi",
+  "transport": "tcp",
+  "encoding": "gbk",
+  "lineEnding": "crlf",
+  "terminalTheme": "jiumeng",
+  "endpoint": { "host": "127.0.0.1", "port": 4000, "tls": false },
+  "commands": [
+    { "id": "score", "label": "属性", "command": "score", "group": "查询" }
+  ],
+  "parsers": [],
+  "panels": {}
+}
+```
+
+### 顶层字段
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | string | 区服唯一编号。也用于会话编号前缀。 |
+| `name` | string | 界面显示名称。 |
+| `protocol` | string | `auto`、`ansi`、`zj`、`gmcp`、`evennia`、`telnet`。 |
+| `transport` | string | `tcp`、`websocket`、`simulator`。 |
+| `encoding` | string | `utf8`、`gbk`、`latin1`、`auto`。 |
+| `lineEnding` | string | `lf`、`crlf`、`cr`。 |
+| `terminalTheme` | string | `jiumeng`、`jiumengDark`、`classic`、`clean`、`compact`。 |
+| `endpoint` | object | `host`、`port`、`tls`、WebSocket 的 `path` 和 `headers`。 |
+| `connectCommands` | array | 连接成功后按顺序发送的命令。 |
+| `commands` | array | 底部快捷命令。旧字段 `bottomCommands` 仍可读取。 |
+| `parsers` | array | 服务端文本到统一事件的规则。旧字段 `parserRules` 仍可读取。 |
+| `panels` | object 或 array | 属性、背包、聊天、房间等面板定义。 |
+| `automations` | array | 触发器、别名和定时器。旧字段 `triggers` 仍可读取。 |
+| `plugins` | array | Lua 插件定义。旧字段 `scripts` 仍可读取。 |
+| `layout` | object | `rightPanelWidth`、`showAttributes`、`showInventory`、`showChat`、`showRoom`。 |
+
+`endpoint` 也可以写在顶层，使用 `ip` 作为 `host` 的兼容字段。
+
+### 快捷命令
+
+```json
+{ "id": "inventory", "label": "背包", "command": "i", "group": "查询", "visible": true }
+```
+
+### 正则解析规则
+
+```json
+{
+  "id": "status",
+  "kind": "status",
+  "pattern": "(?m)气血[:：]\\s*(\\d+)\\s*/\\s*(\\d+)",
+  "fields": {
+    "hp": { "pattern": "气血[:：]\\s*(\\d+)", "group": 1, "transform": "integer" },
+    "hpMax": { "pattern": "气血[:：]\\s*\\d+\\s*/\\s*(\\d+)", "group": 1, "transform": "integer" }
+  }
+}
+```
+
+`kind` 可以是 `text`、`status`、`attribute`、`inventory`、`chat`、`popup`、`room`、`prompt`、`telnet` 或 `unknown`。
+
+- `pattern` 匹配整段输入。
+- `rowPattern` 对每一行生成一条事件，适合背包列表。
+- `requirePattern` 先做快速筛选。
+- `emptyPattern` 允许服务端返回空列表时生成清空事件。
+- `replace` 让背包等集合先清空再写入。
+- `caseSensitive` 控制大小写。
+- `priority` 控制规则顺序。
+- `transform` 支持 `trim`、`lower`、`upper`、`integer` 和 `collapseSpaces`。
+
+ANSI、GBK、UTF-8 和 ZJ 配置都进入同一个 `MudEvent` 模型。UI 不按区服复制页面。
+
+### 面板字段
+
+```json
+{
+  "status": {
+    "title": "人物属性",
+    "kind": "fields",
+    "fields": [
+      { "key": "hp", "label": "气血" },
+      { "key": "cultivation", "label": "修为" },
+      { "key": "daoxing", "label": "道行" }
+    ]
+  }
+}
+```
+
+属性名称由区服 JSON 决定。不同区服可以使用不同字段名，但统一显示在同一个属性面板。
+
+## 自动化
+
+### 触发器
+
+```json
+{
+  "id": "recover",
+  "name": "自动补血",
+  "kind": "trigger",
+  "pattern": "气血不足",
+  "commands": ["吃药", "score"],
+  "cooldownMs": 3000,
+  "stopPropagation": true
+}
+```
+
+### 别名
+
+```json
+{
+  "id": "goTown",
+  "name": "回城",
+  "kind": "alias",
+  "pattern": "^town$",
+  "commands": ["recall", "look"],
+  "stopPropagation": true
+}
+```
+
+命令模板支持 `$1`、`$2` 等捕获组，支持 `${name}` 命名捕获，支持 `${text}` 原始匹配文本。单次自动化最多发送 32 条命令，防止规则互相触发造成失控。
+
+## Lua 插件
+
+插件配置如下。
+
+```json
+{
+  "id": "auto-score",
+  "name": "自动查询属性",
+  "language": "lua",
+  "asset": "assets/plugins/auto-score.lua",
+  "entry": "on_frame",
+  "enabled": true
+}
+```
+
+Lua 文件使用普通 Lua 语法，在全局定义 `on_frame(line)`。
+
+```lua
+function on_frame(line)
+  if string.find(line, "战斗结束", 1, true) then
+    mud_send("score")
+  end
+
+  local hp = mud_get("hp")
+  if hp ~= "" then
+    mud_log("当前气血: " .. hp)
+  end
+end
+```
+
+### Lua API
+
+| API | 参数 | 作用 |
+| --- | --- | --- |
+| `on_frame(line)` | `line: string` | 每次收到统一文本帧时调用。 |
+| `mud_send(command)` | `command: string` | 通过当前会话发送一条命令。 |
+| `mud_get(key)` | `key: string` | 读取当前会话快照字段，例如 `hp`、`room.name`。 |
+| `mud_log(message)` | `message: string` | 在当前会话显示客户端提示。 |
+
+每个会话拥有独立 Lua 状态。插件异常只记录到当前会话，不阻塞其他账号。JavaScript 在配置模型中保留扩展位，当前运行时以 Lua 为主。
+
+## 远程网页
+
+桌面端点击“开启远程”后，客户端在本机绑定随机端口，并生成 token。网页端通过 WebSocket 读取会话列表、终端输出、属性、背包和聊天，也可以按会话发送命令。
+
+如果系统可以找到 `cloudflared`，客户端会自动尝试启动 Cloudflare Quick Tunnel。没有 `cloudflared` 时仍保留本机地址。
+
+## 多账号和性能边界
+
+- 每个账号拥有独立的 TCP/WebSocket 连接、解码器、解析器、快照、自动化队列和插件状态。
+- 只有当前会话的帧触发 Flutter 工作区重建。
+- 高频帧使用一次事件循环的合并刷新，避免每个字节都重绘整页。
+- 快照对终端、聊天、事件和背包设置数量上限，避免长时间运行造成无限增长。
+- 会话注册表默认最多 32 个会话，可在构造 `MudSessionRegistry` 时调整。
+
+## 发布
+
+本地分支使用 `jiumengv2`，远端只使用 `main`。
+
+```powershell
+git push origin HEAD:main
+```
+
+推送到 `main` 会执行格式检查、静态分析和 Windows Release 构建。推送 `v2.0.1` 形式的 Tag 会生成 GitHub Release 和 `latest.json`。Android 只使用仓库中已有的签名 Secret，不配置签名时跳过 Android Release，不生成替代签名。

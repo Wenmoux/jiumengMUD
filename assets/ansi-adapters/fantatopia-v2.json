@@ -12,7 +12,7 @@
     "path": "/webclientws"
   },
   "viewMode": "workbench",
-  "terminalTheme": "clean",
+  "terminalTheme": "jiumeng",
   "commands": [
     { "id": "status", "label": "状态", "command": "score", "group": "查询" },
     { "id": "inventory", "label": "背包", "command": "inventory", "group": "查询" },

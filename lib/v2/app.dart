@@ -21,21 +21,49 @@ class JiumengV2App extends StatefulWidget {
   State<JiumengV2App> createState() => _JiumengV2AppState();
 }
 
+class _MudSessionEntry {
+  _MudSessionEntry({
+    required this.id,
+    required this.profile,
+    required this.engine,
+    required this.automation,
+  });
+
+  final String id;
+  final MudServerProfile profile;
+  final MudSessionEngine engine;
+  final MudAutomationEngine automation;
+  late final MudPluginManager plugins;
+  final subscriptions = <StreamSubscription<dynamic>>[];
+  MudSnapshot snapshot = const MudSnapshot();
+  MudSessionPhase phase = MudSessionPhase.idle;
+  String? error;
+  bool refreshQueued = false;
+
+  Future<void> dispose() async {
+    await automation.dispose();
+    plugins.clear();
+    for (final subscription in subscriptions) {
+      await subscription.cancel();
+    }
+    subscriptions.clear();
+  }
+}
+
 class _JiumengV2AppState extends State<JiumengV2App> {
   final _catalog = const MudProfileCatalog();
   final _registry = MudSessionRegistry();
-  final _subscriptions = <StreamSubscription<dynamic>>[];
   late final MudRemoteAccessService _remote;
   List<MudServerProfile> _profiles = const [];
-  MudServerProfile? _profile;
-  MudSessionEngine? _engine;
-  MudAutomationEngine? _automation;
-  MudSnapshot _snapshot = const MudSnapshot();
-  MudSessionPhase _phase = MudSessionPhase.idle;
+  final _sessions = <String, _MudSessionEntry>{};
+  String? _activeSessionId;
+  var _sessionSequence = 0;
   MudViewMode _mode = MudViewMode.workbench;
-  MudTerminalTheme _theme = MudTerminalTheme.clean;
-  String? _error;
+  MudTerminalTheme _theme = MudTerminalTheme.jiumeng;
   bool _loading = true;
+
+  _MudSessionEntry? get _activeSession =>
+      _activeSessionId == null ? null : _sessions[_activeSessionId];
 
   @override
   void initState() {
@@ -46,11 +74,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
 
   @override
   void dispose() {
-    for (final subscription in _subscriptions) {
-      unawaited(subscription.cancel());
+    for (final session in _sessions.values) {
+      unawaited(session.dispose());
     }
-    unawaited(_automation?.dispose());
-    unawaited(_engine?.dispose());
     unawaited(_remote.stop());
     unawaited(_registry.dispose());
     super.dispose();
@@ -69,60 +95,105 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '$error';
       });
+      _createStartupError('$error');
     }
   }
 
-  Future<void> _selectProfile(MudServerProfile profile) async {
-    await _disconnect();
+  Future<void> _selectProfile(
+    MudServerProfile profile, {
+    bool newSession = false,
+  }) async {
+    if (!newSession) {
+      _MudSessionEntry? existing;
+      for (final session in _sessions.values) {
+        if (session.profile.id == profile.id) {
+          existing = session;
+          break;
+        }
+      }
+      if (existing != null) {
+        _activateSession(existing.id);
+        return;
+      }
+    }
+    final sessionId = _newSessionId(profile.id);
     final engine = MudSessionEngine(profile);
     final automation = MudAutomationEngine(
       rules: profile.automations,
       send: engine.sendCommand,
-      notice: _showNotice,
+      notice: (message) => _showNoticeFor(sessionId, message),
+    );
+    final entry = _MudSessionEntry(
+      id: sessionId,
+      profile: profile,
+      engine: engine,
+      automation: automation,
     );
     final plugins = MudPluginManager(
       host: MudPluginHost(
         sendCommand: engine.sendCommand,
-        readValue: _readPluginValue,
-        notice: _showNotice,
+        readValue: (key) => _readPluginValue(entry, key),
+        notice: (message) => _showNoticeFor(sessionId, message),
       ),
     );
-    _cancelSubscriptions();
-    _engine = engine;
-    _automation = automation;
-    _profile = profile;
-    _snapshot = const MudSnapshot();
-    _phase = engine.phase;
+    entry.plugins = plugins;
+    _sessions[sessionId] = entry;
+    _activeSessionId = sessionId;
     _mode = profile.viewMode;
     _theme = profile.terminalTheme;
-    _error = null;
-    await _registry.add(profile.id, engine);
+    await _registry.add(sessionId, engine);
 
-    _subscriptions.add(
+    entry.subscriptions.add(
       engine.frames.listen((frame) {
-        if (!mounted || _engine != engine) return;
-        setState(() => _snapshot = frame.snapshot);
+        entry.snapshot = frame.snapshot;
         unawaited(automation.onFrame(frame));
         unawaited(plugins.onFrame(frame));
+        _queueActiveRefresh(entry);
       }),
     );
-    _subscriptions.add(
+    entry.subscriptions.add(
       engine.phases.listen((phase) {
-        if (!mounted || _engine != engine) return;
-        setState(() => _phase = phase);
+        entry.phase = phase;
+        _queueActiveRefresh(entry);
       }),
     );
-    _subscriptions.add(
+    entry.subscriptions.add(
       engine.errors.listen((error) {
-        if (!mounted || _engine != engine) return;
-        setState(() => _error = '$error');
+        entry.error = '$error';
+        _queueActiveRefresh(entry);
       }),
     );
     automation.start();
     await _loadPlugins(profile, plugins);
+    _activateSession(sessionId);
+  }
+
+  String _newSessionId(String profileId) {
+    var id = profileId;
+    while (_sessions.containsKey(id)) {
+      _sessionSequence++;
+      id = '$profileId#$_sessionSequence';
+    }
+    return id;
+  }
+
+  void _activateSession(String id) {
+    final session = _sessions[id];
+    if (session == null) return;
+    _activeSessionId = id;
+    _mode = session.profile.viewMode;
+    _theme = session.profile.terminalTheme;
     if (mounted) setState(() {});
+  }
+
+  void _queueActiveRefresh(_MudSessionEntry entry) {
+    if (!mounted || _activeSessionId != entry.id || entry.refreshQueued) return;
+    entry.refreshQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      entry.refreshQueued = false;
+      if (mounted && _activeSessionId == entry.id) setState(() {});
+    });
   }
 
   Future<void> _loadPlugins(
@@ -145,20 +216,23 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   }
 
   Future<void> _connect() async {
-    final engine = _engine;
-    final profile = _profile;
-    if (engine == null || profile == null) return;
-    setState(() => _error = null);
+    final entry = _activeSession;
+    if (entry == null) return;
+    entry.error = null;
+    if (mounted) setState(() {});
     try {
-      if (profile.transport == MudTransportKind.simulator) {
+      if (entry.profile.transport == MudTransportKind.simulator) {
         final simulator = MudSimulatorTransport(onSend: _simulateCommand);
-        await engine.connect(transport: simulator);
-        engine.feedText('旧梦 V2 模拟线路已连接\n气血：100 / 100\n青锋剑 (sword) × 1\n');
+        await entry.engine.connect(transport: simulator);
+        entry.engine.feedText(
+          '旧梦 V2 模拟线路已连接\n气血：100 / 100\n青锋剑 (sword) × 1\n',
+        );
       } else {
-        await engine.connect();
+        await entry.engine.connect();
       }
     } catch (error) {
-      if (mounted) setState(() => _error = '$error');
+      entry.error = '$error';
+      if (mounted) setState(() {});
     }
   }
 
@@ -174,56 +248,129 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   }
 
   Future<void> _disconnect() async {
-    await _automation?.dispose();
-    _automation = null;
-    final profileId = _profile?.id;
-    if (profileId != null) await _registry.remove(profileId);
-    final engine = _engine;
-    _engine = null;
-    _cancelSubscriptions();
-    if (engine != null) await engine.dispose();
-    if (mounted) {
-      setState(() {
-        _phase = MudSessionPhase.idle;
-        _snapshot = const MudSnapshot();
-      });
+    final entry = _activeSession;
+    if (entry == null) return;
+    await entry.engine.close();
+    entry.snapshot = const MudSnapshot();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _closeSession(String id) async {
+    final entry = _sessions.remove(id);
+    if (entry == null) return;
+    await entry.automation.dispose();
+    entry.plugins.clear();
+    for (final subscription in entry.subscriptions) {
+      await subscription.cancel();
     }
+    entry.subscriptions.clear();
+    await _registry.remove(id);
+    if (_activeSessionId == id) {
+      _activeSessionId = _sessions.isEmpty ? null : _sessions.keys.first;
+      final next = _activeSession;
+      if (next != null) {
+        _mode = next.profile.viewMode;
+        _theme = next.profile.terminalTheme;
+      }
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _dispatchCommand(String command) async {
-    final engine = _engine;
-    if (engine == null) return;
-    final automation = _automation;
-    if (automation != null && await automation.interceptCommand(command)) {
+    final entry = _activeSession;
+    if (entry == null) return;
+    final automation = entry.automation;
+    if (await automation.interceptCommand(command)) {
       return;
     }
-    engine.appendLocalText('> $command');
+    entry.engine.appendLocalText('> $command');
     try {
-      await engine.sendCommand(command);
+      await entry.engine.sendCommand(command);
     } catch (error) {
       _showNotice('$error');
     }
   }
 
-  void _cancelSubscriptions() {
-    for (final subscription in _subscriptions) {
-      unawaited(subscription.cancel());
-    }
-    _subscriptions.clear();
+  String? _readPluginValue(_MudSessionEntry entry, String key) {
+    if (key == 'room.name') return entry.snapshot.room?.name;
+    return entry.snapshot.attributes[key];
   }
 
-  String? _readPluginValue(String key) {
-    if (key == 'room.name') return _snapshot.room?.name;
-    return _snapshot.attributes[key];
+  void _showNoticeFor(String id, String message) {
+    final entry = _sessions[id];
+    if (entry == null) return;
+    entry.error = message;
+    if (mounted && _activeSessionId == id) setState(() {});
   }
 
   void _showNotice(String message) {
+    final entry = _activeSession;
+    if (entry != null) {
+      _showNoticeFor(entry.id, message);
+    }
+  }
+
+  void _createStartupError(String message) {
     if (!mounted) return;
-    setState(() => _error = message);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  List<MudWorkspaceSession> _workspaceSessions() {
+    return [
+      for (final entry in _sessions.values)
+        MudWorkspaceSession(
+          id: entry.id,
+          name: entry.profile.name,
+          phase: entry.phase,
+          active: entry.id == _activeSessionId,
+        ),
+    ];
+  }
+
+  Future<void> _showSessions() async {
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final entry in _sessions.values)
+              ListTile(
+                leading: Icon(
+                  entry.phase == MudSessionPhase.connected
+                      ? Icons.circle
+                      : Icons.circle_outlined,
+                  color: entry.phase == MudSessionPhase.connected
+                      ? Colors.green
+                      : null,
+                  size: 14,
+                ),
+                title: Text(entry.profile.name),
+                subtitle: Text('${entry.id} · ${entry.phase.name}'),
+                selected: entry.id == _activeSessionId,
+                onTap: () {
+                  Navigator.of(context).pop();
+                  _activateSession(entry.id);
+                },
+                trailing: IconButton(
+                  tooltip: '关闭会话',
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    unawaited(_closeSession(entry.id));
+                  },
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _showProfiles() async {
-    final selected = await showModalBottomSheet<MudServerProfile>(
+    await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (context) => SafeArea(
@@ -241,8 +388,19 @@ class _JiumengV2AppState extends State<JiumengV2App> {
                 subtitle: Text(
                   '${profile.protocol.name.toUpperCase()} · ${profile.encoding.name}',
                 ),
-                selected: profile.id == _profile?.id,
-                onTap: () => Navigator.of(context).pop(profile),
+                selected: profile.id == _activeSession?.profile.id,
+                onTap: () {
+                  Navigator.of(context).pop();
+                  unawaited(_selectProfile(profile));
+                },
+                trailing: IconButton(
+                  tooltip: '新建会话',
+                  onPressed: () {
+                    Navigator.of(context).pop();
+                    unawaited(_selectProfile(profile, newSession: true));
+                  },
+                  icon: const Icon(Icons.add),
+                ),
               ),
             ListTile(
               leading: const Icon(Icons.code),
@@ -256,7 +414,6 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         ),
       ),
     );
-    if (selected != null) await _selectProfile(selected);
   }
 
   Future<void> _showJsonProfileDialog() async {
@@ -308,7 +465,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   }
 
   Future<void> _showPlugins() async {
-    final profile = _profile;
+    final profile = _activeSession?.profile;
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
@@ -381,23 +538,37 @@ class _JiumengV2AppState extends State<JiumengV2App> {
 
   @override
   Widget build(BuildContext context) {
+    final dark = switch (_theme) {
+      MudTerminalTheme.jiumengDark ||
+      MudTerminalTheme.classic ||
+      MudTerminalTheme.compact => true,
+      _ => false,
+    };
+    final scheme = ColorScheme.fromSeed(
+      seedColor: _theme == MudTerminalTheme.jiumeng ||
+              _theme == MudTerminalTheme.jiumengDark
+          ? const Color(0xffad4438)
+          : const Color(0xff315f58),
+      brightness: dark ? Brightness.dark : Brightness.light,
+    );
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: '旧梦 V2',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff315f58)),
+        colorScheme: scheme,
         useMaterial3: true,
       ),
       home: Scaffold(
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : MudV2Workspace(
-                snapshot: _snapshot,
-                profile: _profile,
-                phase: _phase,
+                snapshot: _activeSession?.snapshot ?? const MudSnapshot(),
+                profile: _activeSession?.profile,
+                phase: _activeSession?.phase ?? MudSessionPhase.idle,
                 mode: _mode,
                 theme: _theme,
-                error: _error,
+                error: _activeSession?.error,
+                sessions: _workspaceSessions(),
                 onCommand: (command) => unawaited(_dispatchCommand(command)),
                 onConnect: () => unawaited(_connect()),
                 onDisconnect: () => unawaited(_disconnect()),
@@ -405,6 +576,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
                 onThemeChanged: (theme) => setState(() => _theme = theme),
                 onOpenPlugins: () => unawaited(_showPlugins()),
                 onOpenProfiles: () => unawaited(_showProfiles()),
+                onOpenSessions: () => unawaited(_showSessions()),
                 onOpenRemote: () => unawaited(_showRemote()),
               ),
       ),

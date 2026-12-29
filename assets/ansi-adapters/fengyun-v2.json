@@ -7,7 +7,7 @@
   "lineEnding": "crlf",
   "endpoint": { "host": "", "port": 0, "tls": false },
   "viewMode": "workbench",
-  "terminalTheme": "classic",
+  "terminalTheme": "jiumeng",
   "metadata": {
     "endpointRequired": true,
     "description": "填写风云区服地址后使用"

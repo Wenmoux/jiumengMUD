@@ -11,8 +11,9 @@ class MudV2Workspace extends StatelessWidget {
     this.profile,
     this.phase = MudSessionPhase.idle,
     this.mode = MudViewMode.workbench,
-    this.theme = MudTerminalTheme.clean,
+    this.theme = MudTerminalTheme.jiumeng,
     this.error,
+    this.sessions = const [],
     this.onCommand,
     this.onConnect,
     this.onDisconnect,
@@ -20,6 +21,7 @@ class MudV2Workspace extends StatelessWidget {
     this.onThemeChanged,
     this.onOpenPlugins,
     this.onOpenProfiles,
+    this.onOpenSessions,
     this.onOpenRemote,
   });
 
@@ -29,6 +31,7 @@ class MudV2Workspace extends StatelessWidget {
   final MudViewMode mode;
   final MudTerminalTheme theme;
   final String? error;
+  final List<MudWorkspaceSession> sessions;
   final ValueChanged<String>? onCommand;
   final VoidCallback? onConnect;
   final VoidCallback? onDisconnect;
@@ -36,6 +39,7 @@ class MudV2Workspace extends StatelessWidget {
   final ValueChanged<MudTerminalTheme>? onThemeChanged;
   final VoidCallback? onOpenPlugins;
   final VoidCallback? onOpenProfiles;
+  final VoidCallback? onOpenSessions;
   final VoidCallback? onOpenRemote;
 
   @override
@@ -52,12 +56,14 @@ class MudV2Workspace extends StatelessWidget {
             mode: mode,
             theme: theme,
             error: error,
+            sessions: sessions,
             onConnect: onConnect,
             onDisconnect: onDisconnect,
             onModeChanged: onModeChanged,
             onThemeChanged: onThemeChanged,
             onOpenPlugins: onOpenPlugins,
             onOpenProfiles: onOpenProfiles,
+            onOpenSessions: onOpenSessions,
             onOpenRemote: onOpenRemote,
           ),
           Expanded(
@@ -125,12 +131,27 @@ class MudV2Workspace extends StatelessWidget {
   }
 }
 
+class MudWorkspaceSession {
+  const MudWorkspaceSession({
+    required this.id,
+    required this.name,
+    required this.phase,
+    this.active = false,
+  });
+
+  final String id;
+  final String name;
+  final MudSessionPhase phase;
+  final bool active;
+}
+
 class _WorkspaceToolbar extends StatelessWidget {
   const _WorkspaceToolbar({
     required this.profile,
     required this.phase,
     required this.mode,
     required this.theme,
+    required this.sessions,
     this.error,
     this.onConnect,
     this.onDisconnect,
@@ -138,6 +159,7 @@ class _WorkspaceToolbar extends StatelessWidget {
     this.onThemeChanged,
     this.onOpenPlugins,
     this.onOpenProfiles,
+    this.onOpenSessions,
     this.onOpenRemote,
   });
 
@@ -145,6 +167,7 @@ class _WorkspaceToolbar extends StatelessWidget {
   final MudSessionPhase phase;
   final MudViewMode mode;
   final MudTerminalTheme theme;
+  final List<MudWorkspaceSession> sessions;
   final String? error;
   final VoidCallback? onConnect;
   final VoidCallback? onDisconnect;
@@ -152,6 +175,7 @@ class _WorkspaceToolbar extends StatelessWidget {
   final ValueChanged<MudTerminalTheme>? onThemeChanged;
   final VoidCallback? onOpenPlugins;
   final VoidCallback? onOpenProfiles;
+  final VoidCallback? onOpenSessions;
   final VoidCallback? onOpenRemote;
 
   @override
@@ -194,6 +218,16 @@ class _WorkspaceToolbar extends StatelessWidget {
                 onPressed: onOpenProfiles,
                 icon: const Icon(Icons.storage_outlined),
               ),
+            if (onOpenSessions != null)
+              IconButton(
+                tooltip: '切换会话',
+                onPressed: onOpenSessions,
+                icon: Badge(
+                  isLabelVisible: sessions.length > 1,
+                  label: Text('${sessions.length}'),
+                  child: const Icon(Icons.layers_outlined),
+                ),
+              ),
             if (onOpenRemote != null)
               IconButton(
                 tooltip: '开启远程',
@@ -211,6 +245,14 @@ class _WorkspaceToolbar extends StatelessWidget {
               initialValue: theme,
               onSelected: onThemeChanged,
               itemBuilder: (context) => const [
+                PopupMenuItem(
+                  value: MudTerminalTheme.jiumeng,
+                  child: Text('旧梦宣纸'),
+                ),
+                PopupMenuItem(
+                  value: MudTerminalTheme.jiumengDark,
+                  child: Text('旧梦黑金'),
+                ),
                 PopupMenuItem(
                   value: MudTerminalTheme.classic,
                   child: Text('经典终端'),
@@ -291,13 +333,18 @@ class _TerminalColumn extends StatelessWidget {
         profile?.commands.where((item) => item.visible).toList() ??
         const <MudCommand>[];
     final terminalColor = switch (theme) {
+      MudTerminalTheme.jiumeng => const Color(0xfffaf7f0),
+      MudTerminalTheme.jiumengDark => const Color(0xff171816),
       MudTerminalTheme.classic => const Color(0xff101514),
       MudTerminalTheme.clean => Theme.of(context).colorScheme.surface,
       MudTerminalTheme.compact => const Color(0xff151719),
     };
-    final textColor = theme == MudTerminalTheme.clean
-        ? Theme.of(context).colorScheme.onSurface
-        : const Color(0xffd7e5df);
+    final textColor = switch (theme) {
+      MudTerminalTheme.jiumeng => const Color(0xff30332e),
+      MudTerminalTheme.jiumengDark => const Color(0xffe8e3d7),
+      MudTerminalTheme.clean => Theme.of(context).colorScheme.onSurface,
+      _ => const Color(0xffd7e5df),
+    };
     return Column(
       children: [
         Expanded(

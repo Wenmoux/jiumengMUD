@@ -7,7 +7,7 @@
   "lineEnding": "crlf",
   "endpoint": { "host": "mud.pkuxkx.net", "port": 8081, "tls": false },
   "viewMode": "workbench",
-  "terminalTheme": "classic",
+  "terminalTheme": "jiumeng",
   "commands": [
     { "id": "status", "label": "属性", "command": "score", "group": "查询" },
     { "id": "inventory", "label": "背包", "command": "i2", "group": "查询" },
