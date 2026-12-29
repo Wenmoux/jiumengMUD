@@ -87,7 +87,7 @@ flutter run
 | `parsers` | array | 服务端文本到统一事件的规则。旧字段 `parserRules` 仍可读取。 |
 | `panels` | object 或 array | 属性、背包、聊天、房间等面板定义。 |
 | `automations` | array | 触发器、别名和定时器。旧字段 `triggers` 仍可读取。 |
-| `plugins` | array | Lua 插件定义。旧字段 `scripts` 仍可读取。 |
+| `plugins` | array | Lua 或 JavaScript 插件定义。旧字段 `scripts` 仍可读取。 |
 | `layout` | object | `leftPanelWidth`、`rightPanelWidth`、`showLeftPanel`、`showRightPanel`、`showAttributes`、`showInventory`、`showChat`、`showRoom`、`showQuickCommands`。 |
 | `workbench` | object | 旧梦工作台的状态字段、顶部入口、聊天频道、地图方向和界面文案。 |
 
@@ -261,7 +261,7 @@ ANSI、GBK、UTF-8 和 ZJ 配置都进入同一个 `MudEvent` 模型。UI 不按
 
 命令模板支持 `$1`、`$2` 等捕获组，支持 `${name}` 命名捕获，支持 `${text}` 原始匹配文本。单次自动化最多发送 32 条命令，防止规则互相触发造成失控。
 
-## Lua 插件
+## Lua 与 JavaScript 插件
 
 插件配置如下。
 
@@ -305,6 +305,54 @@ function on_command(command)
 end
 ```
 
+JavaScript 插件使用普通 JavaScript 语法。运行时支持 `on_load`、`on_frame`、`on_event`、`on_command` 和 `on_unload` 生命周期函数。
+
+```javascript
+function on_load() {
+  mud.log('插件已加载');
+}
+
+function on_frame(text) {
+  if (/战斗结束/.test(text)) {
+    mud.send('score');
+  }
+}
+
+function on_event(event) {
+  if (event.kind === 'chat') {
+    mud.log('频道消息：' + event.text);
+  }
+}
+
+function on_command(command) {
+  if (command === '回城') {
+    mud.send('recall');
+    return true;
+  }
+  return false;
+}
+```
+
+JavaScript 插件可以在运行时注册触发器和别名。`pattern` 使用正则表达式，命令模板支持 `$1`、`${name}` 和 `${text}`。
+
+```javascript
+function on_load() {
+  mud.addTrigger({
+    id: 'fight-over',
+    pattern: '^战斗结束$',
+    commands: ['score', 'inventory'],
+    cooldownMs: 1000
+  });
+
+  mud.addAlias({
+    id: 'back',
+    pattern: '^回城$',
+    commands: ['recall', 'look'],
+    stopPropagation: true
+  });
+}
+```
+
 ### Lua API
 
 | API | 参数 | 作用 |
@@ -320,7 +368,27 @@ end
 | `mud_timer(ms, callback)` | `ms: integer`、`callback: function` | 创建一次性定时器并返回编号。 |
 | `mud_timer_cancel(id)` | `id: integer` | 取消定时器。 |
 
-每个会话拥有独立 Lua 状态。每个插件运行时串行执行自己的回调，不阻塞其他账号。JavaScript 保留配置扩展位，当前脚本运行时使用 Lua。
+### JavaScript API
+
+| API | 参数 | 作用 |
+| --- | --- | --- |
+| `mud.send(command)` | `command: string` | JavaScript 通过当前会话队列发送命令。 |
+| `mud.sendImmediate(command)` | `command: string` | JavaScript 提交高优先级命令，当前版本进入统一队列。 |
+| `mud.sendNoEcho(command)` | `command: string` | JavaScript 提交命令，当前版本进入统一队列并保留宿主回显策略。 |
+| `mud.log(message)` | `message: string` | JavaScript 写入当前会话插件日志。 |
+| `mud.get(key)` | `key: string` | JavaScript 读取当前会话快照字段。 |
+| `mud.snapshot()` | 无 | JavaScript 读取属性、房间、背包和聊天快照。 |
+| `mud.timer(ms, callback)` | `ms: integer`、`callback: function` | JavaScript 创建一次性定时器。 |
+| `mud.timerCancel(id)` | `id: integer` | JavaScript 取消定时器。 |
+| `mud.addTrigger(options)` | `pattern`、`command(s)`、`cooldownMs`、`stopPropagation` | JavaScript 动态注册正则触发器。 |
+| `mud.removeTrigger(id)` | `id: string` | JavaScript 删除动态触发器。 |
+| `mud.addAlias(options)` | `pattern`、`command(s)`、`cooldownMs`、`stopPropagation` | JavaScript 动态注册正则别名。 |
+| `mud.removeAlias(id)` | `id: string` | JavaScript 删除动态别名。 |
+| `mud.broadcast(channel, payload)` | `channel: string`、`payload: any` | 写入当前会话的脚本广播日志。 |
+| `mud.notify(message)` | `message: string` | 写入当前会话插件提示。 |
+| `mud.worldInfo()` | 无 | 读取区服、地址、协议、编码和连接状态。 |
+
+每个会话拥有独立的 Lua 或 JavaScript 状态。每个插件运行时串行执行自己的回调，不阻塞其他账号。JavaScript 运行时使用内嵌 QuickJS，并通过 `mud` 宿主 API 访问当前会话。
 
 ## 远程网页
 

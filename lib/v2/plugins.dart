@@ -1,36 +1,63 @@
 /*
- * [INPUT]: Lua 插件源码、MudFrame、MudEvent 与会话宿主能力。
- * [OUTPUT]: 每个会话独立的 Lua 运行时、生命周期、事件、定时器和命令拦截。
+ * [INPUT]: Lua 或 JavaScript 插件源码、MudFrame、MudEvent 与会话宿主能力。
+ * [OUTPUT]: 每个会话独立的脚本运行时、生命周期、事件、定时器和命令拦截。
  * [POS]: 自动化层和脚本层边界。插件错误只回传当前会话，不修改其他会话状态。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:jsf/jsf.dart';
 import 'package:lua_dardo_plus/lua.dart';
 
 import 'events.dart';
 import 'protocol.dart';
 
 typedef MudPluginCommand = Future<void> Function(String command);
+typedef MudPluginBroadcast = void Function(String channel, Object? payload);
+
+void _ignorePluginBroadcast(String channel, Object? payload) {}
+
+Map<String, Object?> _emptyPluginWorldInfo() => const {};
 
 class MudPluginHost {
   const MudPluginHost({
     required this.sendCommand,
     required this.readValue,
+    required this.readSnapshot,
     required this.notice,
+    this.broadcast = _ignorePluginBroadcast,
+    this.worldInfo = _emptyPluginWorldInfo,
   });
 
   final MudPluginCommand sendCommand;
   final String? Function(String key) readValue;
+  final Map<String, Object?> Function() readSnapshot;
   final void Function(String message) notice;
+  final MudPluginBroadcast broadcast;
+  final Map<String, Object?> Function() worldInfo;
 }
 
-class MudLuaPluginRuntime {
+abstract interface class MudPluginRuntime {
+  MudPluginDefinition get definition;
+
+  bool get isLoaded;
+
+  Future<void> load(String source);
+
+  Future<void> onFrame(MudFrame frame);
+
+  Future<bool> interceptCommand(String command);
+
+  Future<void> dispose();
+}
+
+class MudLuaPluginRuntime implements MudPluginRuntime {
   MudLuaPluginRuntime({required this.definition, required this.host});
 
   static const _timerTable = '__mud_timers';
 
+  @override
   final MudPluginDefinition definition;
   final MudPluginHost host;
   final _timers = <int, Timer>{};
@@ -40,8 +67,10 @@ class MudLuaPluginRuntime {
   bool _loaded = false;
   bool _disposed = false;
 
+  @override
   bool get isLoaded => _loaded;
 
+  @override
   Future<void> load(String source) async {
     if (_disposed) throw StateError('插件运行时已经释放');
     final state = LuaState.newState();
@@ -56,6 +85,7 @@ class MudLuaPluginRuntime {
     await _invokeNoResult('on_load', const []);
   }
 
+  @override
   Future<void> onFrame(MudFrame frame) {
     return _enqueue(() async {
       if (!_loaded) return;
@@ -68,6 +98,7 @@ class MudLuaPluginRuntime {
     });
   }
 
+  @override
   Future<bool> interceptCommand(String command) {
     return _enqueueResult(() async {
       if (!_loaded) return false;
@@ -77,6 +108,7 @@ class MudLuaPluginRuntime {
     });
   }
 
+  @override
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
@@ -260,39 +292,433 @@ class MudLuaPluginRuntime {
   }
 }
 
+class _MudJavaScriptTimer {
+  _MudJavaScriptTimer(this.timer, this.callback);
+
+  final Timer timer;
+  final JsValue callback;
+
+  void dispose() {
+    timer.cancel();
+    callback.dispose();
+  }
+}
+
+class _MudJavaScriptRule {
+  _MudJavaScriptRule({
+    required this.id,
+    required this.pattern,
+    required this.commands,
+    required this.cooldownMs,
+    required this.stopPropagation,
+  }) : expression = RegExp(pattern, multiLine: true);
+
+  final String id;
+  final String pattern;
+  final List<String> commands;
+  final int cooldownMs;
+  final bool stopPropagation;
+  final RegExp expression;
+  DateTime? lastRun;
+
+  bool get ready {
+    if (lastRun == null || cooldownMs <= 0) return true;
+    return DateTime.now().difference(lastRun!).inMilliseconds >= cooldownMs;
+  }
+}
+
+class MudJavaScriptPluginRuntime implements MudPluginRuntime {
+  MudJavaScriptPluginRuntime({required this.definition, required this.host})
+    : _runtime = JsRuntime();
+
+  @override
+  final MudPluginDefinition definition;
+  final MudPluginHost host;
+  final JsRuntime _runtime;
+  final _timers = <int, _MudJavaScriptTimer>{};
+  final _triggers = <String, _MudJavaScriptRule>{};
+  final _aliases = <String, _MudJavaScriptRule>{};
+  final _registrations = <JsCallbackRegistration>[];
+  Future<void> _tail = Future.value();
+  var _timerSequence = 0;
+  bool _loaded = false;
+  bool _disposed = false;
+
+  @override
+  bool get isLoaded => _loaded;
+
+  @override
+  Future<void> load(String source) async {
+    if (_disposed) throw StateError('插件运行时已经释放');
+    try {
+      if (_runtime.capabilities.executionTimeout) {
+        _runtime.setTimeout(const Duration(seconds: 2));
+      }
+      _registerHostFunctions();
+      _runtime.execInitScript(_javascriptFacade);
+      await _runtime.evalAsync(source, filename: definition.name);
+      _loaded = true;
+      await _invoke('on_load');
+    } catch (_) {
+      await dispose();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> onFrame(MudFrame frame) {
+    return _enqueue(() async {
+      if (!_loaded) return;
+      await _runRules(_triggers, frame.cleanText);
+      await _invoke(definition.entry, [frame.cleanText]);
+      for (final event in frame.events) {
+        await _invoke('on_event', [_eventMap(event)]);
+      }
+    });
+  }
+
+  @override
+  Future<bool> interceptCommand(String command) {
+    return _enqueueResult(() async {
+      if (!_loaded) return false;
+      if (await _runRules(_aliases, command)) return true;
+      final result = await _invokeResult('on_command', [command]);
+      return result == true;
+    });
+  }
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    for (final timer in _timers.values) {
+      timer.dispose();
+    }
+    _timers.clear();
+    _triggers.clear();
+    _aliases.clear();
+    await _tail;
+    if (_loaded) {
+      try {
+        await _invoke('on_unload');
+      } catch (error) {
+        host.notice('插件 ${definition.name} 卸载失败：$error');
+      }
+    }
+    _loaded = false;
+    for (final registration in _registrations) {
+      registration.dispose();
+    }
+    _registrations.clear();
+    _runtime.dispose();
+  }
+
+  void _registerHostFunctions() {
+    _registrations.add(
+      _runtime.registerFunction('mud_send', (arguments) async {
+        final command = _argumentText(arguments, 0).trim();
+        if (command.isNotEmpty) await host.sendCommand(command);
+        return null;
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_log', (arguments) {
+        final message = _argumentText(arguments, 0);
+        if (message.isNotEmpty) host.notice(message);
+        return null;
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_get', (arguments) {
+        return host.readValue(_argumentText(arguments, 0)) ?? '';
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_snapshot', (_) => host.readSnapshot()),
+    );
+    _registrations.add(
+      _runtime.registerHandleFunction('mud_timer', (arguments) {
+        if (arguments.length < 2) return 0;
+        final milliseconds = _argumentInt(arguments, 0);
+        if (milliseconds <= 0) return 0;
+        final callback = arguments[1].duplicate();
+        final id = ++_timerSequence;
+        final timer = Timer(
+          Duration(milliseconds: milliseconds),
+          () => unawaited(_enqueue(() => _invokeTimer(id))),
+        );
+        _timers[id] = _MudJavaScriptTimer(timer, callback);
+        return id;
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_timer_cancel', (arguments) {
+        final id = _argumentInt(arguments, 0);
+        final timer = _timers.remove(id);
+        timer?.dispose();
+        return timer != null;
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_add_trigger', (arguments) {
+        return _addRule(_triggers, arguments, 'trigger');
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_remove_trigger', (arguments) {
+        return _triggers.remove(_argumentText(arguments, 0)) != null;
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_add_alias', (arguments) {
+        return _addRule(_aliases, arguments, 'alias');
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_remove_alias', (arguments) {
+        return _aliases.remove(_argumentText(arguments, 0)) != null;
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_broadcast', (arguments) {
+        final channel = _argumentText(arguments, 0);
+        final payload = arguments.length > 1 ? arguments[1] : null;
+        host.broadcast(channel, payload);
+        return null;
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_notify', (arguments) {
+        final message = _argumentText(arguments, 0);
+        if (message.isNotEmpty) host.notice(message);
+        return null;
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_world_info', (_) => host.worldInfo()),
+    );
+  }
+
+  String _addRule(
+    Map<String, _MudJavaScriptRule> target,
+    List<Object?> arguments,
+    String kind,
+  ) {
+    final options = _argumentMap(arguments, 0);
+    final pattern = '${options['pattern'] ?? ''}'.trim();
+    if (pattern.isEmpty) throw ArgumentError('$kind pattern 不能为空');
+    final id =
+        options['id']?.toString() ??
+        '${kind}_${DateTime.now().microsecondsSinceEpoch}';
+    final rawCommands = options['commands'];
+    final commands = <String>[
+      if (options['command'] != null) '${options['command']}',
+      if (rawCommands is List)
+        for (final item in rawCommands)
+          if ('$item'.trim().isNotEmpty) '$item',
+    ];
+    if (commands.isEmpty) throw ArgumentError('$kind 至少需要一条 command');
+    target[id] = _MudJavaScriptRule(
+      id: id,
+      pattern: pattern,
+      commands: commands,
+      cooldownMs: _optionInt(options['cooldownMs']),
+      stopPropagation: options['stopPropagation'] == true,
+    );
+    return id;
+  }
+
+  Future<bool> _runRules(
+    Map<String, _MudJavaScriptRule> rules,
+    String source,
+  ) async {
+    for (final rule in rules.values) {
+      if (!rule.ready) continue;
+      final match = rule.expression.firstMatch(source);
+      if (match == null) continue;
+      rule.lastRun = DateTime.now();
+      for (final template in rule.commands) {
+        final command = _expandRule(template, match, source).trim();
+        if (command.isNotEmpty) await host.sendCommand(command);
+      }
+      if (rule.stopPropagation) return true;
+    }
+    return false;
+  }
+
+  Future<void> _invoke(
+    String name, [
+    List<Object?> arguments = const [],
+  ]) async {
+    await _invokeResult(name, arguments);
+  }
+
+  Future<Object?> _invokeResult(
+    String name, [
+    List<Object?> arguments = const [],
+  ]) async {
+    final type = _runtime.eval('typeof globalThis[${jsonEncode(name)}]');
+    if (type != 'function') return null;
+    final function = _runtime.getGlobalValue(name);
+    try {
+      final result = _runtime.callValue(function, arguments);
+      try {
+        return await _runtime.awaitValue(result);
+      } finally {
+        result.dispose();
+      }
+    } finally {
+      function.dispose();
+    }
+  }
+
+  Future<void> _invokeTimer(int id) async {
+    final timer = _timers.remove(id);
+    if (timer == null || !_loaded) {
+      timer?.dispose();
+      return;
+    }
+    try {
+      final result = _runtime.callValue(timer.callback);
+      try {
+        await _runtime.awaitValue(result);
+      } finally {
+        result.dispose();
+      }
+    } finally {
+      timer.callback.dispose();
+    }
+  }
+
+  Future<void> _enqueue(Future<void> Function() action) {
+    return _enqueueResult<void>(action);
+  }
+
+  Future<T> _enqueueResult<T>(Future<T> Function() action) {
+    final operation = _tail.then((_) => action());
+    _tail = operation
+        .then<void>((_) {})
+        .catchError((Object error, StackTrace stack) {});
+    return operation;
+  }
+
+  Map<String, Object?> _eventMap(MudEvent event) => {
+    'kind': event.kind.name,
+    'source': event.source,
+    'text': event.text,
+    'fields': event.fields,
+    'data': event.data,
+    'receivedAt': event.receivedAt?.toIso8601String(),
+  };
+
+  String _argumentText(List<Object?> arguments, int index) {
+    if (index >= arguments.length || arguments[index] == null) return '';
+    return '${arguments[index]}';
+  }
+
+  Map<String, Object?> _argumentMap(List<Object?> arguments, int index) {
+    if (index >= arguments.length || arguments[index] is! Map) {
+      return const {};
+    }
+    return Map<String, Object?>.from(
+      (arguments[index] as Map).map((key, value) => MapEntry('$key', value)),
+    );
+  }
+
+  int _optionInt(Object? value) {
+    final result = value is num ? value.toInt() : int.tryParse('$value') ?? 0;
+    return result < 0 ? 0 : result;
+  }
+
+  String _expandRule(String template, RegExpMatch match, String source) {
+    var value = template.replaceAll(r'${text}', source);
+    value = value.replaceAllMapped(RegExp(r'\$(\d+)'), (replacement) {
+      final index = int.parse(replacement.group(1)!);
+      return match.group(index) ?? '';
+    });
+    return value.replaceAllMapped(RegExp(r'\$\{([A-Za-z_][A-Za-z0-9_]*)\}'), (
+      replacement,
+    ) {
+      return match.namedGroup(replacement.group(1)!) ?? replacement.group(0)!;
+    });
+  }
+
+  int _argumentInt(List<Object?> arguments, int index) {
+    if (index >= arguments.length) return 0;
+    final raw = arguments[index];
+    final value = raw is JsValue ? raw.toDart() : raw;
+    return value is num ? value.toInt() : int.tryParse('$value') ?? 0;
+  }
+
+  static const _javascriptFacade = r'''
+(function () {
+  globalThis.mud = {
+    send: function (command) { return mud_send(String(command)); },
+    sendImmediate: function (command) { return mud_send(String(command)); },
+    sendNoEcho: function (command) { return mud_send(String(command)); },
+    log: function (message) { return mud_log(String(message)); },
+    get: function (key) { return mud_get(String(key)); },
+    snapshot: function () { return mud_snapshot(); },
+    timer: function (milliseconds, callback) {
+      return mud_timer(Number(milliseconds), callback);
+    },
+    timerCancel: function (id) { return mud_timer_cancel(Number(id)); },
+    addTrigger: function (options) { return mud_add_trigger(options); },
+    removeTrigger: function (id) { return mud_remove_trigger(String(id)); },
+    addAlias: function (options) { return mud_add_alias(options); },
+    removeAlias: function (id) { return mud_remove_alias(String(id)); },
+    broadcast: function (channel, payload) {
+      return mud_broadcast(String(channel), payload);
+    },
+    notify: function (message) { return mud_notify(String(message)); },
+    worldInfo: function () { return mud_world_info(); }
+  };
+})();
+''';
+}
+
 class MudPluginManager {
   MudPluginManager({required this.host});
 
   final MudPluginHost host;
-  final _lua = <String, MudLuaPluginRuntime>{};
+  final _runtimes = <String, MudPluginRuntime>{};
 
-  Iterable<String> get loadedIds => _lua.keys;
+  Iterable<String> get loadedIds => _runtimes.keys;
 
   Future<void> load(
     MudPluginDefinition definition, {
     required String source,
   }) async {
     if (!definition.enabled) return;
-    if (definition.language != MudScriptLanguage.lua) {
-      throw UnsupportedError(
-        '${definition.name} 暂不支持 ${definition.language.name} 脚本',
-      );
-    }
-    final previous = _lua.remove(definition.id);
+    final previous = _runtimes.remove(definition.id);
     if (previous != null) await previous.dispose();
-    final runtime = MudLuaPluginRuntime(definition: definition, host: host);
-    await runtime.load(source);
-    _lua[definition.id] = runtime;
+    final runtime = switch (definition.language) {
+      MudScriptLanguage.lua => MudLuaPluginRuntime(
+        definition: definition,
+        host: host,
+      ),
+      MudScriptLanguage.javascript => MudJavaScriptPluginRuntime(
+        definition: definition,
+        host: host,
+      ),
+    };
+    try {
+      await runtime.load(source);
+      _runtimes[definition.id] = runtime;
+    } catch (_) {
+      await runtime.dispose();
+      rethrow;
+    }
   }
 
   Future<void> onFrame(MudFrame frame) async {
     await Future.wait([
-      for (final runtime in _lua.values) _runFrame(runtime, frame),
+      for (final runtime in _runtimes.values) _runFrame(runtime, frame),
     ]);
   }
 
   Future<bool> interceptCommand(String command) async {
-    for (final runtime in _lua.values) {
+    for (final runtime in _runtimes.values) {
       try {
         if (await runtime.interceptCommand(command)) return true;
       } catch (error) {
@@ -303,19 +729,19 @@ class MudPluginManager {
   }
 
   Future<void> unload(String id) async {
-    final runtime = _lua.remove(id);
+    final runtime = _runtimes.remove(id);
     if (runtime != null) await runtime.dispose();
   }
 
   Future<void> clear() async {
-    final runtimes = _lua.values.toList(growable: false);
-    _lua.clear();
+    final runtimes = _runtimes.values.toList(growable: false);
+    _runtimes.clear();
     for (final runtime in runtimes) {
       await runtime.dispose();
     }
   }
 
-  Future<void> _runFrame(MudLuaPluginRuntime runtime, MudFrame frame) async {
+  Future<void> _runFrame(MudPluginRuntime runtime, MudFrame frame) async {
     try {
       await runtime.onFrame(frame);
     } catch (error) {

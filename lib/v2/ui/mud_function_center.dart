@@ -255,7 +255,7 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
             children: [
               Expanded(
                 child: Text(
-                  '已安装插件 ${plugins.length} 个 · 当前运行时支持 Lua 生命周期钩子',
+                  '已安装插件 ${plugins.length} 个 · 支持 Lua 与 JavaScript 生命周期钩子',
                   style: TextStyle(color: palette.muted, fontSize: 12),
                 ),
               ),
@@ -273,7 +273,7 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
         ),
         Expanded(
           child: plugins.isEmpty
-              ? const _EmptyPanel(text: '暂无插件，点击「导入插件」添加 Lua 脚本')
+              ? const _EmptyPanel(text: '暂无插件，点击「导入插件」添加 Lua 或 JavaScript 脚本')
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(12, 2, 12, 14),
                   itemCount: plugins.length,
@@ -414,10 +414,15 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
   }
 
   Future<void> _importPluginDialog(BuildContext context) async {
+    const luaTemplate =
+        'function on_load()\n  mud_log("插件已加载")\nend\n\n'
+        'function on_frame(text)\n  -- 处理服务端正文\nend\n';
+    const javascriptTemplate =
+        'function on_load() {\n  mud.log("插件已加载");\n}\n\n'
+        'function on_frame(text) {\n  // 处理服务端正文\n}\n';
     final nameCtrl = TextEditingController();
-    final sourceCtrl = TextEditingController(
-      text: 'function on_load()\n  mud_log("插件已加载")\nend\n\nfunction on_frame(text)\n  -- 处理服务端正文\nend\n',
-    );
+    final sourceCtrl = TextEditingController(text: luaTemplate);
+    var sourceTemplate = luaTemplate;
     var lang = MudScriptLanguage.lua;
     try {
       final res = await showDialog<(String, MudScriptLanguage, String)>(
@@ -448,13 +453,25 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
                       value: lang,
                       values: MudScriptLanguage.values,
                       palette: widget.palette,
-                      onChanged: (v) => setModalState(() => lang = v),
+                      onChanged: (v) => setModalState(() {
+                        if (sourceCtrl.text == sourceTemplate) {
+                          sourceTemplate = v == MudScriptLanguage.lua
+                              ? luaTemplate
+                              : javascriptTemplate;
+                          sourceCtrl.text = sourceTemplate;
+                        } else {
+                          sourceTemplate = v == MudScriptLanguage.lua
+                              ? luaTemplate
+                              : javascriptTemplate;
+                        }
+                        lang = v;
+                      }),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 _labeledField(
-                  '源码内容',
+                  '源码内容（${lang == MudScriptLanguage.lua ? 'Lua' : 'JavaScript'}）',
                   sourceCtrl,
                   widget.palette,
                   mono: true,

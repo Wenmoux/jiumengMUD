@@ -196,8 +196,25 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       host: MudPluginHost(
         sendCommand: engine.sendCommand,
         readValue: (key) => _readPluginValue(entry, key),
+        readSnapshot: () => _readPluginSnapshot(entry),
         notice: (message) {
-          tracker.addLog(MudLogCategory.plugin, 'Lua 插件', message);
+          tracker.addLog(MudLogCategory.plugin, '脚本插件', message);
+        },
+        broadcast: (channel, payload) {
+          tracker.addLog(
+            MudLogCategory.plugin,
+            '脚本广播',
+            '$channel${payload == null ? '' : '：$payload'}',
+          );
+        },
+        worldInfo: () => {
+          'id': entry.profile.id,
+          'name': entry.profile.name,
+          'host': entry.profile.endpoint.host,
+          'port': entry.profile.endpoint.port,
+          'protocol': entry.profile.protocol.name,
+          'encoding': entry.profile.encoding.name,
+          'phase': entry.phase.name,
         },
       ),
     );
@@ -555,6 +572,42 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   String? _readPluginValue(_MudSessionEntry entry, String key) {
     if (key == 'room.name') return entry.snapshot.room?.name;
     return entry.snapshot.attributes[key];
+  }
+
+  Map<String, Object?> _readPluginSnapshot(_MudSessionEntry entry) {
+    final snapshot = entry.snapshot;
+    return {
+      'revision': snapshot.revision,
+      'attributes': snapshot.attributes,
+      'room': snapshot.room == null
+          ? null
+          : {
+              'id': snapshot.room!.id,
+              'name': snapshot.room!.name,
+              'description': snapshot.room!.description,
+              'exits': snapshot.room!.exits,
+            },
+      'inventory': [
+        for (final item in snapshot.inventory)
+          {
+            'id': item.id,
+            'name': item.name,
+            'count': item.count,
+            'category': item.category,
+            'location': item.location,
+            'fields': item.fields,
+          },
+      ],
+      'chats': [
+        for (final item in snapshot.chats)
+          {
+            'channel': item.channel,
+            'sender': item.sender,
+            'text': item.text,
+            'receivedAt': item.receivedAt?.toIso8601String(),
+          },
+      ],
+    };
   }
 
   void _showNoticeFor(String id, String message) {
