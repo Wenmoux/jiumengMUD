@@ -198,7 +198,7 @@ ANSI、GBK、UTF-8 和 ZJ 配置都进入同一个 `MudEvent` 模型。UI 不按
 }
 ```
 
-Lua 文件使用普通 Lua 语法，在全局定义 `on_frame(line)`。
+Lua 文件使用普通 Lua 语法。入口函数按需定义。
 
 ```lua
 function on_frame(line)
@@ -211,18 +211,38 @@ function on_frame(line)
     mud_log("当前气血: " .. hp)
   end
 end
+
+function on_event(event)
+  if event.kind == "chat" then
+    mud_log("频道消息：" .. event.text)
+  end
+end
+
+function on_command(command)
+  if command == "回城" then
+    mud_send("recall")
+    return true
+  end
+  return false
+end
 ```
 
 ### Lua API
 
 | API | 参数 | 作用 |
 | --- | --- | --- |
-| `on_frame(line)` | `line: string` | 每次收到统一文本帧时调用。 |
-| `mud_send(command)` | `command: string` | 通过当前会话发送一条命令。 |
+| `on_load()` | 无 | 插件加载完成后调用一次。 |
+| `on_frame(line)` | `line: string` | 每次收到统一文本帧时调用。兼容传统脚本。 |
+| `on_event(event)` | `event: table` | 每个统一事件调用一次。字段包括 `kind`、`source`、`text`、`fields` 和 `data_json`。 |
+| `on_command(command)` | `command: string` | 命令发送前调用。返回 `true` 会拦截命令。 |
+| `on_unload()` | 无 | 插件卸载或账号关闭前调用一次。 |
+| `mud_send(command)` | `command: string` | 通过当前会话异步发送一条命令。 |
 | `mud_get(key)` | `key: string` | 读取当前会话快照字段，例如 `hp`、`room.name`。 |
 | `mud_log(message)` | `message: string` | 在当前会话显示客户端提示。 |
+| `mud_timer(ms, callback)` | `ms: integer`、`callback: function` | 创建一次性定时器并返回编号。 |
+| `mud_timer_cancel(id)` | `id: integer` | 取消定时器。 |
 
-每个会话拥有独立 Lua 状态。插件异常只记录到当前会话，不阻塞其他账号。JavaScript 在配置模型中保留扩展位，当前运行时以 Lua 为主。
+每个会话拥有独立 Lua 状态。每个插件运行时串行执行自己的回调，不阻塞其他账号。JavaScript 保留配置扩展位，当前脚本运行时使用 Lua。
 
 ## 远程网页
 

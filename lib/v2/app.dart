@@ -42,7 +42,7 @@ class _MudSessionEntry {
 
   Future<void> disposeRuntime() async {
     await automation.dispose();
-    plugins.clear();
+    await plugins.clear();
     for (final subscription in subscriptions) {
       await subscription.cancel();
     }
@@ -281,6 +281,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     if (await automation.interceptCommand(command)) {
       return;
     }
+    if (await entry.plugins.interceptCommand(command)) {
+      return;
+    }
     entry.engine.appendLocalText('> $command');
     try {
       await entry.engine.sendCommand(command);
@@ -490,10 +493,8 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 16),
               child: Text(
-                'Lua 入口使用 on_frame(line)。\n'
-                'mud_send(command) 发送命令。\n'
-                'mud_get(key) 读取属性。\n'
-                'mud_log(message) 写入客户端提示。',
+                'Lua 支持 on_load、on_frame、on_event、on_command、on_unload。\n'
+                'mud_send、mud_get、mud_log、mud_timer 可直接调用。',
               ),
             ),
           ],
