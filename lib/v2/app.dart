@@ -214,7 +214,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       }
     }
     if (pending == null) return;
-    final popup = pending!;
+    final popup = pending;
     entry.shownPopupIds.add(popup.id);
     entry.popupShowing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
