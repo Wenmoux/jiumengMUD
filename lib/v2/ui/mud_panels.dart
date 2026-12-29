@@ -29,9 +29,7 @@ class _SidePanels extends StatelessWidget {
       profile,
       region: 'right',
       ids: {id},
-      kinds: kind == 'attributes'
-          ? {'attributes', 'fields', 'status'}
-          : {kind},
+      kinds: kind == 'attributes' ? {'attributes', 'fields', 'status'} : {kind},
     );
 
     bool panelVisible(String id, String kind) {
@@ -39,20 +37,14 @@ class _SidePanels extends StatelessWidget {
       if (configured.isEmpty) return true;
       if (panelFor(id, kind) != null) return true;
       return kind == 'room' &&
-          !configured.any(
-            (item) => item.id == 'room' || item.kind == 'room',
-          );
+          !configured.any((item) => item.id == 'room' || item.kind == 'room');
     }
 
     if (layout.showAttributes && panelVisible('attributes', 'attributes')) {
       final panel = panelFor('attributes', 'attributes');
       tabs.add(Tab(text: panel?.title ?? '属性'));
       views.add(
-        _AttributesView(
-          snapshot: snapshot,
-          config: panel,
-          palette: palette,
-        ),
+        _AttributesView(snapshot: snapshot, config: panel, palette: palette),
       );
     }
     if (layout.showInventory && panelVisible('inventory', 'inventory')) {
@@ -126,7 +118,8 @@ class _AttributesView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final configured = config?.fields.where((item) => item.visible).toList() ??
+    final configured =
+        config?.fields.where((item) => item.visible).toList() ??
         const <MudPanelField>[];
     final entries = configured.isEmpty
         ? snapshot.attributes.entries.take(config?.maxItems ?? 200).toList()

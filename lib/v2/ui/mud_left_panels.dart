@@ -32,7 +32,8 @@ String _attributeValue(Map<String, String> attributes, String key) {
   if (direct != null && direct.trim().isNotEmpty) return direct.trim();
   final normalized = key.toLowerCase();
   for (final entry in attributes.entries) {
-    if (entry.key.toLowerCase() == normalized && entry.value.trim().isNotEmpty) {
+    if (entry.key.toLowerCase() == normalized &&
+        entry.value.trim().isNotEmpty) {
       return entry.value.trim();
     }
   }
@@ -40,9 +41,7 @@ String _attributeValue(Map<String, String> attributes, String key) {
 }
 
 ({String current, String maximum}) _splitVital(String value) {
-  final match = RegExp(
-    r'(\d[\d,]*)\s*[\\/／]\s*(\d[\d,]*)',
-  ).firstMatch(value);
+  final match = RegExp(r'(\d[\d,]*)\s*[\\/／]\s*(\d[\d,]*)').firstMatch(value);
   if (match == null) return (current: value, maximum: '');
   return (
     current: match.group(1)!.replaceAll(',', ''),
@@ -83,7 +82,8 @@ class _LeftPanels extends StatelessWidget {
       ids: {'shortcuts', 'quick-commands'},
       kinds: {'shortcuts', 'quick-commands'},
     );
-    final shortcutConfig = shortcuts ??
+    final shortcutConfig =
+        shortcuts ??
         const MudPanelDefinition(
           id: 'shortcuts',
           title: '快捷命令',
@@ -142,7 +142,8 @@ class _CharacterSummary extends StatelessWidget {
     final maxFields = (config?.maxItems ?? 12).clamp(1, 24).toInt();
     final name = _firstAttribute(attributes, ['name', '姓名', '名字', 'id']);
     final title = _firstAttribute(attributes, ['title', '称号', '门派', 'sect']);
-    final fieldEntries = config?.fields
+    final fieldEntries =
+        config?.fields
             .where((field) => field.visible)
             .take(maxFields)
             .map(
@@ -342,7 +343,9 @@ class _RoomSummary extends StatelessWidget {
                       decoration: BoxDecoration(
                         border: Border.all(color: palette.line),
                         color: palette.terminal,
-                        borderRadius: const BorderRadius.all(Radius.circular(2)),
+                        borderRadius: const BorderRadius.all(
+                          Radius.circular(2),
+                        ),
                       ),
                       child: Text(
                         exit,
@@ -387,7 +390,10 @@ class _LeftShortcutList extends StatelessWidget {
                 style: TextButton.styleFrom(
                   alignment: Alignment.centerLeft,
                   foregroundColor: palette.ink,
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 5,
+                  ),
                 ),
                 child: Text(
                   command.label,
@@ -447,4 +453,3 @@ class _PanelCard extends StatelessWidget {
     );
   }
 }
-

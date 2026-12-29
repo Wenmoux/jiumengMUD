@@ -355,9 +355,10 @@ class MudPanelDefinition {
       id: id,
       title: _text(json['title'], id),
       kind: _text(json['kind'], 'fields'),
-      region: _text(json['region'], _text(json['side'], 'right'))
-          .trim()
-          .toLowerCase(),
+      region: _text(
+        json['region'],
+        _text(json['side'], 'right'),
+      ).trim().toLowerCase(),
       fields: List.unmodifiable(fields),
       columns: _boundedInt(json['columns'], 1, 1, 4),
       maxItems: _boundedInt(json['maxItems'], 200, 1, 5000),

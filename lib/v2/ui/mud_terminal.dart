@@ -148,7 +148,7 @@ class _TerminalOutput extends StatelessWidget {
                 height: compact ? 1.18 : 1.35,
               ),
             ),
-          ),
+          );
         },
       ),
     );
