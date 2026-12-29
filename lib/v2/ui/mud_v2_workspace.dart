@@ -534,6 +534,7 @@ class _SidePanels extends StatelessWidget {
             (item.kind == 'fields' || item.kind == 'status');
       });
     }
+
     if (layout.showAttributes && panelVisible('attributes', 'attributes')) {
       tabs.add(const Tab(text: '属性'));
       views.add(_AttributesView(snapshot: snapshot, profile: profile));
