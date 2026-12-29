@@ -1,0 +1,252 @@
+name: Build jiumeng V2
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+concurrency:
+  group: jiumeng-v2-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_CHANNEL: stable
+  ANDROID_PACKAGE: cn.jianghu.jiumeng
+
+jobs:
+  analyze:
+    name: Analyze Dart and Flutter
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout V2 source
+        uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Format check
+        shell: bash
+        run: |
+          dart format --output=none --set-exit-if-changed lib
+
+      - name: Static analysis
+        run: flutter analyze
+
+  windows:
+    name: Build Windows package
+    needs: analyze
+    runs-on: windows-latest
+    steps:
+      - name: Checkout V2 source
+        uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Enable Windows desktop
+        run: flutter config --enable-windows-desktop
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Build Windows Release
+        run: flutter build windows --release
+
+      - name: Package Windows Release
+        shell: pwsh
+        run: |
+          $releaseDirectory = "build/windows/x64/runner/Release"
+          if (-not (Test-Path $releaseDirectory)) {
+            throw "Windows release directory was not created: $releaseDirectory"
+          }
+          Compress-Archive -Path "$releaseDirectory\*" `
+            -DestinationPath "jiumeng-windows-x64.zip" -Force
+          Get-FileHash "jiumeng-windows-x64.zip" -Algorithm SHA256 |
+            ConvertTo-Json -Compress | Out-File "jiumeng-windows-x64.sha256.json"
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jiumeng-windows-x64
+          path: |
+            jiumeng-windows-x64.zip
+            jiumeng-windows-x64.sha256.json
+          if-no-files-found: error
+          retention-days: 30
+
+  android:
+    name: Build Android package with existing signing key
+    needs: analyze
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+    steps:
+      - name: Checkout V2 source
+        uses: actions/checkout@v4
+
+      - name: Check signing configuration
+        id: signing
+        shell: bash
+        run: |
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && \
+                -n "$ANDROID_KEYSTORE_PASSWORD" && \
+                -n "$ANDROID_KEY_ALIAS" && \
+                -n "$ANDROID_KEY_PASSWORD" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Explain Android build skip
+        if: steps.signing.outputs.configured != 'true'
+        run: |
+          echo "Android Release skipped because the existing signing key was not injected."
+          echo "Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD to build signed updates."
+
+      - name: Install Flutter
+        if: steps.signing.outputs.configured == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: ${{ env.FLUTTER_CHANNEL }}
+          cache: true
+
+      - name: Decode existing signing key
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        run: |
+          signing_directory="$RUNNER_TEMP/jiumeng-signing"
+          mkdir -p "$signing_directory"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$signing_directory/release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$signing_directory/release.jks" >> "$GITHUB_ENV"
+
+      - name: Resolve dependencies
+        if: steps.signing.outputs.configured == 'true'
+        run: flutter pub get
+
+      - name: Build signed Android Release
+        if: steps.signing.outputs.configured == 'true'
+        run: flutter build apk --release
+
+      - name: Prepare Android artifact
+        if: steps.signing.outputs.configured == 'true'
+        shell: bash
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk jiumeng-android.apk
+          sha256sum jiumeng-android.apk > jiumeng-android.sha256
+
+      - name: Upload Android artifact
+        if: steps.signing.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: jiumeng-android
+          path: |
+            jiumeng-android.apk
+            jiumeng-android.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove temporary signing key
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/jiumeng-signing"
+
+  release:
+    name: Publish GitHub Release and update manifest
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs:
+      - windows
+      - android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create remote update manifest
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          release_base="https://github.com/${REPOSITORY}/releases/download/${RELEASE_TAG}"
+
+          windows_sha256=$(sha256sum release-assets/jiumeng-windows-x64.zip | awk '{print $1}')
+          windows_url="${release_base}/jiumeng-windows-x64.zip"
+
+          cat > release-assets/latest.json <<JSON
+          {
+            "schema": 1,
+            "product": "jiumeng",
+            "channel": "stable",
+            "version": "${version}",
+            "build": "${GITHUB_RUN_NUMBER}",
+            "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "windows": {
+              "url": "${windows_url}",
+              "sha256": "${windows_sha256}"
+            }
+          }
+          JSON
+
+          if [[ -f release-assets/jiumeng-android.apk ]]; then
+            android_sha256=$(sha256sum release-assets/jiumeng-android.apk | awk '{print $1}')
+            android_url="${release_base}/jiumeng-android.apk"
+            jq \
+              --arg package "$ANDROID_PACKAGE" \
+              --arg url "$android_url" \
+              --arg sha256 "$android_sha256" \
+              '.android = {package: $package, url: $url, sha256: $sha256}' \
+              release-assets/latest.json > release-assets/latest.tmp.json
+            mv release-assets/latest.tmp.json release-assets/latest.json
+          fi
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" \
+              release-assets/jiumeng-windows-x64.zip \
+              release-assets/latest.json \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            gh release create "$RELEASE_TAG" \
+              release-assets/jiumeng-windows-x64.zip \
+              release-assets/latest.json \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "旧梦 V2 ${RELEASE_TAG}" \
+              --generate-notes
+          fi
+          if [[ -f release-assets/jiumeng-android.apk ]]; then
+            gh release upload "$RELEASE_TAG" \
+              release-assets/jiumeng-android.apk \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          fi

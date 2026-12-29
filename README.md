@@ -26,3 +26,11 @@ flutter run
 - `assets/ansi-adapters/jiumeng-v2-example.json` 是区服适配配置示例
 
 本地重构分支名为 `jiumengv2`，远端交付使用 `main`。当前仓库内容是 V2 第一版框架，不包含旧版业务目录、分析文档、本地测试目录、地图运行数据、构建缓存或本机配置。
+
+## GitHub Actions 发布
+
+- 推送到 `main` 会执行 Dart 格式检查、Flutter 静态分析和 Windows Release 构建。
+- 推送 `v2.0.1` 这类 Tag 会创建 GitHub Release，并上传 Windows 压缩包和 `latest.json` 更新清单。
+- 更新清单的固定入口是 GitHub Release 的 `latest.json` 资产，客户端可按清单中的 URL 和 SHA-256 校验下载包。
+- Android Release 只在仓库 Secrets 同时提供 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS` 和 `ANDROID_KEY_PASSWORD` 时构建。
+- Android Secret 必须来自现有发布证书。未配置证书时，工作流会跳过 Android 构建，不会生成新的替代签名。
