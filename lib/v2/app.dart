@@ -347,6 +347,13 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           );
           continue;
         }
+        entry.tracker.upsertPluginRecord(
+          MudPluginRecord(
+            definition: definition,
+            status: MudPluginStatus.loading,
+            sourcePreview: source,
+          ),
+        );
         await entry.plugins.load(definition, source: source);
         entry.tracker.markPluginStatus(
           definition.id,
@@ -668,10 +675,18 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             );
         if (rec == null) return;
         if (!enabled) {
+          await entry.plugins.unload(pluginId);
           entry.tracker.markPluginStatus(pluginId, MudPluginStatus.disabled);
           return;
         }
         try {
+          var source = rec.sourcePreview;
+          if (source.trim().isEmpty && rec.definition.asset != null) {
+            source = await rootBundle.loadString(rec.definition.asset!);
+          }
+          if (source.trim().isEmpty) {
+            throw StateError('插件源码为空');
+          }
           await entry.plugins.load(
             MudPluginDefinition(
               id: rec.definition.id,
@@ -681,7 +696,14 @@ class _JiumengV2AppState extends State<JiumengV2App> {
               enabled: true,
               entry: rec.definition.entry,
             ),
-            source: rec.sourcePreview,
+            source: source,
+          );
+          entry.tracker.upsertPluginRecord(
+            rec.copyWith(
+              status: MudPluginStatus.enabled,
+              sourcePreview: source,
+              clearError: true,
+            ),
           );
           entry.tracker.markPluginStatus(pluginId, MudPluginStatus.enabled);
         } catch (error) {
@@ -715,7 +737,12 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           return '$error';
         }
       },
-      onDeletePlugin: (id) => _activeSession?.tracker.removePluginRecord(id),
+      onDeletePlugin: (id) {
+        final entry = _activeSession;
+        if (entry == null) return;
+        unawaited(entry.plugins.unload(id));
+        entry.tracker.removePluginRecord(id);
+      },
       onGpsLocate: () => unawaited(_dispatchCommand('look')),
       onGpsNavigate: (roomId) => _activeSession?.tracker.navigateToRoom(roomId),
       onGpsStop: () => _activeSession?.tracker.stopNavigation(),

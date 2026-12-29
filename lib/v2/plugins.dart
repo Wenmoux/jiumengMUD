@@ -274,8 +274,9 @@ class MudPluginManager {
   }) async {
     if (!definition.enabled) return;
     if (definition.language != MudScriptLanguage.lua) {
-      host.notice('${definition.name} 暂不支持 ${definition.language.name} 脚本');
-      return;
+      throw UnsupportedError(
+        '${definition.name} 暂不支持 ${definition.language.name} 脚本',
+      );
     }
     final previous = _lua.remove(definition.id);
     if (previous != null) await previous.dispose();
