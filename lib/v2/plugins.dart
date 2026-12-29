@@ -131,13 +131,10 @@ class MudLuaPluginRuntime {
       lua.pushValue(2);
       lua.setI(-2, id);
       lua.pop(1);
-      _timers[id] = Timer(
-        Duration(milliseconds: milliseconds),
-        () {
-          _timers.remove(id);
-          unawaited(_enqueue(() => _invokeTimer(id)));
-        },
-      );
+      _timers[id] = Timer(Duration(milliseconds: milliseconds), () {
+        _timers.remove(id);
+        unawaited(_enqueue(() => _invokeTimer(id)));
+      });
       lua.pushInteger(id);
       return 1;
     });
