@@ -224,9 +224,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       if (entry.profile.transport == MudTransportKind.simulator) {
         final simulator = MudSimulatorTransport(onSend: _simulateCommand);
         await entry.engine.connect(transport: simulator);
-        entry.engine.feedText(
-          '旧梦 V2 模拟线路已连接\n气血：100 / 100\n青锋剑 (sword) × 1\n',
-        );
+        entry.engine.feedText('旧梦 V2 模拟线路已连接\n气血：100 / 100\n青锋剑 (sword) × 1\n');
       } else {
         await entry.engine.connect();
       }
@@ -312,7 +310,8 @@ class _JiumengV2AppState extends State<JiumengV2App> {
 
   void _createStartupError(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   List<MudWorkspaceSession> _workspaceSessions() {
@@ -545,7 +544,8 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       _ => false,
     };
     final scheme = ColorScheme.fromSeed(
-      seedColor: _theme == MudTerminalTheme.jiumeng ||
+      seedColor:
+          _theme == MudTerminalTheme.jiumeng ||
               _theme == MudTerminalTheme.jiumengDark
           ? const Color(0xffad4438)
           : const Color(0xff315f58),
@@ -554,10 +554,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: '旧梦 V2',
-      theme: ThemeData(
-        colorScheme: scheme,
-        useMaterial3: true,
-      ),
+      theme: ThemeData(colorScheme: scheme, useMaterial3: true),
       home: Scaffold(
         body: _loading
             ? const Center(child: CircularProgressIndicator())

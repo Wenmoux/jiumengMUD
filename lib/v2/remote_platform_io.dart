@@ -196,6 +196,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           publicUrl: match.group(0),
         );
       }
+
       _cloudflaredOutput.add(
         process.stdout
             .transform(utf8.decoder)
