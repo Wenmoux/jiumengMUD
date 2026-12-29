@@ -1,0 +1,154 @@
+import 'dart:async';
+
+import 'events.dart';
+import 'protocol.dart';
+
+typedef MudCommandSender = Future<void> Function(String command);
+
+class MudAutomationEngine {
+  MudAutomationEngine({
+    required this.rules,
+    required this.send,
+    this.notice,
+    this.maxCommandsPerRun = 32,
+  });
+
+  final List<MudAutomationRule> rules;
+  final MudCommandSender send;
+  final void Function(String message)? notice;
+  final int maxCommandsPerRun;
+  final _lastRun = <String, DateTime>{};
+  final _timers = <Timer>[];
+  Future<void> _tail = Future.value();
+  bool _disposed = false;
+
+  void start() {
+    if (_disposed) return;
+    for (final rule in rules.where(
+      (item) =>
+          item.enabled &&
+          item.kind == MudAutomationKind.timer &&
+          item.intervalMs > 0,
+    )) {
+      if (rule.runOnStart) {
+        _enqueue(() => _run(rule, null, ''));
+      }
+      _timers.add(
+        Timer.periodic(
+          Duration(milliseconds: rule.intervalMs),
+          (_) => _enqueue(() => _run(rule, null, '')),
+        ),
+      );
+    }
+  }
+
+  Future<void> onFrame(MudFrame frame) {
+    return _enqueue(() => _handleFrame(frame));
+  }
+
+  Future<bool> interceptCommand(String command) async {
+    for (final rule in rules.where(
+      (item) => item.enabled && item.kind == MudAutomationKind.alias,
+    )) {
+      final match = _match(rule.pattern, command);
+      if (match == null || !_ready(rule)) continue;
+      _markRun(rule);
+      await _enqueue(() => _run(rule, match, command));
+      if (rule.stopPropagation) return true;
+    }
+    return false;
+  }
+
+  void resetCooldowns() => _lastRun.clear();
+
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    for (final timer in _timers) {
+      timer.cancel();
+    }
+    _timers.clear();
+    await _tail;
+  }
+
+  Future<void> _handleFrame(MudFrame frame) async {
+    for (final rule in rules.where(
+      (item) => item.enabled && item.kind == MudAutomationKind.trigger,
+    )) {
+      final match = _match(rule.pattern, frame.cleanText);
+      if (match == null || !_ready(rule)) continue;
+      _markRun(rule);
+      await _run(rule, match, frame.cleanText);
+      if (rule.stopPropagation) break;
+    }
+  }
+
+  Future<void> _run(
+    MudAutomationRule rule,
+    RegExpMatch? match,
+    String source,
+  ) async {
+    if (_disposed) return;
+    final commands = <String>[
+      if (rule.command != null) rule.command!,
+      ...rule.commands,
+    ];
+    var executed = 0;
+    for (final template in commands) {
+      if (executed >= maxCommandsPerRun) {
+        notice?.call('${rule.name} 超过单次命令上限');
+        break;
+      }
+      final command = _expand(template, match, source).trim();
+      if (command.isEmpty) continue;
+      executed++;
+      try {
+        await send(command);
+      } catch (error) {
+        notice?.call('${rule.name} 执行失败：$error');
+        break;
+      }
+    }
+  }
+
+  Future<void> _enqueue(Future<void> Function() action) {
+    _tail = _tail.then((_) => action()).catchError((Object error) {
+      notice?.call('自动化执行失败：$error');
+    });
+    return _tail;
+  }
+
+  RegExpMatch? _match(String? pattern, String source) {
+    if (pattern == null || pattern.isEmpty) return null;
+    try {
+      return RegExp(pattern, multiLine: true).firstMatch(source);
+    } on FormatException {
+      notice?.call('自动化规则正则无效：$pattern');
+      return null;
+    }
+  }
+
+  bool _ready(MudAutomationRule rule) {
+    final previous = _lastRun[rule.id];
+    if (previous == null || rule.cooldownMs <= 0) return true;
+    return DateTime.now().difference(previous).inMilliseconds >=
+        rule.cooldownMs;
+  }
+
+  void _markRun(MudAutomationRule rule) => _lastRun[rule.id] = DateTime.now();
+
+  String _expand(String template, RegExpMatch? match, String source) {
+    var value = template.replaceAll(r'${text}', source);
+    if (match == null) return value;
+    value = value.replaceAllMapped(RegExp(r'\$(\d+)'), (replacement) {
+      final index = int.parse(replacement.group(1)!);
+      return match.group(index) ?? '';
+    });
+    return value.replaceAllMapped(
+      RegExp(r'\$\{([A-Za-z_][A-Za-z0-9_]*)\}'),
+      (replacement) {
+        return match.namedGroup(replacement.group(1)!) ?? replacement.group(0)!;
+      },
+    );
+  }
+}

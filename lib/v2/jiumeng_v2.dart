@@ -1,6 +1,12 @@
+export 'automation.dart';
+export 'catalog.dart';
 export 'decoder.dart';
 export 'events.dart';
 export 'parser.dart';
+export 'plugins.dart';
 export 'protocol.dart';
+export 'remote.dart';
 export 'session.dart';
+export 'terminal.dart';
+export 'transport.dart';
 export 'ui/mud_v2_workspace.dart';

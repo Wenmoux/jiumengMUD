@@ -1,5 +1,5 @@
-import 'protocol.dart';
 import 'events.dart';
+import 'protocol.dart';
 
 class MudParser {
   const MudParser(this.rules);
@@ -7,22 +7,38 @@ class MudParser {
   final List<MudParserRule> rules;
 
   List<MudEvent> parse(String text, {DateTime? receivedAt}) {
+    if (text.isEmpty) return const [];
     final events = <MudEvent>[];
     for (final rule in rules) {
-      final match = _match(rule, text);
-      if (match == null && rule.rowPattern == null) continue;
-      if (rule.rowPattern != null) {
+      if (!_requiredTextMatches(rule, text)) continue;
+      final rowPattern = rule.rowPattern;
+      if (rowPattern != null) {
         events.addAll(_parseRows(rule, text, receivedAt));
         continue;
       }
-      final fields = _readFields(rule, match!, text);
+      final match = _match(rule.pattern, rule.caseSensitive, text);
+      if (match == null) {
+        if (rule.emptyPattern != null &&
+            _match(rule.emptyPattern, rule.caseSensitive, text) != null) {
+          events.add(
+            MudEvent(
+              kind: rule.kind,
+              source: rule.id,
+              text: text,
+              data: {...rule.metadata, 'empty': true},
+              receivedAt: receivedAt,
+            ),
+          );
+        }
+        continue;
+      }
       events.add(
         MudEvent(
           kind: rule.kind,
           source: rule.id,
           text: match.group(0) ?? text,
-          fields: fields,
-          data: rule.metadata,
+          fields: _readFields(rule, match, text),
+          data: {...rule.metadata, 'replace': rule.replace},
           receivedAt: receivedAt,
         ),
       );
@@ -40,39 +56,28 @@ class MudParser {
     return List.unmodifiable(events);
   }
 
-  RegExpMatch? _match(MudParserRule rule, String text) {
-    final pattern = rule.pattern;
-    if (pattern == null || pattern.isEmpty) return null;
-    return RegExp(
-      pattern,
-      multiLine: true,
-      caseSensitive: rule.caseSensitive,
-    ).firstMatch(text);
-  }
-
   List<MudEvent> _parseRows(
     MudParserRule rule,
     String text,
     DateTime? receivedAt,
   ) {
-    final pattern = rule.rowPattern;
-    if (pattern == null || pattern.isEmpty) return const [];
-    final expression = RegExp(
-      pattern,
-      multiLine: true,
-      caseSensitive: rule.caseSensitive,
-    );
-    return [
-      for (final match in expression.allMatches(text))
+    final expression = _expression(rule.rowPattern, rule.caseSensitive);
+    if (expression == null) return const [];
+    final events = <MudEvent>[];
+    for (final match in expression.allMatches(text)) {
+      final row = match.group(0) ?? '';
+      events.add(
         MudEvent(
           kind: rule.kind,
           source: rule.id,
-          text: match.group(0) ?? '',
-          fields: _readFields(rule, match, match.group(0) ?? ''),
-          data: rule.metadata,
+          text: row,
+          fields: _readFields(rule, match, row),
+          data: {...rule.metadata, 'replace': rule.replace},
           receivedAt: receivedAt,
         ),
-    ];
+      );
+    }
+    return events;
   }
 
   Map<String, String> _readFields(
@@ -82,24 +87,56 @@ class MudParser {
   ) {
     final fields = <String, String>{};
     for (final entry in rule.fields.entries) {
-      final fieldMatch = RegExp(
+      final fieldMatch = _match(
         entry.value.pattern,
-        multiLine: true,
-        caseSensitive: rule.caseSensitive,
-      ).firstMatch(source);
-      final raw =
-          fieldMatch?.group(entry.value.group) ??
-          match.group(entry.value.group);
+        rule.caseSensitive,
+        source,
+      );
+      final raw = fieldMatch?.group(entry.value.group) ??
+          _safeGroup(match, entry.value.group);
       if (raw == null) continue;
       fields[entry.key] = _transform(raw, entry.value.transform);
     }
     return fields;
   }
 
+  bool _requiredTextMatches(MudParserRule rule, String text) {
+    final pattern = rule.requirePattern;
+    return pattern == null || _match(pattern, rule.caseSensitive, text) != null;
+  }
+
+  RegExpMatch? _match(String? pattern, bool caseSensitive, String text) {
+    final expression = _expression(pattern, caseSensitive);
+    return expression?.firstMatch(text);
+  }
+
+  RegExp? _expression(String? pattern, bool caseSensitive) {
+    if (pattern == null || pattern.isEmpty) return null;
+    try {
+      return RegExp(
+        pattern,
+        multiLine: true,
+        caseSensitive: caseSensitive,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  String? _safeGroup(RegExpMatch match, int group) {
+    try {
+      return match.group(group);
+    } on RangeError {
+      return null;
+    }
+  }
+
   String _transform(String value, String? transform) {
     return switch (transform) {
       'trim' => value.trim(),
-      'lower' => value.toLowerCase(),
+      'lower' || 'lowerAscii' => value.toLowerCase(),
+      'upper' => value.toUpperCase(),
+      'integer' => value.replaceAll(',', '').trim(),
       'collapseSpaces' => value.trim().replaceAll(RegExp(r'\s+'), ' '),
       _ => value,
     };

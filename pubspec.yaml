@@ -10,6 +10,8 @@ dependencies:
   enough_convert: ^1.7.1
   flutter:
     sdk: flutter
+  lua_dardo_plus: ^0.3.1
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   flutter_test:

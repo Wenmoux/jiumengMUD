@@ -1,50 +1,174 @@
 import 'dart:convert';
 
-enum MudProtocol { ansi, zj, gmcp, evennia }
+enum MudProtocol { auto, ansi, zj, gmcp, evennia, telnet }
+
+enum MudTransportKind { tcp, websocket, simulator }
 
 enum MudEncoding { utf8, gbk, latin1, auto }
 
+enum MudLineEnding { lf, crlf, cr }
+
 enum MudViewMode { workbench, terminal }
 
-enum MudEventKind { text, status, inventory, chat, popup, room, unknown }
+enum MudTerminalTheme { classic, clean, compact }
+
+enum MudEventKind {
+  text,
+  status,
+  attribute,
+  inventory,
+  chat,
+  popup,
+  room,
+  prompt,
+  telnet,
+  unknown,
+}
+
+enum MudAutomationKind { trigger, alias, timer }
+
+enum MudScriptLanguage { lua, javascript }
 
 MudProtocol mudProtocolFromJson(Object? value) {
+  final name = value?.toString().trim().toLowerCase();
   return MudProtocol.values.firstWhere(
-    (item) => item.name == value,
-    orElse: () => MudProtocol.ansi,
+    (item) => item.name == name,
+    orElse: () => MudProtocol.auto,
+  );
+}
+
+MudTransportKind mudTransportKindFromJson(Object? value) {
+  final name = value?.toString().trim().toLowerCase();
+  return MudTransportKind.values.firstWhere(
+    (item) => item.name == name,
+    orElse: () => MudTransportKind.tcp,
   );
 }
 
 MudEncoding mudEncodingFromJson(Object? value) {
+  final name = value?.toString().trim().toLowerCase();
   return MudEncoding.values.firstWhere(
-    (item) => item.name == value,
+    (item) => item.name == name,
     orElse: () => MudEncoding.auto,
   );
 }
 
+MudLineEnding mudLineEndingFromJson(Object? value) {
+  return switch (value?.toString().trim().toLowerCase()) {
+    'crlf' => MudLineEnding.crlf,
+    'cr' => MudLineEnding.cr,
+    _ => MudLineEnding.lf,
+  };
+}
+
 MudEventKind mudEventKindFromJson(Object? value) {
+  final name = value?.toString().trim().toLowerCase();
   return MudEventKind.values.firstWhere(
-    (item) => item.name == value,
+    (item) => item.name == name,
     orElse: () => MudEventKind.unknown,
   );
 }
 
+MudAutomationKind mudAutomationKindFromJson(Object? value) {
+  final name = value?.toString().trim().toLowerCase();
+  return MudAutomationKind.values.firstWhere(
+    (item) => item.name == name,
+    orElse: () => MudAutomationKind.trigger,
+  );
+}
+
+MudScriptLanguage mudScriptLanguageFromJson(Object? value) {
+  final name = value?.toString().trim().toLowerCase();
+  return MudScriptLanguage.values.firstWhere(
+    (item) => item.name == name,
+    orElse: () => MudScriptLanguage.lua,
+  );
+}
+
+Map<String, dynamic> _objectMap(Object? value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) {
+    return value.map((key, value) => MapEntry('$key', value));
+  }
+  return <String, dynamic>{};
+}
+
+List<dynamic> _objectList(Object? value) {
+  return value is List ? List<dynamic>.from(value) : const <dynamic>[];
+}
+
+String _text(Object? value, [String fallback = '']) {
+  return value is String ? value : value?.toString() ?? fallback;
+}
+
+bool _boolean(Object? value, [bool fallback = false]) {
+  return value is bool ? value : fallback;
+}
+
+int _integer(Object? value, [int fallback = 0]) {
+  return value is num ? value.toInt() : int.tryParse('$value') ?? fallback;
+}
+
+int _boundedInt(Object? value, int fallback, int min, int max) {
+  final result = _integer(value, fallback);
+  return result.clamp(min, max).toInt();
+}
+
+String? _nullableText(Object? value) {
+  final text = _text(value).trim();
+  return text.isEmpty ? null : text;
+}
+
 class MudEndpoint {
-  const MudEndpoint({required this.host, required this.port, this.tls = false});
+  const MudEndpoint({
+    required this.host,
+    required this.port,
+    this.tls = false,
+    this.path = '',
+    this.headers = const {},
+  });
 
   final String host;
   final int port;
   final bool tls;
+  final String path;
+  final Map<String, String> headers;
 
-  factory MudEndpoint.fromJson(Map<String, dynamic> json) {
-    return MudEndpoint(
-      host: json['host'] as String? ?? '',
-      port: (json['port'] as num?)?.toInt() ?? 0,
-      tls: json['tls'] as bool? ?? false,
+  Uri get websocketUri {
+    final scheme = tls ? 'wss' : 'ws';
+    final normalizedPath = path.isEmpty
+        ? '/'
+        : path.startsWith('/')
+            ? path
+            : '/$path';
+    return Uri(
+      scheme: scheme,
+      host: host,
+      port: port,
+      path: normalizedPath,
     );
   }
 
-  Map<String, Object> toJson() => {'host': host, 'port': port, 'tls': tls};
+  factory MudEndpoint.fromJson(Map<String, dynamic> json) {
+    return MudEndpoint(
+      host: _text(json['host'], _text(json['ip'])),
+      port: _integer(json['port']),
+      tls: _boolean(json['tls'], _boolean(json['secure'])),
+      path: _text(json['path']),
+      headers: {
+        for (final entry in _objectMap(json['headers']).entries)
+          entry.key: _text(entry.value),
+      },
+    );
+  }
+
+  Map<String, Object> toJson() => {
+        'host': host,
+        'port': port,
+        'tls': tls,
+        if (path.isNotEmpty) 'path': path,
+        if (headers.isNotEmpty) 'headers': headers,
+      };
 }
 
 class MudCommand {
@@ -52,33 +176,68 @@ class MudCommand {
     required this.id,
     required this.label,
     required this.command,
+    this.group = '常用',
+    this.icon,
+    this.confirm = false,
+    this.visible = true,
   });
 
   final String id;
   final String label;
   final String command;
+  final String group;
+  final String? icon;
+  final bool confirm;
+  final bool visible;
 
   factory MudCommand.fromJson(Map<String, dynamic> json) {
+    final command = _text(json['command'], _text(json['send']));
     return MudCommand(
-      id: json['id'] as String? ?? '',
-      label: json['label'] as String? ?? '',
-      command: json['command'] as String? ?? '',
+      id: _text(json['id'], command),
+      label: _text(json['label'], command),
+      command: command,
+      group: _text(json['group'], '常用'),
+      icon: json['icon'] == null ? null : _text(json['icon']),
+      confirm: _boolean(json['confirm']),
+      visible: _boolean(json['visible'], true),
     );
   }
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'label': label,
+        'command': command,
+        'group': group,
+        if (icon != null) 'icon': icon,
+        if (confirm) 'confirm': true,
+        if (!visible) 'visible': false,
+      };
 }
 
 class MudFieldRule {
-  const MudFieldRule({required this.pattern, this.group = 1, this.transform});
+  const MudFieldRule({
+    required this.pattern,
+    this.group = 1,
+    this.transform,
+    this.label,
+  });
 
   final String pattern;
   final int group;
   final String? transform;
+  final String? label;
 
   factory MudFieldRule.fromJson(Map<String, dynamic> json) {
+    final transforms = _objectList(json['transforms']);
+    final transform = _text(
+      json['transform'],
+      transforms.isEmpty ? '' : _text(transforms.first),
+    );
     return MudFieldRule(
-      pattern: json['pattern'] as String? ?? '',
-      group: (json['group'] as num?)?.toInt() ?? 1,
-      transform: json['transform'] as String?,
+      pattern: _text(json['pattern']),
+      group: _boundedInt(json['group'], 1, 0, 100),
+      transform: transform.isEmpty ? null : transform,
+      label: json['label'] == null ? null : _text(json['label']),
     );
   }
 }
@@ -92,6 +251,10 @@ class MudParserRule {
     this.fields = const {},
     this.caseSensitive = true,
     this.metadata = const {},
+    this.requirePattern,
+    this.emptyPattern,
+    this.replace = false,
+    this.priority = 0,
   });
 
   final String id;
@@ -101,20 +264,210 @@ class MudParserRule {
   final Map<String, MudFieldRule> fields;
   final bool caseSensitive;
   final Map<String, Object?> metadata;
+  final String? requirePattern;
+  final String? emptyPattern;
+  final bool replace;
+  final int priority;
 
   factory MudParserRule.fromJson(Map<String, dynamic> json) {
-    final rawFields = json['fields'] as Map<String, dynamic>? ?? const {};
+    final rawFields = _objectMap(json['fields']);
+    final fields = <String, MudFieldRule>{};
+    for (final entry in rawFields.entries) {
+      final field = _objectMap(entry.value);
+      if (_text(field['pattern']).isNotEmpty) {
+        fields[entry.key] = MudFieldRule.fromJson(field);
+      }
+    }
     return MudParserRule(
-      id: json['id'] as String? ?? '',
+      id: _text(json['id'], _text(json['name'], 'rule')),
       kind: mudEventKindFromJson(json['kind']),
-      pattern: json['pattern'] as String?,
-      rowPattern: json['rowPattern'] as String?,
-      fields: {
-        for (final entry in rawFields.entries)
-          entry.key: MudFieldRule.fromJson(entry.value as Map<String, dynamic>),
-      },
-      caseSensitive: json['caseSensitive'] as bool? ?? true,
-      metadata: Map<String, Object?>.from(json['metadata'] as Map? ?? const {}),
+      pattern: _nullableText(json['pattern']),
+      rowPattern: _nullableText(json['rowPattern']),
+      fields: fields,
+      caseSensitive: _boolean(json['caseSensitive'], true),
+      metadata: Map<String, Object?>.from(_objectMap(json['metadata'])),
+      requirePattern: _nullableText(json['requirePattern']),
+      emptyPattern: _nullableText(json['emptyPattern']),
+      replace: _boolean(json['replace']) || _text(json['identity']).isNotEmpty,
+      priority: _integer(json['priority']),
+    );
+  }
+}
+
+class MudPanelField {
+  const MudPanelField({
+    required this.key,
+    required this.label,
+    this.format,
+    this.visible = true,
+  });
+
+  final String key;
+  final String label;
+  final String? format;
+  final bool visible;
+
+  factory MudPanelField.fromJson(Map<String, dynamic> json) {
+    return MudPanelField(
+      key: _text(json['key'], _text(json['name'])),
+      label: _text(json['label'], _text(json['name'], _text(json['key']))),
+      format: json['format'] == null ? null : _text(json['format']),
+      visible: _boolean(json['visible'], true),
+    );
+  }
+}
+
+class MudPanelDefinition {
+  const MudPanelDefinition({
+    required this.id,
+    required this.title,
+    required this.kind,
+    this.fields = const [],
+    this.columns = 1,
+    this.maxItems = 200,
+    this.visible = true,
+    this.order = 0,
+  });
+
+  final String id;
+  final String title;
+  final String kind;
+  final List<MudPanelField> fields;
+  final int columns;
+  final int maxItems;
+  final bool visible;
+  final int order;
+
+  factory MudPanelDefinition.fromJson(
+    String id,
+    Map<String, dynamic> json,
+  ) {
+    final fields = [
+      for (final item in _objectList(json['fields']))
+        if (item is Map) MudPanelField.fromJson(_objectMap(item)),
+    ];
+    return MudPanelDefinition(
+      id: id,
+      title: _text(json['title'], id),
+      kind: _text(json['kind'], 'fields'),
+      fields: List.unmodifiable(fields),
+      columns: _boundedInt(json['columns'], 1, 1, 4),
+      maxItems: _boundedInt(json['maxItems'], 200, 1, 5000),
+      visible: _boolean(json['visible'], true),
+      order: _integer(json['order']),
+    );
+  }
+}
+
+class MudAutomationRule {
+  const MudAutomationRule({
+    required this.id,
+    required this.name,
+    required this.kind,
+    this.pattern,
+    this.command,
+    this.commands = const [],
+    this.enabled = true,
+    this.cooldownMs = 0,
+    this.stopPropagation = false,
+    this.intervalMs = 0,
+    this.runOnStart = false,
+  });
+
+  final String id;
+  final String name;
+  final MudAutomationKind kind;
+  final String? pattern;
+  final String? command;
+  final List<String> commands;
+  final bool enabled;
+  final int cooldownMs;
+  final bool stopPropagation;
+  final int intervalMs;
+  final bool runOnStart;
+
+  factory MudAutomationRule.fromJson(Map<String, dynamic> json) {
+    final commandList = [
+      for (final item in _objectList(json['commands'])) _text(item),
+    ].where((item) => item.isNotEmpty).toList(growable: false);
+    return MudAutomationRule(
+      id: _text(json['id'], _text(json['name'], 'automation')),
+      name: _text(json['name'], _text(json['id'], '自动化')),
+      kind: mudAutomationKindFromJson(json['kind']),
+      pattern: _nullableText(json['pattern']),
+      command: _nullableText(json['command']),
+      commands: commandList,
+      enabled: _boolean(json['enabled'], true),
+      cooldownMs: _boundedInt(json['cooldownMs'], 0, 0, 86400000),
+      stopPropagation: _boolean(json['stopPropagation']),
+      intervalMs: _boundedInt(
+        json['intervalMs'] ?? json['interval'],
+        0,
+        0,
+        86400000,
+      ),
+      runOnStart: _boolean(json['runOnStart']),
+    );
+  }
+}
+
+class MudPluginDefinition {
+  const MudPluginDefinition({
+    required this.id,
+    required this.name,
+    required this.language,
+    this.source,
+    this.asset,
+    this.enabled = true,
+    this.entry = 'on_frame',
+  });
+
+  final String id;
+  final String name;
+  final MudScriptLanguage language;
+  final String? source;
+  final String? asset;
+  final bool enabled;
+  final String entry;
+
+  factory MudPluginDefinition.fromJson(Map<String, dynamic> json) {
+    return MudPluginDefinition(
+      id: _text(json['id'], _text(json['name'], 'plugin')),
+      name: _text(json['name'], _text(json['id'], '插件')),
+      language: mudScriptLanguageFromJson(json['language'] ?? json['type']),
+      source: _nullableText(json['source']),
+      asset: _nullableText(json['asset']),
+      enabled: _boolean(json['enabled'], true),
+      entry: _text(json['entry'], 'on_frame'),
+    );
+  }
+}
+
+class MudLayoutDefinition {
+  const MudLayoutDefinition({
+    this.rightPanelWidth = 300,
+    this.showAttributes = true,
+    this.showInventory = true,
+    this.showChat = true,
+    this.showRoom = true,
+    this.showQuickCommands = true,
+  });
+
+  final int rightPanelWidth;
+  final bool showAttributes;
+  final bool showInventory;
+  final bool showChat;
+  final bool showRoom;
+  final bool showQuickCommands;
+
+  factory MudLayoutDefinition.fromJson(Map<String, dynamic> json) {
+    return MudLayoutDefinition(
+      rightPanelWidth: _boundedInt(json['rightPanelWidth'], 300, 220, 520),
+      showAttributes: _boolean(json['showAttributes'], true),
+      showInventory: _boolean(json['showInventory'], true),
+      showChat: _boolean(json['showChat'], true),
+      showRoom: _boolean(json['showRoom'], true),
+      showQuickCommands: _boolean(json['showQuickCommands'], true),
     );
   }
 }
@@ -126,9 +479,17 @@ class MudServerProfile {
     required this.protocol,
     required this.encoding,
     required this.endpoint,
+    this.transport = MudTransportKind.tcp,
+    this.lineEnding = MudLineEnding.lf,
     this.commands = const [],
     this.parsers = const [],
+    this.panels = const [],
+    this.automations = const [],
+    this.plugins = const [],
     this.viewMode = MudViewMode.workbench,
+    this.terminalTheme = MudTerminalTheme.clean,
+    this.layout = const MudLayoutDefinition(),
+    this.connectCommands = const [],
     this.metadata = const {},
   });
 
@@ -137,35 +498,100 @@ class MudServerProfile {
   final MudProtocol protocol;
   final MudEncoding encoding;
   final MudEndpoint endpoint;
+  final MudTransportKind transport;
+  final MudLineEnding lineEnding;
   final List<MudCommand> commands;
   final List<MudParserRule> parsers;
+  final List<MudPanelDefinition> panels;
+  final List<MudAutomationRule> automations;
+  final List<MudPluginDefinition> plugins;
   final MudViewMode viewMode;
+  final MudTerminalTheme terminalTheme;
+  final MudLayoutDefinition layout;
+  final List<String> connectCommands;
   final Map<String, Object?> metadata;
 
+  String get lineSeparator => switch (lineEnding) {
+        MudLineEnding.crlf => '\r\n',
+        MudLineEnding.cr => '\r',
+        MudLineEnding.lf => '\n',
+      };
+
   factory MudServerProfile.fromJson(Map<String, dynamic> json) {
-    final rawCommands = json['commands'] as List<dynamic>? ?? const [];
-    final rawParsers = json['parsers'] as List<dynamic>? ?? const [];
+    final rawCommands = json['commands'] ?? json['bottomCommands'];
+    final rawParsers = json['parsers'] ?? json['parserRules'];
+    final rawPanels = json['panels'];
+    final rawAutomations = json['automations'] ?? json['triggers'];
+    final rawPlugins = json['plugins'] ?? json['scripts'];
+    final rawEndpoint = _objectMap(json['endpoint']);
+    if (rawEndpoint.isEmpty) {
+      rawEndpoint.addAll({
+        'host': json['host'] ?? json['ip'],
+        'port': json['port'],
+        'tls': json['tls'],
+      });
+    }
+
+    final panelEntries = <String, dynamic>{};
+    if (rawPanels is Map) {
+      for (final entry in rawPanels.entries) {
+        panelEntries['${entry.key}'] = entry.value;
+      }
+    }
+    if (rawPanels is List) {
+      for (final item in rawPanels) {
+        final map = _objectMap(item);
+        final id = _text(map['id'], _text(map['name'], 'panel'));
+        panelEntries[id] = map;
+      }
+    }
+
+    final parsedPanels = [
+      for (final entry in panelEntries.entries)
+        MudPanelDefinition.fromJson(entry.key, _objectMap(entry.value)),
+    ]..sort((a, b) => a.order.compareTo(b.order));
+
     return MudServerProfile(
-      id: json['id'] as String? ?? '',
-      name: json['name'] as String? ?? '',
-      protocol: mudProtocolFromJson(json['protocol']),
+      id: _text(json['id'], 'server'),
+      name: _text(json['name'], _text(json['id'], '区服')),
+      protocol: mudProtocolFromJson(json['protocol'] ?? json['mode']),
       encoding: mudEncodingFromJson(json['encoding']),
-      endpoint: MudEndpoint.fromJson(
-        json['endpoint'] as Map<String, dynamic>? ?? const {},
+      endpoint: MudEndpoint.fromJson(rawEndpoint),
+      transport: mudTransportKindFromJson(
+        json['transport'] ?? json['transportType'],
       ),
+      lineEnding: mudLineEndingFromJson(json['lineEnding']),
       commands: [
-        for (final item in rawCommands)
-          MudCommand.fromJson(item as Map<String, dynamic>),
+        for (final item in _objectList(rawCommands))
+          if (item is Map) MudCommand.fromJson(_objectMap(item)),
       ],
       parsers: [
-        for (final item in rawParsers)
-          MudParserRule.fromJson(item as Map<String, dynamic>),
+        for (final item in _objectList(rawParsers))
+          if (item is Map) MudParserRule.fromJson(_objectMap(item)),
+      ]..sort((a, b) => a.priority.compareTo(b.priority)),
+      panels: List.unmodifiable(parsedPanels),
+      automations: [
+        for (final item in _objectList(rawAutomations))
+          if (item is Map) MudAutomationRule.fromJson(_objectMap(item)),
+      ],
+      plugins: [
+        for (final item in _objectList(rawPlugins))
+          if (item is Map) MudPluginDefinition.fromJson(_objectMap(item)),
       ],
       viewMode: MudViewMode.values.firstWhere(
-        (item) => item.name == json['viewMode'],
+        (item) => item.name == _text(json['viewMode']),
         orElse: () => MudViewMode.workbench,
       ),
-      metadata: Map<String, Object?>.from(json['metadata'] as Map? ?? const {}),
+      terminalTheme: MudTerminalTheme.values.firstWhere(
+        (item) => item.name == _text(json['terminalTheme']),
+        orElse: () => MudTerminalTheme.clean,
+      ),
+      layout: MudLayoutDefinition.fromJson(_objectMap(json['layout'])),
+      connectCommands: [
+        for (final item in _objectList(json['connectCommands']))
+          if (_text(item).trim().isNotEmpty) _text(item),
+      ],
+      metadata: Map<String, Object?>.from(_objectMap(json['metadata'])),
     );
   }
 

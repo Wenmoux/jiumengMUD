@@ -1,0 +1,68 @@
+{
+  "id": "xianlv-v2",
+  "name": "仙侣",
+  "protocol": "ansi",
+  "transport": "tcp",
+  "encoding": "auto",
+  "lineEnding": "crlf",
+  "endpoint": { "host": "", "port": 0, "tls": false },
+  "viewMode": "workbench",
+  "terminalTheme": "clean",
+  "metadata": {
+    "endpointRequired": true,
+    "description": "填写仙侣区服地址后使用"
+  },
+  "commands": [
+    { "id": "status", "label": "属性", "command": "score", "group": "查询" },
+    { "id": "inventory", "label": "背包", "command": "i", "group": "查询" },
+    { "id": "skills", "label": "技能", "command": "skills", "group": "查询" }
+  ],
+  "panels": {
+    "status": {
+      "title": "人物属性",
+      "kind": "fields",
+      "fields": [
+        { "key": "hp", "label": "气血" },
+        { "key": "hpMax", "label": "气血上限" },
+        { "key": "mp", "label": "内力" },
+        { "key": "mpMax", "label": "内力上限" },
+        { "key": "修为", "label": "修为" },
+        { "key": "道行", "label": "道行" }
+      ]
+    },
+    "inventory": { "title": "背包", "kind": "inventory", "maxItems": 500 },
+    "chat": { "title": "聊天", "kind": "chat", "maxItems": 200 }
+  },
+  "parsers": [
+    {
+      "id": "status",
+      "kind": "status",
+      "pattern": "(?m)(?:气血|HP)[:：]\\s*(\\d+)\\s*/\\s*(\\d+)",
+      "fields": {
+        "hp": { "pattern": "(?:气血|HP)[:：]\\s*(\\d+)", "group": 1 },
+        "hpMax": { "pattern": "(?:气血|HP)[:：]\\s*\\d+\\s*/\\s*(\\d+)", "group": 1 }
+      }
+    },
+    {
+      "id": "inventory",
+      "kind": "inventory",
+      "rowPattern": "^\\s*(.+?)\\s*[(（]([A-Za-z][A-Za-z0-9_-]*)[)）](?:\\s*[x×]\\s*(\\d+))?\\s*$",
+      "fields": {
+        "name": { "pattern": "^\\s*(.+?)\\s*[(（]", "group": 1, "transform": "trim" },
+        "id": { "pattern": "[(（]([A-Za-z][A-Za-z0-9_-]*)[)）]", "group": 1, "transform": "lower" },
+        "count": { "pattern": "[x×]\\s*(\\d+)", "group": 1 }
+      }
+    },
+    {
+      "id": "chat",
+      "kind": "chat",
+      "pattern": "(?m)^\\[([^\\]]+)\\]\\s*([^:：]+)[:：]\\s*(.+)$",
+      "fields": {
+        "channel": { "pattern": "^\\[([^\\]]+)\\]", "group": 1 },
+        "sender": { "pattern": "^\\[[^\\]]+\\]\\s*([^:：]+)", "group": 1, "transform": "trim" },
+        "text": { "pattern": "[:：]\\s*(.+)$", "group": 1, "transform": "trim" }
+      }
+    }
+  ],
+  "automations": []
+}

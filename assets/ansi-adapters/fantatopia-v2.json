@@ -1,0 +1,39 @@
+{
+  "id": "fantatopia-v2",
+  "name": "幻想國度",
+  "protocol": "evennia",
+  "transport": "websocket",
+  "encoding": "utf8",
+  "lineEnding": "lf",
+  "endpoint": {
+    "host": "mud.kangatnewyork.com",
+    "port": 443,
+    "tls": true,
+    "path": "/webclientws"
+  },
+  "viewMode": "workbench",
+  "terminalTheme": "clean",
+  "commands": [
+    { "id": "status", "label": "状态", "command": "score", "group": "查询" },
+    { "id": "inventory", "label": "背包", "command": "inventory", "group": "查询" },
+    { "id": "room", "label": "环境", "command": "look", "group": "查询" }
+  ],
+  "panels": {
+    "status": { "title": "人物属性", "kind": "fields", "maxItems": 80 },
+    "inventory": { "title": "背包", "kind": "inventory", "maxItems": 1000 },
+    "chat": { "title": "聊天", "kind": "chat", "maxItems": 200 }
+  },
+  "parsers": [
+    {
+      "id": "chat",
+      "kind": "chat",
+      "pattern": "(?m)^([^:：]{1,40})[:：]\\s*(.+)$",
+      "fields": {
+        "sender": { "pattern": "^([^:：]{1,40})[:：]", "group": 1, "transform": "trim" },
+        "text": { "pattern": "[:：]\\s*(.+)$", "group": 1, "transform": "trim" },
+        "channel": { "pattern": "^([^:：]{1,40})", "group": 1, "transform": "trim" }
+      }
+    }
+  ],
+  "automations": []
+}
