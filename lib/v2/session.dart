@@ -92,14 +92,19 @@ class MudSessionEngine {
   }
 
   Future<void> _sendBytes(Uint8List bytes) {
-    _sendTail = _sendTail.then((_) async {
-      final transport = _transport;
-      if (transport == null || !transport.isConnected) {
-        throw StateError('会话尚未连接');
-      }
-      await transport.send(bytes);
-    });
+    _sendTail = _sendTail.then<void>(
+      (_) => _sendCurrentBytes(bytes),
+      onError: (Object error, StackTrace stack) => _sendCurrentBytes(bytes),
+    );
     return _sendTail;
+  }
+
+  Future<void> _sendCurrentBytes(Uint8List bytes) async {
+    final transport = _transport;
+    if (transport == null || !transport.isConnected) {
+      throw StateError('会话尚未连接');
+    }
+    await transport.send(bytes);
   }
 
   void feed(Uint8List bytes, {DateTime? receivedAt}) {

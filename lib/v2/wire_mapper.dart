@@ -14,11 +14,17 @@ class MudProtocolEventMapper {
     final code = _string(json['code'] ?? json['type']);
     final rawData = json['data'] ?? json;
     final data = _map(rawData);
+    final normalizedCode = code.trim().toLowerCase();
     if (code == 'beibao_system') {
       final context = data['context'] ?? _map(data['data'])['context'];
       return _inventoryEvents(context, receivedAt: receivedAt);
     }
-    if (code == 'myscore' || code == 'stats' || code == 'hp') {
+    if (code == 'myscore' ||
+        code == 'stats' ||
+        code == 'hp' ||
+        normalizedCode == 'status' ||
+        normalizedCode == 'attribute' ||
+        normalizedCode == 'attributes') {
       return [
         MudEvent(
           kind: MudEventKind.status,
@@ -29,8 +35,55 @@ class MudProtocolEventMapper {
         ),
       ];
     }
-    if (code == 'room' || code == 'room_info' || code == 'Room.Info') {
+    if (code == 'room' ||
+        code == 'room_info' ||
+        code == 'Room.Info' ||
+        normalizedCode == 'roominfo') {
       return [_roomEvent(data, code, receivedAt)];
+    }
+    if (normalizedCode == 'inventory' ||
+        normalizedCode == 'items' ||
+        normalizedCode == 'inventory.list') {
+      return _inventoryEvents(
+        data['items'] ?? data['inventory'] ?? rawData,
+        receivedAt: receivedAt,
+      );
+    }
+    if (normalizedCode == 'shortcuts' ||
+        normalizedCode == 'quickcommands' ||
+        normalizedCode == 'commands' ||
+        normalizedCode == 'menu') {
+      final rawItems = data['items'] ?? data['commands'] ?? rawData;
+      return [
+        MudEvent(
+          kind: MudEventKind.shortcuts,
+          source: code.isEmpty ? 'json' : code,
+          text: '',
+          data: {
+            'replace': data['replace'] == true || json['replace'] == true,
+            'items': rawItems is List ? rawItems : const [],
+          },
+          receivedAt: receivedAt,
+        ),
+      ];
+    }
+    if (normalizedCode == 'popup' ||
+        normalizedCode == 'dialog' ||
+        normalizedCode == 'modal') {
+      final rawActions = data['actions'] ?? json['actions'];
+      return [
+        MudEvent(
+          kind: MudEventKind.popup,
+          source: code.isEmpty ? 'json' : code,
+          text: _string(data['text'] ?? json['text'] ?? json['message']),
+          fields: {
+            'title': _string(data['title'] ?? json['title'], '提示'),
+            'type': _string(data['kind'] ?? json['kind'], 'info'),
+          },
+          data: {'actions': rawActions is List ? rawActions : const []},
+          receivedAt: receivedAt,
+        ),
+      ];
     }
     if (code == 'chat' || code == 'channel') {
       return [

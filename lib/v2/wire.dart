@@ -29,6 +29,13 @@ String _mudWireDisplayText(Iterable<MudEvent> events) {
       .join('\n');
 }
 
+String _mudWireEventText(Iterable<MudEvent> events) {
+  return events
+      .map((event) => event.text)
+      .where((text) => text.isNotEmpty)
+      .join('\n');
+}
+
 class MudWireFrame {
   const MudWireFrame({
     required this.kind,
@@ -202,7 +209,7 @@ class MudWireParser {
     return MudWireFrame(
       kind: MudWireFrameKind.gmcp,
       text: raw,
-      cleanText: raw,
+      cleanText: _mudWireEventText(events),
       events: events,
       displayText: _mudWireDisplayText(events),
       receivedAt: receivedAt,
@@ -378,7 +385,7 @@ class _MudWireTextFramer {
       return MudWireFrame(
         kind: MudWireFrameKind.zj,
         text: text,
-        cleanText: text,
+        cleanText: _mudWireEventText(events),
         events: events,
         displayText: _mudWireDisplayText(events),
         receivedAt: receivedAt,
