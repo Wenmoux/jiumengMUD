@@ -13,9 +13,7 @@ class MudRemoteAccessInfo {
 
   String get localUrl => 'http://127.0.0.1:$localPort/?token=$token';
 
-  String get url => publicUrl == null
-      ? localUrl
-      : '$publicUrl/?token=$token';
+  String get url => publicUrl == null ? localUrl : '$publicUrl/?token=$token';
 }
 
 abstract interface class MudRemoteAccessService {

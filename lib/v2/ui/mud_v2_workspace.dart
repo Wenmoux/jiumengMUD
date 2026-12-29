@@ -157,8 +157,8 @@ class _WorkspaceToolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final connected = phase == MudSessionPhase.connected;
-    final busy = phase == MudSessionPhase.connecting ||
-        phase == MudSessionPhase.closing;
+    final busy =
+        phase == MudSessionPhase.connecting || phase == MudSessionPhase.closing;
     final scheme = Theme.of(context).colorScheme;
     return Material(
       color: scheme.surfaceContainerHighest,
@@ -280,7 +280,8 @@ class _TerminalColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final commands = profile?.commands.where((item) => item.visible).toList() ??
+    final commands =
+        profile?.commands.where((item) => item.visible).toList() ??
         const <MudCommand>[];
     final terminalColor = switch (theme) {
       MudTerminalTheme.classic => const Color(0xff101514),
@@ -418,9 +419,7 @@ class _QuickCommandBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainer,
-        border: Border(
-          top: BorderSide(color: Theme.of(context).dividerColor),
-        ),
+        border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
       ),
       child: ListView(
         scrollDirection: Axis.horizontal,
@@ -506,7 +505,8 @@ class _AttributesView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final configured = profile?.panels
+    final configured =
+        profile?.panels
             .where((item) => item.kind == 'attributes' || item.kind == 'fields')
             .expand((item) => item.fields)
             .where((item) => item.visible)

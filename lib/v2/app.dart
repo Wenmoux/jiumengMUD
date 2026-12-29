@@ -134,7 +134,8 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   ) async {
     for (final definition in profile.plugins) {
       try {
-        final source = definition.source ??
+        final source =
+            definition.source ??
             (definition.asset == null
                 ? null
                 : await rootBundle.loadString(definition.asset!));
@@ -155,9 +156,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       if (profile.transport == MudTransportKind.simulator) {
         final simulator = MudSimulatorTransport(onSend: _simulateCommand);
         await engine.connect(transport: simulator);
-        engine.feedText(
-          '旧梦 V2 模拟线路已连接\n气血：100 / 100\n青锋剑 (sword) × 1\n',
-        );
+        engine.feedText('旧梦 V2 模拟线路已连接\n气血：100 / 100\n青锋剑 (sword) × 1\n');
       } else {
         await engine.connect();
       }
@@ -298,7 +297,10 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       final profile = _catalog.decodeUserJson(source);
       if (!mounted) return;
       setState(() {
-        _profiles = [..._profiles.where((item) => item.id != profile.id), profile];
+        _profiles = [
+          ..._profiles.where((item) => item.id != profile.id),
+          profile,
+        ];
       });
       await _selectProfile(profile);
     } catch (error) {
@@ -350,9 +352,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   Future<void> _showRemote() async {
     if (!mounted) return;
     try {
-      final info = _remote.isRunning
-          ? _remote.info
-          : await _remote.start();
+      final info = _remote.isRunning ? _remote.info : await _remote.start();
       if (!mounted || info == null) return;
       await showDialog<void>(
         context: context,

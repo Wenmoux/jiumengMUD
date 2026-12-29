@@ -194,16 +194,16 @@ class MudSnapshot {
       chats: chats,
       popups: popups,
       terminalLines: List.unmodifiable(
-        _tail([...terminalLines, MudTerminalLine(text: text)], maxTerminalLines),
+        _tail([
+          ...terminalLines,
+          MudTerminalLine(text: text),
+        ], maxTerminalLines),
       ),
       events: List.unmodifiable(
-        _tail(
-          [
-            ...events,
-            MudEvent(kind: MudEventKind.text, source: 'local', text: text),
-          ],
-          maxEvents,
-        ),
+        _tail([
+          ...events,
+          MudEvent(kind: MudEventKind.text, source: 'local', text: text),
+        ], maxEvents),
       ),
       room: room,
       revision: revision + 1,

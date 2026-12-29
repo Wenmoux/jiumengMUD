@@ -18,10 +18,7 @@ class MudPluginHost {
 }
 
 class MudLuaPluginRuntime {
-  MudLuaPluginRuntime({
-    required this.definition,
-    required this.host,
-  });
+  MudLuaPluginRuntime({required this.definition, required this.host});
 
   final MudPluginDefinition definition;
   final MudPluginHost host;

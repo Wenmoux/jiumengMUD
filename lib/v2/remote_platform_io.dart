@@ -125,37 +125,33 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       ],
       'chats': [
         for (final chat in snapshot.chats)
-          {
-            'channel': chat.channel,
-            'sender': chat.sender,
-            'text': chat.text,
-          },
+          {'channel': chat.channel, 'sender': chat.sender, 'text': chat.text},
       ],
     };
   }
 
   Future<void> _tryStartCloudflared(int port, String token) async {
     try {
-      final process = await Process.start(
-        'cloudflared',
-        ['tunnel', '--url', 'http://127.0.0.1:$port', '--no-autoupdate'],
-        runInShell: true,
-      );
+      final process = await Process.start('cloudflared', [
+        'tunnel',
+        '--url',
+        'http://127.0.0.1:$port',
+        '--no-autoupdate',
+      ], runInShell: true);
       _cloudflared = process;
       _cloudflaredOutput = process.stdout
           .transform(utf8.decoder)
           .transform(const LineSplitter())
           .listen((line) {
-        final match = RegExp(r'https://[^ ]+\.trycloudflare\.com').firstMatch(
-          line,
-        );
-        if (match == null || _info == null) return;
-        _info = MudRemoteAccessInfo(
-          localPort: port,
-          token: token,
-          publicUrl: match.group(0),
-        );
-      });
+            final match = RegExp(r'https://[^ ]+\.trycloudflare\.com')
+                .firstMatch(line);
+            if (match == null || _info == null) return;
+            _info = MudRemoteAccessInfo(
+              localPort: port,
+              token: token,
+              publicUrl: match.group(0),
+            );
+          });
     } on Object {
       _cloudflared = null;
     }
@@ -184,5 +180,4 @@ document.querySelector('form').onsubmit=e=>{e.preventDefault();ws.send(JSON.stri
 
 MudRemoteAccessService createMudRemoteAccessService(
   MudSessionRegistry registry,
-) =>
-    MudRemoteAccessServiceImpl(registry);
+) => MudRemoteAccessServiceImpl(registry);

@@ -139,14 +139,9 @@ class MudEndpoint {
     final normalizedPath = path.isEmpty
         ? '/'
         : path.startsWith('/')
-            ? path
-            : '/$path';
-    return Uri(
-      scheme: scheme,
-      host: host,
-      port: port,
-      path: normalizedPath,
-    );
+        ? path
+        : '/$path';
+    return Uri(scheme: scheme, host: host, port: port, path: normalizedPath);
   }
 
   factory MudEndpoint.fromJson(Map<String, dynamic> json) {
@@ -163,12 +158,12 @@ class MudEndpoint {
   }
 
   Map<String, Object> toJson() => {
-        'host': host,
-        'port': port,
-        'tls': tls,
-        if (path.isNotEmpty) 'path': path,
-        if (headers.isNotEmpty) 'headers': headers,
-      };
+    'host': host,
+    'port': port,
+    'tls': tls,
+    if (path.isNotEmpty) 'path': path,
+    if (headers.isNotEmpty) 'headers': headers,
+  };
 }
 
 class MudCommand {
@@ -204,14 +199,14 @@ class MudCommand {
   }
 
   Map<String, Object?> toJson() => {
-        'id': id,
-        'label': label,
-        'command': command,
-        'group': group,
-        if (icon != null) 'icon': icon,
-        if (confirm) 'confirm': true,
-        if (!visible) 'visible': false,
-      };
+    'id': id,
+    'label': label,
+    'command': command,
+    'group': group,
+    if (icon != null) 'icon': icon,
+    if (confirm) 'confirm': true,
+    if (!visible) 'visible': false,
+  };
 }
 
 class MudFieldRule {
@@ -338,10 +333,7 @@ class MudPanelDefinition {
   final bool visible;
   final int order;
 
-  factory MudPanelDefinition.fromJson(
-    String id,
-    Map<String, dynamic> json,
-  ) {
+  factory MudPanelDefinition.fromJson(String id, Map<String, dynamic> json) {
     final fields = [
       for (final item in _objectList(json['fields']))
         if (item is Map) MudPanelField.fromJson(_objectMap(item)),
@@ -512,10 +504,10 @@ class MudServerProfile {
   final Map<String, Object?> metadata;
 
   String get lineSeparator => switch (lineEnding) {
-        MudLineEnding.crlf => '\r\n',
-        MudLineEnding.cr => '\r',
-        MudLineEnding.lf => '\n',
-      };
+    MudLineEnding.crlf => '\r\n',
+    MudLineEnding.cr => '\r',
+    MudLineEnding.lf => '\n',
+  };
 
   factory MudServerProfile.fromJson(Map<String, dynamic> json) {
     final rawCommands = json['commands'] ?? json['bottomCommands'];

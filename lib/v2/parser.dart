@@ -92,7 +92,8 @@ class MudParser {
         rule.caseSensitive,
         source,
       );
-      final raw = fieldMatch?.group(entry.value.group) ??
+      final raw =
+          fieldMatch?.group(entry.value.group) ??
           _safeGroup(match, entry.value.group);
       if (raw == null) continue;
       fields[entry.key] = _transform(raw, entry.value.transform);
@@ -113,11 +114,7 @@ class MudParser {
   RegExp? _expression(String? pattern, bool caseSensitive) {
     if (pattern == null || pattern.isEmpty) return null;
     try {
-      return RegExp(
-        pattern,
-        multiLine: true,
-        caseSensitive: caseSensitive,
-      );
+      return RegExp(pattern, multiLine: true, caseSensitive: caseSensitive);
     } on FormatException {
       return null;
     }

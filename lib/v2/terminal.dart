@@ -17,7 +17,9 @@ class MudAnsiTerminal {
     if (input.isEmpty) return const [];
     final raw = _pending + input;
     _pending = '';
-    final clean = stripAnsi(raw).replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    final clean = stripAnsi(raw)
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n');
     final rawParts = raw
         .replaceAll('\r\n', '\n')
         .replaceAll('\r', '\n')
@@ -53,9 +55,6 @@ class MudAnsiTerminal {
       RegExp(r'\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1B\\))'),
       '',
     );
-    return result.replaceAll(
-      RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]'),
-      '',
-    );
+    return result.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]'), '');
   }
 }

@@ -144,11 +144,10 @@ class MudAutomationEngine {
       final index = int.parse(replacement.group(1)!);
       return match.group(index) ?? '';
     });
-    return value.replaceAllMapped(
-      RegExp(r'\$\{([A-Za-z_][A-Za-z0-9_]*)\}'),
-      (replacement) {
-        return match.namedGroup(replacement.group(1)!) ?? replacement.group(0)!;
-      },
-    );
+    return value.replaceAllMapped(RegExp(r'\$\{([A-Za-z_][A-Za-z0-9_]*)\}'), (
+      replacement,
+    ) {
+      return match.namedGroup(replacement.group(1)!) ?? replacement.group(0)!;
+    });
   }
 }
