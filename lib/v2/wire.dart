@@ -90,11 +90,9 @@ class MudWireParser {
       if (plain.isEmpty) return;
       final text = _decoder.decode(Uint8List.fromList(plain));
       plain.clear();
-      addGenerated(_textFramer.push(
-        text,
-        protocol: profile.protocol,
-        receivedAt: now,
-      ));
+      addGenerated(
+        _textFramer.push(text, protocol: profile.protocol, receivedAt: now),
+      );
     }
 
     while (index < _pendingBytes.length) {
@@ -183,7 +181,10 @@ class MudWireParser {
 
   MudWireFrame? _gmcpFrame(List<int> payload, DateTime receivedAt) {
     if (payload.isEmpty || payload.first != _gmcp) return null;
-    final raw = utf8.decode(_unescapeSubNegotiation(payload.sublist(1)), allowMalformed: true);
+    final raw = utf8.decode(
+      _unescapeSubNegotiation(payload.sublist(1)),
+      allowMalformed: true,
+    );
     final events = MudProtocolEventMapper.fromGmcp(raw, receivedAt: receivedAt);
     return MudWireFrame(
       kind: MudWireFrameKind.gmcp,
@@ -279,8 +280,7 @@ class _MudWireTextFramer {
 
   bool _looksLikeJson(String value) {
     final start = _firstNonWhitespace(value);
-    return start < value.length &&
-        (value[start] == '{' || value[start] == '[');
+    return start < value.length && (value[start] == '{' || value[start] == '[');
   }
 
   int? _jsonLength(String value) {

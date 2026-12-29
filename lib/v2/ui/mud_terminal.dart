@@ -27,10 +27,7 @@ class _TerminalColumn extends StatelessWidget {
   Widget build(BuildContext context) {
     final commands = <MudCommand>[];
     final commandIds = <String>{};
-    for (final command in [
-      ...snapshot.quickCommands,
-      ...?profile?.commands,
-    ]) {
+    for (final command in [...snapshot.quickCommands, ...?profile?.commands]) {
       if (!command.visible || !commandIds.add(command.id)) continue;
       commands.add(command);
     }

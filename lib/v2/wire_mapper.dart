@@ -6,8 +6,7 @@ class MudProtocolEventMapper {
   static List<MudEvent> fromJson(Object? value, {DateTime? receivedAt}) {
     if (value is List) {
       return [
-        for (final item in value)
-          ...fromJson(item, receivedAt: receivedAt),
+        for (final item in value) ...fromJson(item, receivedAt: receivedAt),
       ];
     }
     final json = _map(value);
@@ -236,9 +235,7 @@ class MudProtocolEventMapper {
             source: code,
             text: cleanBody,
             fields: {'title': code, 'type': code == '020' ? 'menu' : 'dialog'},
-            data: {
-              'actions': _popupCommands(cleanBody, code),
-            },
+            data: {'actions': _popupCommands(cleanBody, code)},
             receivedAt: receivedAt,
           ),
         ];
@@ -273,8 +270,8 @@ class MudProtocolEventMapper {
     final exits = rawExits is Map
         ? rawExits.keys.map((key) => '$key').toList(growable: false)
         : rawExits is List
-            ? rawExits.map((item) => '$item').toList(growable: false)
-            : const <String>[];
+        ? rawExits.map((item) => '$item').toList(growable: false)
+        : const <String>[];
     return MudEvent(
       kind: MudEventKind.room,
       source: source,
@@ -312,7 +309,10 @@ class MudProtocolEventMapper {
           fields: {
             'id': _string(item['id'] ?? item['key'], name),
             'name': name,
-            'count': _string(item['count'] ?? item['amount'] ?? item['quantity'], '1'),
+            'count': _string(
+              item['count'] ?? item['amount'] ?? item['quantity'],
+              '1',
+            ),
             if (item['category'] != null) 'category': _string(item['category']),
             if (item['location'] != null) 'location': _string(item['location']),
           },
@@ -331,8 +331,7 @@ class MudProtocolEventMapper {
     final clean = body.replaceFirst(RegExp(r'^\$[\d,]+#'), '');
     return [
       for (final item in clean.split('\$zj#'))
-        if (item.isNotEmpty)
-          _commandMapFromPair(item, keyed: keyed),
+        if (item.isNotEmpty) _commandMapFromPair(item, keyed: keyed),
     ];
   }
 
@@ -361,7 +360,8 @@ class MudProtocolEventMapper {
   static List<Map<String, Object?>> _popupCommands(String body, String code) {
     final separator = code == '020' ? '\$z2#' : '\$zj#';
     final commands = <Map<String, Object?>>[];
-    for (final item in body.replaceFirst(RegExp(r'^\$[\d,]+#'), '').split(separator)) {
+    for (final item
+        in body.replaceFirst(RegExp(r'^\$[\d,]+#'), '').split(separator)) {
       final at = item.indexOf('|');
       if (at >= 0 && item.substring(at + 1).isNotEmpty) {
         commands.add({
@@ -383,9 +383,8 @@ class MudProtocolEventMapper {
       final raw = parts.first;
       final domain = parts.length > 1 ? parts[1] : '';
       final absolute = raw.startsWith('·');
-      final labelMatch = RegExp(r'^(.*?)([万亿兆京]?)\.(\d+)$').firstMatch(
-        raw.replaceFirst('·', ''),
-      );
+      final labelMatch = RegExp(r'^(.*?)([万亿兆京]?)\.(\d+)$')
+          .firstMatch(raw.replaceFirst('·', ''));
       final label = labelMatch == null
           ? raw.replaceFirst('·', '')
           : '${labelMatch.group(1)}${labelMatch.group(2)!.isEmpty ? '' : '（${labelMatch.group(2)}）'}';
@@ -427,9 +426,7 @@ class MudProtocolEventMapper {
   static Map<String, Object?> _map(Object? value) {
     if (value is Map<String, Object?>) return value;
     if (value is Map) {
-      return {
-        for (final entry in value.entries) '${entry.key}': entry.value,
-      };
+      return {for (final entry in value.entries) '${entry.key}': entry.value};
     }
     return const {};
   }

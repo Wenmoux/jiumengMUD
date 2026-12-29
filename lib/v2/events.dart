@@ -166,9 +166,7 @@ class MudSnapshot {
                 ? [
                     for (final item in rawActions)
                       if (item is Map)
-                        MudCommand.fromJson(
-                          Map<String, dynamic>.from(item),
-                        ),
+                        MudCommand.fromJson(Map<String, dynamic>.from(item)),
                   ]
                 : const [],
           ),

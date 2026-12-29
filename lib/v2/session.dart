@@ -108,9 +108,11 @@ class MudSessionEngine {
     final now = receivedAt ?? DateTime.now();
     for (final wireFrame in _wire.push(bytes, receivedAt: now)) {
       for (final response in wireFrame.responses) {
-        unawaited(_sendBytes(response).catchError((error) {
-          if (!_errors.isClosed) _errors.add(error);
-        }));
+        unawaited(
+          _sendBytes(response).catchError((error) {
+            if (!_errors.isClosed) _errors.add(error);
+          }),
+        );
       }
 
       final isText = wireFrame.kind == MudWireFrameKind.text;
@@ -118,7 +120,9 @@ class MudSessionEngine {
       final cleanText = isText
           ? MudAnsiTerminal.stripAnsi(wireFrame.text)
           : wireFrame.cleanText;
-      final lines = text.isEmpty ? const <MudTerminalLine>[] : _terminal.append(text);
+      final lines = text.isEmpty
+          ? const <MudTerminalLine>[]
+          : _terminal.append(text);
       final events = isText
           ? _parser.parse(cleanText, receivedAt: now)
           : wireFrame.events;
