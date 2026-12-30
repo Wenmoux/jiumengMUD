@@ -71,7 +71,8 @@ class MudWireFrame {
 
 class MudWireParser {
   MudWireParser(this.profile)
-    : _decoder = MudIncrementalTextDecoder(decoderFor(profile.encoding));
+    : _initialEncoding = profile.encoding,
+      _decoder = MudIncrementalTextDecoder(decoderFor(profile.encoding));
 
   static const _iac = 255;
   static const _will = 251;
@@ -80,12 +81,19 @@ class MudWireParser {
   static const _dont = 254;
   static const _sb = 250;
   static const _se = 240;
+  static const _ttype = 24;
+  static const _naws = 31;
+  static const _charset = 42;
+  static const _eor = 25;
   static const _gmcp = 201;
 
   final MudServerProfile profile;
+  final MudEncoding _initialEncoding;
   final MudIncrementalTextDecoder _decoder;
   final _pendingBytes = <int>[];
   final _textFramer = _MudWireTextFramer();
+  final _remoteOptions = <int>{};
+  final _localOptions = <int>{};
 
   List<MudWireFrame> push(Uint8List bytes, {DateTime? receivedAt}) {
     if (bytes.isEmpty) return const [];
@@ -141,8 +149,8 @@ class MudWireParser {
         if (end < 0) break;
         flushPlain();
         final payload = _pendingBytes.sublist(index + 2, end);
-        final gmcp = _gmcpFrame(payload, now);
-        if (gmcp != null) addGenerated([gmcp]);
+        final subNegotiation = _subNegotiationFrame(payload, now);
+        if (subNegotiation != null) addGenerated([subNegotiation]);
         index = end + 2;
         continue;
       }
@@ -153,8 +161,7 @@ class MudWireParser {
         if (index + 2 >= _pendingBytes.length) break;
         flushPlain();
         final option = _pendingBytes[index + 2];
-        final response = _negotiationResponse(command, option);
-        if (response != null) responses.add(response);
+        responses.addAll(_negotiationResponses(command, option));
         index += 3;
         continue;
       }
@@ -207,7 +214,13 @@ class MudWireParser {
   void reset() {
     _pendingBytes.clear();
     _textFramer.reset();
-    _decoder.reset();
+    _remoteOptions.clear();
+    _localOptions.clear();
+    _decoder.setDecoder(decoderFor(_initialEncoding));
+  }
+
+  void setEncoding(MudEncoding encoding) {
+    _decoder.setDecoder(decoderFor(encoding));
   }
 
   int _findSubNegotiationEnd(int start) {
@@ -219,37 +232,162 @@ class MudWireParser {
     return -1;
   }
 
-  Uint8List? _negotiationResponse(int command, int option) {
-    if (option == _gmcp && command == _will) {
-      return Uint8List.fromList([_iac, _do, _gmcp]);
-    }
-    if (option == _gmcp && command == _do) {
-      return Uint8List.fromList([_iac, _will, _gmcp]);
-    }
+  List<Uint8List> _negotiationResponses(int command, int option) {
+    final ansi = profile.protocol == MudProtocol.ansi;
     if (command == _will) {
-      return Uint8List.fromList([_iac, _dont, option]);
+      if (ansi && const {_eor, _charset, _gmcp}.contains(option)) {
+        return _remoteOptions.add(option)
+            ? [Uint8List.fromList([_iac, _do, option])]
+            : const [];
+      }
+      return [Uint8List.fromList([_iac, _dont, option])];
     }
     if (command == _do) {
-      return Uint8List.fromList([_iac, _wont, option]);
+      if (ansi && const {_ttype, _naws, _charset, _gmcp}.contains(option)) {
+        if (!_localOptions.add(option)) return const [];
+        final result = <Uint8List>[
+          Uint8List.fromList([_iac, _will, option]),
+        ];
+        if (option == _naws) {
+          result.add(
+            Uint8List.fromList([
+              _iac,
+              _sb,
+              _naws,
+              0,
+              80,
+              0,
+              24,
+              _iac,
+              _se,
+            ]),
+          );
+        }
+        return result;
+      }
+      return [Uint8List.fromList([_iac, _wont, option])];
+    }
+    if (command == _wont) {
+      return _remoteOptions.remove(option)
+          ? [Uint8List.fromList([_iac, _dont, option])]
+          : const [];
+    }
+    if (command == _dont) {
+      return _localOptions.remove(option)
+          ? [Uint8List.fromList([_iac, _wont, option])]
+          : const [];
+    }
+    return const [];
+  }
+
+  MudWireFrame? _subNegotiationFrame(
+    List<int> payload,
+    DateTime receivedAt,
+  ) {
+    if (payload.isEmpty) return null;
+    final option = payload.first;
+    final body = _unescapeSubNegotiation(payload.sublist(1));
+    if (option == _gmcp) {
+      final raw = utf8.decode(body, allowMalformed: true);
+      final events = MudProtocolEventMapper.fromGmcp(
+        raw,
+        receivedAt: receivedAt,
+      );
+      return MudWireFrame(
+        kind: MudWireFrameKind.gmcp,
+        text: raw,
+        cleanText: _mudWireEventText(events),
+        events: events,
+        displayText: _mudWireDisplayText(events),
+        receivedAt: receivedAt,
+      );
+    }
+    if (profile.protocol != MudProtocol.ansi) return null;
+    if (option == _ttype && body.length == 1 && body.single == 1) {
+      return _telnetResponseFrame(
+        Uint8List.fromList([
+          _iac,
+          _sb,
+          _ttype,
+          0,
+          ...ascii.encode('ANSI'),
+          _iac,
+          _se,
+        ]),
+        receivedAt,
+      );
+    }
+    if (option == _charset && body.isNotEmpty && body.first == 1) {
+      final selected = _selectCharset(body.sublist(1));
+      if (selected == null) {
+        return _telnetResponseFrame(
+          Uint8List.fromList([_iac, _sb, _charset, 3, _iac, _se]),
+          receivedAt,
+        );
+      }
+      setEncoding(selected.encoding);
+      return _telnetResponseFrame(
+        Uint8List.fromList([
+          _iac,
+          _sb,
+          _charset,
+          2,
+          ...ascii.encode(selected.name),
+          _iac,
+          _se,
+        ]),
+        receivedAt,
+      );
     }
     return null;
   }
 
-  MudWireFrame? _gmcpFrame(List<int> payload, DateTime receivedAt) {
-    if (payload.isEmpty || payload.first != _gmcp) return null;
-    final raw = utf8.decode(
-      _unescapeSubNegotiation(payload.sublist(1)),
-      allowMalformed: true,
-    );
-    final events = MudProtocolEventMapper.fromGmcp(raw, receivedAt: receivedAt);
+  MudWireFrame _telnetResponseFrame(
+    Uint8List response,
+    DateTime receivedAt,
+  ) {
     return MudWireFrame(
-      kind: MudWireFrameKind.gmcp,
-      text: raw,
-      cleanText: _mudWireEventText(events),
-      events: events,
-      displayText: _mudWireDisplayText(events),
+      kind: MudWireFrameKind.telnet,
+      text: '',
+      cleanText: '',
+      responses: [response],
       receivedAt: receivedAt,
     );
+  }
+
+  ({MudEncoding encoding, String name})? _selectCharset(List<int> payload) {
+    var start = 0;
+    const table = [91, 84, 84, 65, 66, 76, 69, 93];
+    if (payload.length >= table.length + 2 &&
+        _sameBytes(payload.sublist(0, table.length), table)) {
+      start = table.length + 1;
+    }
+    if (payload.length <= start + 1) return null;
+    final separator = String.fromCharCode(payload[start]);
+    final offered = ascii
+        .decode(payload.sublist(start + 1), allowInvalid: true)
+        .split(separator);
+    final preferred = profile.encoding;
+    for (final name in offered) {
+      final normalized = name.trim().toUpperCase();
+      final encoding = switch (normalized) {
+        'UTF-8' || 'UTF8' when preferred == MudEncoding.auto ||
+            preferred == MudEncoding.utf8 => MudEncoding.utf8,
+        'GBK' || 'CP936' when preferred == MudEncoding.auto ||
+            preferred == MudEncoding.gbk => MudEncoding.gbk,
+        _ => null,
+      };
+      if (encoding != null) return (encoding: encoding, name: name.trim());
+    }
+    return null;
+  }
+
+  bool _sameBytes(List<int> left, List<int> right) {
+    if (left.length != right.length) return false;
+    for (var index = 0; index < left.length; index++) {
+      if (left[index] != right[index]) return false;
+    }
+    return true;
   }
 
   List<int> _unescapeSubNegotiation(List<int> values) {

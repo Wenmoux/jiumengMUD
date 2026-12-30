@@ -883,9 +883,10 @@ List<MudRoomEntity> extractRoomEntities(
     final pattern = RegExp(
       r'^\s*([^\[\]（）()]{2,20})\s*[(（]([A-Za-z][A-Za-z0-9 _-]{1,24})[)）]',
     );
-    final recent = snapshot.terminalLines.length > 40
-        ? snapshot.terminalLines.sublist(snapshot.terminalLines.length - 40)
-        : snapshot.terminalLines;
+    final terminalLines = snapshot.displayTerminalLines;
+    final recent = terminalLines.length > 40
+        ? terminalLines.sublist(terminalLines.length - 40)
+        : terminalLines;
     final inventoryIds = {
       for (final item in snapshot.inventory) item.id.toLowerCase(),
     };

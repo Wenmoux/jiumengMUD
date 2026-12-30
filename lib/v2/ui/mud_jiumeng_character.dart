@@ -880,7 +880,7 @@ class _NativeStoryState extends State<_NativeStory> {
   Widget build(BuildContext context) {
     final palette = widget.palette;
     final settings = widget.settings;
-    final allLines = widget.snapshot.terminalLines;
+    final allLines = widget.snapshot.displayTerminalLines;
     final filtered = [
       for (final line in allLines)
         if (_matchesFilter(line.text) &&

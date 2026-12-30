@@ -363,7 +363,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       'revision': snapshot.revision,
       'phase': session.phase.name,
       'lines': [
-        for (final line in snapshot.terminalLines)
+        for (final line in snapshot.displayTerminalLines)
           {'text': line.text, 'raw': line.raw},
       ],
       'room': _roomJson(snapshot),
@@ -508,7 +508,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           if (popup.cancelCommand != null) 'cancelCommand': popup.cancelCommand,
           'quantity': popup.quantity,
           'quantityInitial': popup.quantityInitial,
-           'data': popup.data,
+          'data': popup.data,
           'fields': [
             for (final field in popup.fields)
               {

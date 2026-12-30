@@ -66,6 +66,7 @@ class _MudSessionEntry {
   bool loginVerificationInFlight = false;
   bool loginPasscodeSent = false;
   bool needsCharacterName = false;
+  bool ansiEncodingSent = false;
   bool ansiAccountSent = false;
   bool ansiPasscodeSent = false;
   bool loginWaitingForCredentials = false;
@@ -599,7 +600,8 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     entry.error = null;
     if (mounted) setState(() {});
     final pending = _pendingRealmCredentials.remove(entry.id);
-    final credentials = pending ??
+    final credentials =
+        pending ??
         entry.loginCredentials ??
         await _loadConnectionCredentials(entry.profile);
     final isZj = _isZjProfile(entry.profile);
@@ -683,12 +685,14 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     entry.loginCredentialsSent = false;
     entry.loginVerificationInFlight = false;
     entry.loginPasscodeSent = false;
+    entry.ansiEncodingSent = false;
     entry.ansiAccountSent = false;
     entry.ansiPasscodeSent = false;
     entry.needsCharacterName = false;
     entry.loginWaitingForCredentials = false;
     final auth = '${entry.profile.metadata['auth'] ?? ''}'.trim().toLowerCase();
-    final shouldSendImmediately = sendCredentials &&
+    final shouldSendImmediately =
+        sendCredentials &&
         ((entry.profile.protocol != MudProtocol.zj &&
                 entry.profile.protocol != MudProtocol.ansi &&
                 auth != 'zj') ||
@@ -782,8 +786,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     _MudSessionEntry entry,
     MudRealmCredentials credentials,
   ) async {
-    if (credentials.account.trim().isEmpty ||
-        credentials.passcode.isEmpty) {
+    if (credentials.account.trim().isEmpty || credentials.passcode.isEmpty) {
       entry.loginWaitingForCredentials = true;
       entry.error = '区服版本验证成功，请填写角色账号和口令后重新进入。';
       _queueRefresh(entry);
@@ -802,6 +805,16 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       return;
     }
     final text = frame.cleanText.isNotEmpty ? frame.cleanText : frame.text;
+    final encodingPrompt = RegExp(
+      r'select\s+(?:gb|utf-?8|big5)\s+or\s+(?:big5|gb|utf-?8)',
+      caseSensitive: false,
+    ).hasMatch(text);
+    if (!entry.ansiEncodingSent && encodingPrompt) {
+      entry.ansiEncodingSent = true;
+      await _sendLoginPayload(entry, 'gb');
+      entry.engine.setEncoding(MudEncoding.gbk);
+      return;
+    }
     final accountPrompt = RegExp(
       r'(?:英文名字|英文名称|英文代号|角色账号|帐号|账号|login|username|english name)',
       caseSensitive: false,
@@ -811,14 +824,15 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       caseSensitive: false,
     ).hasMatch(text);
     if (!entry.ansiAccountSent && accountPrompt) {
-      await _sendLoginPayload(entry, credentials.account.trim());
       entry.ansiAccountSent = true;
-    } else if (!entry.ansiPasscodeSent &&
+      await _sendLoginPayload(entry, credentials.account.trim());
+    }
+    if (!entry.ansiPasscodeSent &&
         entry.ansiAccountSent &&
         credentials.passcode.isNotEmpty &&
         passcodePrompt) {
-      await _sendLoginPayload(entry, credentials.passcode);
       entry.ansiPasscodeSent = true;
+      await _sendLoginPayload(entry, credentials.passcode);
     }
   }
 
@@ -835,10 +849,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       await _sendLoginPayload(entry, credentials.verify.trim());
     } else if (credentials.account.trim().isNotEmpty &&
         credentials.passcode.isNotEmpty) {
-      final fields = <String>[
-        credentials.account.trim(),
-        credentials.passcode,
-      ];
+      final fields = <String>[credentials.account.trim(), credentials.passcode];
       if (isZjLogin) {
         final realmKey = credentials.realmKey.trim();
         fields.add(realmKey.isEmpty ? '1' : realmKey);
@@ -847,18 +858,12 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       } else {
         fields.addAll(['1', '1']);
       }
-      await _sendLoginPayload(
-        entry,
-        fields.join('║'),
-      );
+      await _sendLoginPayload(entry, fields.join('║'));
     }
     entry.loginCredentialsSent = true;
   }
 
-  Future<void> _sendLoginPayload(
-    _MudSessionEntry entry,
-    String payload,
-  ) async {
+  Future<void> _sendLoginPayload(_MudSessionEntry entry, String payload) async {
     final value = payload.trim();
     if (value.isEmpty) return;
     entry.engine.appendLocalText('> $value');
@@ -1424,21 +1429,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       onClearTerminal: () {
         final entry = _activeSession;
         if (entry == null) return;
-        entry.snapshot = MudSnapshot(
-          attributes: entry.snapshot.attributes,
-          inventory: entry.snapshot.inventory,
-          chats: entry.snapshot.chats,
-          popups: entry.snapshot.popups,
-          quickCommands: entry.snapshot.quickCommands,
-          terminalLines: const [],
-          events: entry.snapshot.events,
-          room: entry.snapshot.room,
-          roomEntities: entry.snapshot.roomEntities,
-          catalogs: entry.snapshot.catalogs,
-          mapData: entry.snapshot.mapData,
-          revision: entry.snapshot.revision + 1,
-        );
-        _workspaceRevision.value++;
+        entry.engine.clearTerminal();
       },
       onClearChat: () {
         final entry = _activeSession;
@@ -1450,6 +1441,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           popups: entry.snapshot.popups,
           quickCommands: entry.snapshot.quickCommands,
           terminalLines: entry.snapshot.terminalLines,
+          terminalPending: entry.snapshot.terminalPending,
           events: entry.snapshot.events,
           room: entry.snapshot.room,
           roomEntities: entry.snapshot.roomEntities,

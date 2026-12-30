@@ -86,7 +86,7 @@ class MudIncrementalTextDecoder {
     _resetSink();
   }
 
-  final MudTextDecoder _decoder;
+  MudTextDecoder _decoder;
   final _output = _StringChunkCollector();
   late ByteConversionSink _sink;
 
@@ -106,6 +106,13 @@ class MudIncrementalTextDecoder {
   void reset() {
     _sink.close();
     _output.take();
+    _resetSink();
+  }
+
+  void setDecoder(MudTextDecoder decoder) {
+    _sink.close();
+    _output.take();
+    _decoder = decoder;
     _resetSink();
   }
 

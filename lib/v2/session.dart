@@ -21,7 +21,7 @@ class MudSessionEngine {
       _wire = MudWireParser(profile);
 
   final MudServerProfile profile;
-  final MudTextDecoder _decoder;
+  MudTextDecoder _decoder;
   final MudParser _parser;
   final MudAnsiTerminal _terminal;
   final MudWireParser _wire;
@@ -171,8 +171,42 @@ class MudSessionEngine {
     );
   }
 
+  void clearTerminal() {
+    _terminal.clear();
+    _snapshot = MudSnapshot(
+      attributes: _snapshot.attributes,
+      inventory: _snapshot.inventory,
+      chats: _snapshot.chats,
+      popups: _snapshot.popups,
+      quickCommands: _snapshot.quickCommands,
+      terminalLines: const [],
+      terminalPending: null,
+      events: _snapshot.events,
+      room: _snapshot.room,
+      roomEntities: _snapshot.roomEntities,
+      catalogs: _snapshot.catalogs,
+      mapData: _snapshot.mapData,
+      revision: _snapshot.revision + 1,
+    );
+    _frames.add(
+      MudFrame(
+        text: '',
+        cleanText: '',
+        events: const [],
+        lines: const [],
+        snapshot: _snapshot,
+        receivedAt: DateTime.now(),
+      ),
+    );
+  }
+
   Uint8List encodeCommand(String command) {
     return _decoder.encode('$command${profile.lineSeparator}');
+  }
+
+  void setEncoding(MudEncoding encoding) {
+    _decoder = decoderFor(encoding);
+    _wire.setEncoding(encoding);
   }
 
   Future<void> close() async {
@@ -235,14 +269,19 @@ class MudSessionEngine {
       final cleanText = isText
           ? MudAnsiTerminal.stripAnsi(wireFrame.text)
           : wireFrame.cleanText;
+      final previousPending = _terminal.pendingLine;
       final lines = text.isEmpty
           ? const <MudTerminalLine>[]
           : _terminal.append(text);
+      final nextPending = _terminal.pendingLine;
       final parseResult = isText
           ? _parser.parseWithTrace(cleanText, receivedAt: receivedAt)
           : null;
       final events = parseResult?.events ?? wireFrame.events;
-      if (lines.isEmpty && events.isEmpty) {
+      final pendingChanged =
+          previousPending?.text != nextPending?.text ||
+          previousPending?.raw != nextPending?.raw;
+      if (lines.isEmpty && events.isEmpty && text.isEmpty && !pendingChanged) {
         _recordDiagnostic(
           input,
           wireFrame,
@@ -251,7 +290,11 @@ class MudSessionEngine {
         );
         continue;
       }
-      _snapshot = _snapshot.apply(events, lines: lines);
+      _snapshot = _snapshot.apply(
+        events,
+        lines: lines,
+        terminalPending: nextPending,
+      );
       _recordDiagnostic(
         input,
         wireFrame,
@@ -276,7 +319,7 @@ class MudSessionEngine {
     _consumeWireFrames(_wire.finish(receivedAt: now), Uint8List(0), now);
     final lines = _terminal.finish();
     if (lines.isEmpty) return;
-    _snapshot = _snapshot.apply(const [], lines: lines);
+    _snapshot = _snapshot.apply(const [], lines: lines, terminalPending: null);
     _frames.add(
       MudFrame(
         text: lines.map((line) => line.text).join('\n'),

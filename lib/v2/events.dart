@@ -241,6 +241,7 @@ class MudSnapshot {
     this.popups = const [],
     this.quickCommands = const [],
     this.terminalLines = const [],
+    this.terminalPending,
     this.events = const [],
     this.room,
     this.roomEntities = const [],
@@ -258,12 +259,21 @@ class MudSnapshot {
   static const maxRoomEntities = 500;
   static const maxCatalogEntries = 5000;
 
+  static const Object _keepTerminalPending = Object();
+
+  List<MudTerminalLine> get displayTerminalLines => [
+    ...terminalLines,
+    if (terminalPending != null && terminalPending!.text.isNotEmpty)
+      terminalPending!,
+  ];
+
   final Map<String, String> attributes;
   final List<MudInventoryItem> inventory;
   final List<MudChatMessage> chats;
   final List<MudPopup> popups;
   final List<MudCommand> quickCommands;
   final List<MudTerminalLine> terminalLines;
+  final MudTerminalLine? terminalPending;
   final List<MudEvent> events;
   final MudRoomSnapshot? room;
   final List<MudRoomEntitySnapshot> roomEntities;
@@ -274,6 +284,7 @@ class MudSnapshot {
   MudSnapshot apply(
     Iterable<MudEvent> incoming, {
     Iterable<MudTerminalLine> lines = const [],
+    Object? terminalPending = _keepTerminalPending,
   }) {
     final incomingEvents = List<MudEvent>.of(incoming);
     Map<String, String>? nextAttributes;
@@ -385,9 +396,10 @@ class MudSnapshot {
           location: event.fields['location'] ?? 'inventory',
           fields: UnmodifiableMapView(Map<String, String>.from(event.fields)),
           actions: [
-            for (final raw in event.data['actions'] is List
-                ? event.data['actions'] as List
-                : const [])
+            for (final raw
+                in event.data['actions'] is List
+                    ? event.data['actions'] as List
+                    : const [])
               if (raw is Map)
                 MudCommand.fromJson(Map<String, dynamic>.from(raw)),
           ],
@@ -503,9 +515,10 @@ class MudSnapshot {
               hpMax: raw['hpMax']?.toString(),
               fields: fields,
               actions: [
-                for (final action in raw['actions'] is List
-                    ? raw['actions'] as List
-                    : const [])
+                for (final action
+                    in raw['actions'] is List
+                        ? raw['actions'] as List
+                        : const [])
                   if (action is Map)
                     MudCommand.fromJson(Map<String, dynamic>.from(action)),
               ],
@@ -583,6 +596,9 @@ class MudSnapshot {
           ? quickCommands
           : _boundedList(nextQuickCommands!, maxQuickCommands),
       terminalLines: nextLines == null ? terminalLines : nextLines,
+      terminalPending: identical(terminalPending, _keepTerminalPending)
+          ? this.terminalPending
+          : terminalPending as MudTerminalLine?,
       events: nextEvents == null ? events : nextEvents,
       room: nextRoom,
       roomEntities: nextEntities == null
@@ -610,6 +626,7 @@ class MudSnapshot {
       terminalLines: _appendBounded(terminalLines, [
         MudTerminalLine(text: text),
       ], maxTerminalLines),
+      terminalPending: terminalPending,
       events: _appendBounded(events, [
         MudEvent(kind: MudEventKind.text, source: 'local', text: text),
       ], maxEvents),

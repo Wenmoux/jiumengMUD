@@ -100,7 +100,7 @@ class _TerminalColumnState extends State<_TerminalColumn> {
     final effectiveCommands = commands.isEmpty
         ? _defaultTerminalShortcuts
         : commands;
-    final allLines = widget.snapshot.terminalLines;
+    final allLines = widget.snapshot.displayTerminalLines;
     final visibleLines = _searchQuery.trim().isEmpty
         ? allLines
         : [

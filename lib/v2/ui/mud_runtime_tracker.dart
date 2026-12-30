@@ -324,7 +324,9 @@ class MudSessionRuntimeTracker {
       _gpsRoom = frame.snapshot.room;
       final room = frame.snapshot.room;
       final roomKey = '${room?.id ?? ''}\u0000${room?.name ?? ''}'.trim();
-      if (room != null && roomKey.isNotEmpty && roomKey != _lastChronicleRoomKey) {
+      if (room != null &&
+          roomKey.isNotEmpty &&
+          roomKey != _lastChronicleRoomKey) {
         _lastChronicleRoomKey = roomKey;
         chronicle?.recordRoom(
           room.name.trim().isEmpty ? room.id : room.name,
@@ -954,9 +956,8 @@ class MudSessionRuntimeTracker {
         : _robots.any((r) => r.status == MudRobotStatus.error)
         ? MudRobotStatus.error
         : MudRobotStatus.idle;
-    final lastLine = snapshot.terminalLines.isNotEmpty
-        ? snapshot.terminalLines.last.text
-        : '';
+    final terminalLines = snapshot.displayTerminalLines;
+    final lastLine = terminalLines.isNotEmpty ? terminalLines.last.text : '';
     return MudWorkspaceSession(
       id: sessionId,
       name: profile.name,

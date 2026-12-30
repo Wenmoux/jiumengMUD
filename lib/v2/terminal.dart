@@ -12,6 +12,11 @@ class MudAnsiTerminal {
 
   final int maxLines;
   String _pending = '';
+  String _pendingRaw = '';
+
+  MudTerminalLine? get pendingLine => _pending.isEmpty
+      ? null
+      : MudTerminalLine(text: _pending, raw: _pendingRaw);
 
   List<MudTerminalLine> append(String input) {
     if (input.isEmpty) return const [];
@@ -27,7 +32,7 @@ class MudAnsiTerminal {
     final cleanParts = clean.split('\n');
     if (cleanParts.isEmpty) return const [];
     _pending = cleanParts.removeLast();
-    if (rawParts.isNotEmpty) rawParts.removeLast();
+    _pendingRaw = rawParts.isNotEmpty ? rawParts.removeLast() : _pending;
     final lines = <MudTerminalLine>[];
     for (var i = 0; i < cleanParts.length; i++) {
       lines.add(
@@ -42,12 +47,16 @@ class MudAnsiTerminal {
 
   List<MudTerminalLine> finish() {
     if (_pending.isEmpty) return const [];
-    final line = MudTerminalLine(text: _pending, raw: _pending);
+    final line = MudTerminalLine(text: _pending, raw: _pendingRaw);
     _pending = '';
+    _pendingRaw = '';
     return [line];
   }
 
-  void clear() => _pending = '';
+  void clear() {
+    _pending = '';
+    _pendingRaw = '';
+  }
 
   static String stripAnsi(String value) {
     var result = value;
