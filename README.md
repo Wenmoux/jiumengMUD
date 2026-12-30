@@ -16,6 +16,7 @@ flutter run
 - `lib/v2/terminal.dart` 处理 ANSI 控制序列、分片输入和行尾。
 - `lib/v2/parser.dart` 用正则把 ANSI 文本转成统一事件。
 - `lib/v2/events.dart` 保存属性、背包、聊天、房间、弹窗和终端快照。
+- `lib/v2/profile_validator.dart` 校验区服 JSON 的连接、正则、ZJ、面板、聊天、方向、自动化和插件字段。
 - `lib/v2/wire.dart` 过滤 Telnet/IAC，解析 GMCP、ZJ 数字帧和 JSON 帧，再映射为统一事件。
 - `lib/v2/session.dart` 负责单个连接。每个会话拥有独立快照、自动化队列和插件运行时。
 - `lib/v2/ui/mud_v2_workspace.dart` 提供统一工作台、传统终端和快捷命令界面。
@@ -511,7 +512,7 @@ function on_load() {
 ## 多账号和性能边界
 
 - 每个账号拥有独立的 TCP/WebSocket 连接、解码器、解析器、快照、自动化队列和插件状态。
-- 只有当前会话的帧触发 Flutter 工作区重建。
+- 活动会话的帧只触发工作区局部重建，应用根、主题和工具栏不随每条文本重建。
 - 高频帧使用一次事件循环的合并刷新，避免每个字节都重绘整页。
 - 快照对终端、聊天、事件和背包设置数量上限，避免长时间运行造成无限增长。
 - 会话注册表默认最多 32 个会话，可在构造 `MudSessionRegistry` 时调整。
