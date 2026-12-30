@@ -225,6 +225,11 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             '$channel${payload == null ? '' : '：$payload'}',
           );
         },
+        emitEvent: (event) {
+          entry.snapshot = entry.snapshot.apply([event]);
+          _queuePendingPopup(entry);
+          _queueRefresh(entry);
+        },
         worldInfo: () => {
           'id': entry.profile.id,
           'name': entry.profile.name,
@@ -945,14 +950,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           await entry.plugins.unload(pluginId);
           entry.tracker.upsertPluginRecord(
             rec.copyWith(
-              definition: MudPluginDefinition(
-                id: rec.definition.id,
-                name: rec.definition.name,
-                language: rec.definition.language,
+              definition: rec.definition.copyWith(
                 source: rec.definition.source ?? rec.sourcePreview,
-                asset: rec.definition.asset,
                 enabled: false,
-                entry: rec.definition.entry,
               ),
               status: MudPluginStatus.disabled,
             ),
@@ -974,14 +974,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           if (source.trim().isEmpty) {
             throw StateError('插件源码为空');
           }
-          final definition = MudPluginDefinition(
-            id: rec.definition.id,
-            name: rec.definition.name,
-            language: rec.definition.language,
+          final definition = rec.definition.copyWith(
             source: source,
-            asset: rec.definition.asset,
             enabled: true,
-            entry: rec.definition.entry,
           );
           await entry.plugins.load(definition, source: source);
           entry.tracker.upsertPluginRecord(
@@ -1007,20 +1002,72 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           );
         }
       },
+      onSavePluginConfig: (pluginId, cfg) async {
+        final entry = _activeSession;
+        if (entry == null) return '没有可用会话';
+        final rec = entry.tracker.view.plugins
+            .cast<MudPluginRecord?>()
+            .firstWhere(
+              (p) => p?.definition.id == pluginId,
+              orElse: () => null,
+            );
+        if (rec == null) return '插件不存在';
+        final source = rec.sourcePreview.trim().isNotEmpty
+            ? rec.sourcePreview
+            : rec.definition.source ??
+                  (rec.definition.asset == null
+                      ? ''
+                      : await rootBundle.loadString(rec.definition.asset!));
+        if (source.trim().isEmpty) return '插件源码为空';
+        final definition = rec.definition.copyWith(
+          source: source,
+          cfg: Map.unmodifiable(cfg),
+        );
+        try {
+          if (rec.status == MudPluginStatus.disabled) {
+            entry.tracker.upsertPluginRecord(
+              rec.copyWith(definition: definition),
+            );
+            _persistRuntimeProfile(
+              entry,
+              plugins: [
+                for (final item in entry.tracker.view.plugins) item.definition,
+              ],
+            );
+            return null;
+          }
+          await entry.plugins.load(definition, source: source);
+          entry.tracker.upsertPluginRecord(
+            rec.copyWith(
+              definition: definition,
+              sourcePreview: source,
+              status: MudPluginStatus.enabled,
+              clearError: true,
+            ),
+          );
+          entry.tracker.markPluginStatus(pluginId, MudPluginStatus.enabled);
+          _persistRuntimeProfile(
+            entry,
+            plugins: [
+              for (final item in entry.tracker.view.plugins) item.definition,
+            ],
+          );
+          return null;
+        } catch (error) {
+          entry.tracker.markPluginStatus(
+            pluginId,
+            MudPluginStatus.error,
+            error: '$error',
+          );
+          return '$error';
+        }
+      },
       onImportPlugin: (def, source) async {
         final entry = _activeSession;
         if (entry == null) return '没有可用会话';
         entry.tracker.upsertPluginRecord(
           MudPluginRecord(
-            definition: MudPluginDefinition(
-              id: def.id,
-              name: def.name,
-              language: def.language,
-              source: source,
-              asset: def.asset,
-              enabled: def.enabled,
-              entry: def.entry,
-            ),
+            definition: def.copyWith(source: source),
             status: MudPluginStatus.loading,
             sourcePreview: source,
           ),

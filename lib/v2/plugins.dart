@@ -16,8 +16,10 @@ import 'regex.dart';
 
 typedef MudPluginCommand = Future<void> Function(String command);
 typedef MudPluginBroadcast = void Function(String channel, Object? payload);
+typedef MudPluginEventEmitter = void Function(MudEvent event);
 
 void _ignorePluginBroadcast(String channel, Object? payload) {}
+void _ignorePluginEvent(MudEvent event) {}
 
 Map<String, Object?> _emptyPluginWorldInfo() => const {};
 
@@ -28,6 +30,7 @@ class MudPluginHost {
     required this.readSnapshot,
     required this.notice,
     this.broadcast = _ignorePluginBroadcast,
+    this.emitEvent = _ignorePluginEvent,
     this.worldInfo = _emptyPluginWorldInfo,
   });
 
@@ -36,6 +39,7 @@ class MudPluginHost {
   final Map<String, Object?> Function() readSnapshot;
   final void Function(String message) notice;
   final MudPluginBroadcast broadcast;
+  final MudPluginEventEmitter emitEvent;
   final Map<String, Object?> Function() worldInfo;
 }
 
@@ -166,7 +170,7 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
 
     state.pushDartFunction((lua) {
       final key = lua.checkString(1) ?? '';
-      lua.pushString(host.readValue(key) ?? '');
+      lua.pushString(_readPluginValue(key));
       return 1;
     });
     state.setGlobal('mud_get');
@@ -198,6 +202,29 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
       return 1;
     });
     state.setGlobal('mud_world_info');
+
+    state.pushDartFunction((lua) {
+      _pushLuaValue(lua, definition.cfg);
+      return 1;
+    });
+    state.setGlobal('mud_config');
+
+    state.pushDartFunction((lua) {
+      final title = lua.checkString(1) ?? '';
+      final text = lua.checkString(2) ?? '';
+      final actionsJson = lua.isNoneOrNil(3) ? null : lua.toString2(3);
+      Object? actions;
+      if (actionsJson != null && actionsJson.trim().isNotEmpty) {
+        try {
+          actions = jsonDecode(actionsJson);
+        } on FormatException {
+          actions = null;
+        }
+      }
+      _emitPopup(title, text, actions);
+      return 0;
+    });
+    state.setGlobal('mud_popup');
 
     state.pushDartFunction((lua) {
       return _addLuaRule(lua, _triggers, 'trigger');
@@ -255,6 +282,37 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
 
     state.newTable();
     state.setGlobal(_timerTable);
+  }
+
+  String _readPluginValue(String key) {
+    final normalized = key.trim();
+    if (normalized.isEmpty) return '';
+    final configured = definition.cfg[normalized];
+    if (configured != null) return '$configured';
+    return host.readValue(normalized) ?? '';
+  }
+
+  void _emitPopup(String title, String text, Object? rawActions) {
+    final actions = rawActions is List
+        ? [
+            for (final item in rawActions)
+              if (item is Map) Map<String, Object?>.from(item),
+          ]
+        : const <Map<String, Object?>>[];
+    host.emitEvent(
+      MudEvent(
+        kind: MudEventKind.popup,
+        source: '插件:${definition.name}',
+        text: text,
+        fields: {
+          'id':
+              'plugin:${definition.id}:${DateTime.now().microsecondsSinceEpoch}',
+          'title': title,
+          'text': text,
+        },
+        data: {'actions': actions},
+      ),
+    );
   }
 
   Future<void> _invokeEvent(MudEvent event) async {
@@ -607,7 +665,19 @@ class MudJavaScriptPluginRuntime implements MudPluginRuntime {
     );
     _registrations.add(
       _runtime.registerFunction('mud_get', (arguments) {
-        return host.readValue(_argumentText(arguments, 0)) ?? '';
+        return _readPluginValue(_argumentText(arguments, 0));
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_config', (_) => definition.cfg),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_popup', (arguments) {
+        final title = _argumentText(arguments, 0);
+        final message = _argumentText(arguments, 1);
+        final actions = arguments.length > 2 ? arguments[2] : null;
+        _emitPopup(title, message, actions);
+        return null;
       }),
     );
     _registrations.add(
@@ -673,6 +743,37 @@ class MudJavaScriptPluginRuntime implements MudPluginRuntime {
     );
     _registrations.add(
       _runtime.registerFunction('mud_world_info', (_) => host.worldInfo()),
+    );
+  }
+
+  String _readPluginValue(String key) {
+    final normalized = key.trim();
+    if (normalized.isEmpty) return '';
+    final configured = definition.cfg[normalized];
+    if (configured != null) return '$configured';
+    return host.readValue(normalized) ?? '';
+  }
+
+  void _emitPopup(String title, String text, Object? rawActions) {
+    final actions = rawActions is List
+        ? [
+            for (final item in rawActions)
+              if (item is Map) Map<String, Object?>.from(item),
+          ]
+        : const <Map<String, Object?>>[];
+    host.emitEvent(
+      MudEvent(
+        kind: MudEventKind.popup,
+        source: '插件:${definition.name}',
+        text: text,
+        fields: {
+          'id':
+              'plugin:${definition.id}:${DateTime.now().microsecondsSinceEpoch}',
+          'title': title,
+          'text': text,
+        },
+        data: {'actions': actions},
+      ),
     );
   }
 

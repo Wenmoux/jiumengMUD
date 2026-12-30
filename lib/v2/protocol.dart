@@ -735,6 +735,7 @@ class MudPluginDefinition {
     this.asset,
     this.enabled = true,
     this.entry = 'on_frame',
+    this.cfg = const {},
   });
 
   final String id;
@@ -744,6 +745,29 @@ class MudPluginDefinition {
   final String? asset;
   final bool enabled;
   final String entry;
+  final Map<String, Object?> cfg;
+
+  MudPluginDefinition copyWith({
+    String? id,
+    String? name,
+    MudScriptLanguage? language,
+    String? source,
+    String? asset,
+    bool? enabled,
+    String? entry,
+    Map<String, Object?>? cfg,
+  }) {
+    return MudPluginDefinition(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      language: language ?? this.language,
+      source: source ?? this.source,
+      asset: asset ?? this.asset,
+      enabled: enabled ?? this.enabled,
+      entry: entry ?? this.entry,
+      cfg: cfg ?? this.cfg,
+    );
+  }
 
   factory MudPluginDefinition.fromJson(Map<String, dynamic> json) {
     return MudPluginDefinition(
@@ -754,6 +778,7 @@ class MudPluginDefinition {
       asset: _nullableText(json['asset']),
       enabled: _boolean(json['enabled'], true),
       entry: _text(json['entry'], 'on_frame'),
+      cfg: Map.unmodifiable(_objectMap(json['cfg'])),
     );
   }
 }

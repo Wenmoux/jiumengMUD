@@ -331,12 +331,27 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '入口函数：${rec.definition.entry} · 权限：${rec.permissions.join(' / ')}',
+                            '入口函数：${rec.definition.entry} · cfg ${rec.definition.cfg.length} 项 · 权限：${rec.permissions.join(' / ')}',
                             style: TextStyle(
                               color: palette.muted,
                               fontSize: 11.5,
                             ),
                           ),
+                          if (rec.definition.cfg.isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              rec.definition.cfg.entries
+                                  .map((entry) => '${entry.key}=${entry.value}')
+                                  .join(' · '),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: palette.muted,
+                                fontFamily: 'monospace',
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
                           if (rec.lastError != null &&
                               rec.lastError!.isNotEmpty) ...[
                             const SizedBox(height: 5),
@@ -365,6 +380,11 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
                                       ? '停用'
                                       : '启用',
                                 ),
+                              ),
+                              OutlinedButton(
+                                onPressed: () =>
+                                    _editPluginConfigDialog(context, rec),
+                                child: const Text('编辑 cfg'),
                               ),
                               OutlinedButton(
                                 onPressed: () => setState(() {
@@ -523,6 +543,82 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
     } finally {
       nameCtrl.dispose();
       sourceCtrl.dispose();
+    }
+  }
+
+  Future<void> _editPluginConfigDialog(
+    BuildContext context,
+    MudPluginRecord record,
+  ) async {
+    final controller = TextEditingController(
+      text: const JsonEncoder.withIndent('  ').convert(record.definition.cfg),
+    );
+    try {
+      final result = await showDialog<Map<String, Object?>>(
+        context: context,
+        builder: (ctx) => MudDialogShell(
+          palette: widget.palette,
+          title: '编辑插件 cfg · ${record.definition.name}',
+          icon: Icons.tune_outlined,
+          maxWidth: 620,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '变量会写入当前区服配置，并在保存后重新加载插件。字符串、数字、布尔值和数组均可使用。',
+                style: TextStyle(color: widget.palette.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              _labeledField(
+                'cfg JSON',
+                controller,
+                widget.palette,
+                mono: true,
+                maxLines: 16,
+                hint: '{\n  "key": "value"\n}',
+              ),
+            ],
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: widget.palette.accent,
+                foregroundColor: widget.palette.toolbar,
+              ),
+              onPressed: () {
+                try {
+                  final decoded = jsonDecode(controller.text);
+                  if (decoded is! Map) return;
+                  Navigator.of(ctx).pop(Map<String, Object?>.from(decoded));
+                } on FormatException {
+                  return;
+                }
+              },
+              child: const Text('保存并重载'),
+            ),
+          ],
+        ),
+      );
+      if (result == null || !context.mounted) return;
+      final error = await widget.actions.onSavePluginConfig?.call(
+        record.definition.id,
+        result,
+      );
+      if (error != null && context.mounted) {
+        await showMudErrorDialog(
+          context,
+          palette: widget.palette,
+          title: 'cfg 保存失败',
+          message: error,
+        );
+      }
+    } finally {
+      controller.dispose();
     }
   }
 

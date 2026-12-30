@@ -96,6 +96,7 @@ Map<String, Object?> _encodePlugin(MudPluginDefinition plugin) => {
   if (plugin.asset != null) 'asset': plugin.asset,
   'enabled': plugin.enabled,
   'entry': plugin.entry,
+  if (plugin.cfg.isNotEmpty) 'cfg': plugin.cfg,
 };
 
 Map<String, Object?> _encodeLayout(MudLayoutDefinition layout) => {

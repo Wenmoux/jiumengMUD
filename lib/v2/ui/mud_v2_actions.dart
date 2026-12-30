@@ -37,6 +37,7 @@ class MudWorkspaceActions {
     this.onSaveRobot,
     this.onDeleteRobot,
     this.onTogglePlugin,
+    this.onSavePluginConfig,
     this.onImportPlugin,
     this.onDeletePlugin,
     this.onGpsLocate,
@@ -74,6 +75,8 @@ class MudWorkspaceActions {
   final ValueChanged<MudRobotPlan>? onSaveRobot;
   final ValueChanged<String>? onDeleteRobot;
   final void Function(String pluginId, bool enabled)? onTogglePlugin;
+  final Future<String?> Function(String pluginId, Map<String, Object?> cfg)?
+  onSavePluginConfig;
   final Future<String?> Function(MudPluginDefinition def, String source)?
   onImportPlugin;
   final ValueChanged<String>? onDeletePlugin;

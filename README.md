@@ -385,9 +385,13 @@ ANSI、GBK、UTF-8 和 ZJ 配置都进入同一个 `MudEvent` 模型。UI 不按
   "id": "auto-score",
   "name": "自动查询属性",
   "language": "lua",
-  "asset": "assets/plugins/auto-score.lua",
+  "source": "function on_frame(text)\n  -- 在这里编写脚本\nend",
   "entry": "on_frame",
-  "enabled": true
+  "enabled": true,
+  "cfg": {
+    "study_teacher": "",
+    "study_gap_ms": 900
+  }
 }
 ```
 
@@ -479,7 +483,9 @@ function on_load() {
 | `on_unload()` | 无 | 插件卸载或账号关闭前调用一次。 |
 | `mud_send(command)` | `command: string` | 通过当前会话异步发送一条命令。 |
 | `mud_get(key)` | `key: string` | 读取当前会话快照字段，例如 `hp`、`room.name`。 |
+| `mud_config()` | 无 | 读取当前插件的 `cfg` 配置表。 |
 | `mud_log(message)` | `message: string` | 在当前会话显示客户端提示。 |
+| `mud_popup(title, text, actionsJson)` | 标题、正文、JSON 动作数组 | 创建统一弹窗。动作项使用 `label`、`command`、`id` 字段。 |
 | `mud_snapshot()` | 无 | 返回当前属性、房间、背包和聊天快照表。 |
 | `mud_timer(ms, callback)` | `ms: integer`、`callback: function` | 创建一次性定时器并返回编号。 |
 | `mud_timer_cancel(id)` | `id: integer` | 取消定时器。 |
@@ -492,6 +498,12 @@ function on_load() {
 | `mud_remove_alias(id)` | `id: string` | 删除 Lua 插件内的命令别名。 |
 
 Lua 插件可以在 `on_load()` 中注册动态规则。
+
+插件 `cfg` 会在功能中心的插件卡片中外显。点击「编辑 cfg」可以修改 JSON，保存后客户端会把配置写回当前区服配置并重新加载插件。插件脚本通过 `mud_get('变量名')` 读取配置，也可以通过 `mud_config()` 读取完整配置表。
+
+新版已经将技能学习、五禽戏挂机和寇岛工事脚本改写为 `on_frame`、`on_command`、`mud_send`、`mud_timer`、`mud_get` 和 `mud_log` API。三个脚本只保存在仓库的 `examples/plugins/` 示例目录，不会打包进客户端，不会自动安装，不会自动启用，也不会写入任何区服配置。
+
+插件只能通过功能中心的「导入插件」手动加入当前区服。导入后源码会写入当前区服的用户配置，用户可以继续编辑、禁用、删除插件。区服 JSON 中使用 `source` 保存用户脚本源码，`asset` 只适用于应用资源目录中的受控资源，当前发布包不提供插件资源。
 
 ```lua
 function on_load()
