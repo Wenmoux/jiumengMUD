@@ -275,7 +275,9 @@ class _MudWireTextFramer {
       if (newline >= 0) {
         final line = _pending.substring(0, newline);
         _pending = _pending.substring(newline + 1);
-        if (line.isNotEmpty) frames.add(_textFrame(line, receivedAt));
+        if (line.isNotEmpty) {
+          frames.add(_textFrame('$line\n', receivedAt));
+        }
         continue;
       }
 

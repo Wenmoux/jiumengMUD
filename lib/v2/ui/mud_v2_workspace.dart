@@ -144,18 +144,40 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
 
   void _dispatchCommand(String raw) {
     widget.onCommand?.call(raw);
-    final lower = raw.trim().toLowerCase();
-    if (lower == 'hp') {
-      _openAttributes(initialTab: 'hp');
-    } else if (lower == 'score' || lower == 'score1') {
-      _openAttributes(initialTab: 'score');
-    } else if (lower == 'equip' || lower == 'eq') {
-      _openAttributes(initialTab: 'equip');
-    } else if (lower == 'inventory' || lower == 'i' || lower == 'inv') {
-      _openInventory();
-    } else if (lower == 'map') {
-      _openMapPage();
+    switch (_commandAction(raw)) {
+      case 'open_attributes':
+        _openAttributes();
+      case 'open_inventory':
+        _openInventory();
+      case 'open_chat':
+        _openChatPage();
+      case 'open_map':
+        _openMapPage();
+      case 'clear_terminal':
+        widget.actions.onClearTerminal?.call();
+      case _:
+        return;
     }
+  }
+
+  String? _commandAction(String raw) {
+    final command = raw.trim();
+    if (command.isEmpty) return null;
+    final configured = <MudCommand>[
+      ...?widget.profile?.commands,
+      ...widget.snapshot.quickCommands,
+    ];
+    for (final item in configured) {
+      if (item.command.trim() != command) continue;
+      if (item.action != null) return item.action;
+      break;
+    }
+    return switch (command.toLowerCase()) {
+      'hp' || 'score' || 'score1' || 'equip' || 'eq' => 'open_attributes',
+      'inventory' || 'i' || 'inv' => 'open_inventory',
+      'map' => 'open_map',
+      _ => null,
+    };
   }
 
   void _openFunctionCenter(

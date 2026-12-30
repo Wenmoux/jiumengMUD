@@ -18,6 +18,7 @@ class MudAutomationEngine {
   final void Function(String message)? notice;
   final int maxCommandsPerRun;
   final _lastRun = <String, DateTime>{};
+  final _patternCache = <String, RegExp?>{};
   final _timers = <Timer>[];
   Future<void> _tail = Future.value();
   bool _disposed = false;
@@ -120,10 +121,20 @@ class MudAutomationEngine {
 
   RegExpMatch? _match(String? pattern, String source) {
     if (pattern == null || pattern.isEmpty) return null;
+    final expression = _patternCache.containsKey(pattern)
+        ? _patternCache[pattern]
+        : _compilePattern(pattern);
+    return expression?.firstMatch(source);
+  }
+
+  RegExp? _compilePattern(String pattern) {
     try {
-      return RegExp(pattern, multiLine: true).firstMatch(source);
+      final expression = RegExp(pattern, multiLine: true);
+      _patternCache[pattern] = expression;
+      return expression;
     } on FormatException {
       notice?.call('自动化规则正则无效：$pattern');
+      _patternCache[pattern] = null;
       return null;
     }
   }

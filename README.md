@@ -63,7 +63,13 @@ flutter run
   "terminalTheme": "jiumeng",
   "endpoint": { "host": "127.0.0.1", "port": 4000, "tls": false },
   "commands": [
-    { "id": "score", "label": "属性", "command": "score", "group": "查询" }
+    {
+      "id": "status",
+      "label": "属性",
+      "command": "score",
+      "group": "查询",
+      "action": "open_attributes"
+    }
   ],
   "parsers": [],
   "panels": {}
@@ -131,7 +137,9 @@ flutter run
         "label": "北",
         "command": "north",
         "matches": ["north", "北"],
-        "order": 10
+        "order": 10,
+        "dx": 0,
+        "dy": -1
       }
     ],
     "labels": {
@@ -167,8 +175,17 @@ flutter run
 ### 快捷命令
 
 ```json
-{ "id": "inventory", "label": "背包", "command": "i", "group": "查询", "visible": true }
+{
+  "id": "inventory",
+  "label": "背包",
+  "command": "i",
+  "group": "查询",
+  "action": "open_inventory",
+  "visible": true
+}
 ```
+
+`action` 由客户端执行本地界面动作。支持 `open_attributes`、`open_inventory`、`open_chat`、`open_map` 和 `clear_terminal`。省略 `action` 时，命令只发送到区服。`directions.dx` 与 `directions.dy` 用于定义自定义地图方向的 GPS 坐标增量。
 
 ### 正则解析规则
 

@@ -195,6 +195,7 @@ class MudCommand {
     required this.command,
     this.group = '常用',
     this.icon,
+    this.action,
     this.confirm = false,
     this.visible = true,
   });
@@ -204,17 +205,28 @@ class MudCommand {
   final String command;
   final String group;
   final String? icon;
+  final String? action;
   final bool confirm;
   final bool visible;
 
   factory MudCommand.fromJson(Map<String, dynamic> json) {
     final command = _text(json['command'], _text(json['send']));
+    final id = _text(json['id'], command);
+    final action =
+        _nullableText(json['action'] ?? json['uiAction']) ??
+        switch (id.trim().toLowerCase()) {
+          'status' || 'score' || 'equip' => 'open_attributes',
+          'inventory' || 'i' || 'inv' => 'open_inventory',
+          'map' => 'open_map',
+          _ => null,
+        };
     return MudCommand(
-      id: _text(json['id'], command),
+      id: id,
       label: _text(json['label'], command),
       command: command,
       group: _text(json['group'], '常用'),
       icon: json['icon'] == null ? null : _text(json['icon']),
+      action: action,
       confirm: _boolean(json['confirm']),
       visible: _boolean(json['visible'], true),
     );
@@ -226,6 +238,7 @@ class MudCommand {
     'command': command,
     'group': group,
     if (icon != null) 'icon': icon,
+    if (action != null) 'action': action,
     if (confirm) 'confirm': true,
     if (!visible) 'visible': false,
   };
@@ -386,6 +399,8 @@ class MudDirectionDefinition {
     required this.command,
     this.matches = const [],
     this.order = 0,
+    this.dx,
+    this.dy,
     this.visible = true,
   });
 
@@ -394,16 +409,29 @@ class MudDirectionDefinition {
   final String command;
   final List<String> matches;
   final int order;
+  final int? dx;
+  final int? dy;
   final bool visible;
 
   factory MudDirectionDefinition.fromJson(Map<String, dynamic> json) {
     final matches = _stringList(json['matches'] ?? json['match']);
+    final delta = _objectList(json['delta']);
     return MudDirectionDefinition(
       id: _text(json['id'], _text(json['command'], 'direction')),
       label: _text(json['label'], _text(json['id'], '移动')),
       command: _text(json['command'], _text(json['id'])),
       matches: List.unmodifiable(matches),
       order: _integer(json['order']),
+      dx: json['dx'] == null
+          ? delta.isEmpty
+                ? null
+                : _integer(delta.first)
+          : _integer(json['dx']),
+      dy: json['dy'] == null
+          ? delta.length < 2
+                ? null
+                : _integer(delta[1])
+          : _integer(json['dy']),
       visible: _boolean(json['visible'], true),
     );
   }

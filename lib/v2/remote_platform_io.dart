@@ -10,6 +10,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'events.dart';
+import 'protocol.dart';
 import 'remote_common.dart';
 import 'session.dart';
 
@@ -18,6 +19,7 @@ class _ConnectedClient {
 
   final MudRemoteClientInfo info;
   final WebSocket socket;
+  String? selectedSessionId;
 }
 
 class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
@@ -133,7 +135,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
 
   Future<void> _handleSocket(WebSocket socket, String remoteAddress) async {
     final clientId = 'web-${++_clientSeq}';
-    _clients[clientId] = _ConnectedClient(
+    final client = _ConnectedClient(
       info: MudRemoteClientInfo(
         id: clientId,
         address: remoteAddress,
@@ -141,9 +143,11 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       ),
       socket: socket,
     );
+    _clients[clientId] = client;
     final updates = registry.updates.listen((update) {
       final frame = update.frame;
       if (frame != null) {
+        if (client.selectedSessionId != update.id) return;
         final engine = registry[update.id];
         socket.add(jsonEncode(_frameJson(update.id, frame, engine)));
       } else if (update.phase != null || update.sessionChanged) {
@@ -151,10 +155,13 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       }
     });
     socket.add(jsonEncode(_sessionListJson()));
-    for (final id in registry.ids) {
+    if (registry.ids.isNotEmpty) {
+      final id = registry.ids.first;
       final session = registry[id];
-      if (session == null) continue;
-      socket.add(jsonEncode(_snapshotJson(id, session)));
+      if (session != null) {
+        client.selectedSessionId = id;
+        socket.add(jsonEncode(_snapshotJson(id, session)));
+      }
     }
     try {
       await for (final message in socket) {
@@ -165,6 +172,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           final id = '${decoded['session'] ?? ''}';
           final session = registry[id];
           if (session != null) {
+            client.selectedSessionId = id;
             socket.add(jsonEncode(_snapshotJson(id, session)));
           }
           continue;
@@ -174,6 +182,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
         final command = '${decoded['command'] ?? ''}'.trim();
         final session = registry[id];
         if (session == null || command.isEmpty) continue;
+        client.selectedSessionId = id;
         try {
           await session.sendCommand(command);
         } catch (error) {
@@ -193,23 +202,43 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
     MudSessionEngine? engine,
   ) {
     final snapshot = frame.snapshot;
-    return {
+    final payload = <String, Object?>{
       'type': 'frame',
       'session': id,
       'revision': snapshot.revision,
       'lines': [
         for (final line in frame.lines) {'text': line.text, 'raw': line.raw},
       ],
-      'room': snapshot.room == null
-          ? null
-          : {
-              'id': snapshot.room!.id,
-              'name': snapshot.room!.name,
-              'description': snapshot.room!.description,
-              'exits': snapshot.room!.exits,
-            },
-      'attributes': snapshot.attributes,
-      'inventory': [
+    };
+    var includeRoom = false;
+    var includeAttributes = false;
+    var includeInventory = false;
+    var includeQuickCommands = false;
+    var includeChats = false;
+    for (final event in frame.events) {
+      switch (event.kind) {
+        case MudEventKind.room:
+          includeRoom = true;
+        case MudEventKind.status || MudEventKind.attribute:
+          includeAttributes = true;
+        case MudEventKind.inventory:
+          includeInventory = true;
+        case MudEventKind.shortcuts:
+          includeQuickCommands = true;
+        case MudEventKind.chat:
+          includeChats = true;
+        case MudEventKind.text ||
+            MudEventKind.popup ||
+            MudEventKind.prompt ||
+            MudEventKind.telnet ||
+            MudEventKind.unknown:
+          break;
+      }
+    }
+    if (includeRoom) payload['room'] = _roomJson(snapshot);
+    if (includeAttributes) payload['attributes'] = snapshot.attributes;
+    if (includeInventory) {
+      payload['inventory'] = [
         for (final item in snapshot.inventory)
           {
             'id': item.id,
@@ -217,24 +246,18 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
             'count': item.count,
             'category': item.category,
           },
-      ],
-      'quickCommands': [
-        for (final command in [
-          ...snapshot.quickCommands,
-          ...?engine?.profile.commands,
-        ])
-          {
-            'id': command.id,
-            'label': command.label,
-            'command': command.command,
-            'group': command.group,
-          },
-      ],
-      'chats': [
+      ];
+    }
+    if (includeQuickCommands) {
+      payload['quickCommands'] = _quickCommandsJson(snapshot, engine);
+    }
+    if (includeChats) {
+      payload['chats'] = [
         for (final chat in snapshot.chats)
           {'channel': chat.channel, 'sender': chat.sender, 'text': chat.text},
-      ],
-    };
+      ];
+    }
+    return payload;
   }
 
   Map<String, Object?> _snapshotJson(String id, MudSessionEngine session) {
@@ -249,14 +272,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
         for (final line in snapshot.terminalLines)
           {'text': line.text, 'raw': line.raw},
       ],
-      'room': snapshot.room == null
-          ? null
-          : {
-              'id': snapshot.room!.id,
-              'name': snapshot.room!.name,
-              'description': snapshot.room!.description,
-              'exits': snapshot.room!.exits,
-            },
+      'room': _roomJson(snapshot),
       'attributes': snapshot.attributes,
       'inventory': [
         for (final item in snapshot.inventory)
@@ -267,24 +283,43 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
             'category': item.category,
           },
       ],
-      'quickCommands': [
-        for (final command in [
-          ...snapshot.quickCommands,
-          ...session.profile.commands,
-        ])
-          {
-            'id': command.id,
-            'label': command.label,
-            'command': command.command,
-            'group': command.group,
-          },
-      ],
+      'quickCommands': _quickCommandsJson(snapshot, session),
       'chats': [
         for (final chat in snapshot.chats)
           {'channel': chat.channel, 'sender': chat.sender, 'text': chat.text},
       ],
       'chatTemplate': session.profile.workbench.command('chat', 'say {text}'),
     };
+  }
+
+  Map<String, Object?>? _roomJson(MudSnapshot snapshot) {
+    final room = snapshot.room;
+    if (room == null) return null;
+    return {
+      'id': room.id,
+      'name': room.name,
+      'description': room.description,
+      'exits': room.exits,
+    };
+  }
+
+  List<Map<String, Object?>> _quickCommandsJson(
+    MudSnapshot snapshot,
+    MudSessionEngine? session,
+  ) {
+    return [
+      for (final command in [
+        ...snapshot.quickCommands,
+        ...?session?.profile.commands,
+      ])
+        {
+          'id': command.id,
+          'label': command.label,
+          'command': command.command,
+          'group': command.group,
+          if (command.action != null) 'action': command.action,
+        },
+    ];
   }
 
   Map<String, Object?> _sessionListJson() => {

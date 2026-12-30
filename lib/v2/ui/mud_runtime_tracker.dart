@@ -14,6 +14,13 @@ import '../protocol.dart';
 import '../session.dart';
 import 'mud_ui_models.dart';
 
+class _CachedTrackerPattern {
+  const _CachedTrackerPattern(this.source, this.expression);
+
+  final String source;
+  final RegExp? expression;
+}
+
 class MudSessionRuntimeTracker {
   MudSessionRuntimeTracker({
     required this.sessionId,
@@ -48,6 +55,7 @@ class MudSessionRuntimeTracker {
   final Map<String, MudGpsNode> _gpsNodes = {};
   final Map<String, int> _topCommands = {};
   final Map<String, Timer> _robotTimers = {};
+  final _rulePatternCache = <String, _CachedTrackerPattern>{};
 
   MudGpsState _gps = const MudGpsState();
   MudChronicleMetrics _metrics = const MudChronicleMetrics();
@@ -64,11 +72,15 @@ class MudSessionRuntimeTracker {
   int _navStepIndex = 0;
   int _maxLogs = 500;
   int _maxHistory = 80;
+  MudSessionRuntimeView? _viewCache;
+  bool _notificationQueued = false;
   bool _disposed = false;
 
   List<MudAutomationRule> get rules => List.unmodifiable(_rules);
 
-  MudSessionRuntimeView get view => MudSessionRuntimeView(
+  MudSessionRuntimeView get view => _viewCache ??= _buildView();
+
+  MudSessionRuntimeView _buildView() => MudSessionRuntimeView(
     commandHistory: List.unmodifiable(_commandHistory),
     rules: List.unmodifiable(_rules),
     triggerHitCounts: UnmodifiableMapView(_triggerHits),
@@ -195,18 +207,15 @@ class MudSessionRuntimeTracker {
             rule.pattern!.isEmpty) {
           continue;
         }
-        try {
-          if (RegExp(rule.pattern!, multiLine: true).hasMatch(text)) {
-            _triggerHits[rule.id] = (_triggerHits[rule.id] ?? 0) + 1;
-            _metrics = _metrics.copyWith(triggerHits: _metrics.triggerHits + 1);
-            addLog(
-              MudLogCategory.trigger,
-              rule.name,
-              '命中规则，执行：${rule.command ?? rule.commands.join('; ')}',
-            );
-          }
-        } on FormatException {
-          // 忽略非法正则
+        final expression = _ruleExpression(rule);
+        if (expression?.hasMatch(text) == true) {
+          _triggerHits[rule.id] = (_triggerHits[rule.id] ?? 0) + 1;
+          _metrics = _metrics.copyWith(triggerHits: _metrics.triggerHits + 1);
+          addLog(
+            MudLogCategory.trigger,
+            rule.name,
+            '命中规则，执行：${rule.command ?? rule.commands.join('; ')}',
+          );
         }
       }
       _advanceRobotsOnText(text);
@@ -580,7 +589,7 @@ class MudSessionRuntimeTracker {
   }
 
   List<MudCommand> _extractSceneActions(MudSnapshot snapshot) {
-    final compassKeys = {
+    const fallbackDirectionKeys = {
       'n',
       's',
       'e',
@@ -615,7 +624,11 @@ class MudSessionRuntimeTracker {
     final actions = <MudCommand>[];
     for (final exit in snapshot.room?.exits ?? const <String>[]) {
       final trimmed = exit.trim();
-      if (trimmed.isEmpty || compassKeys.contains(trimmed.toLowerCase())) {
+      final configuredDirection = _directionDefinition(trimmed) != null;
+      final fallbackDirection =
+          profile.workbench.directions.isEmpty &&
+          fallbackDirectionKeys.contains(trimmed.toLowerCase());
+      if (trimmed.isEmpty || configuredDirection || fallbackDirection) {
         continue;
       }
       actions.add(
@@ -712,32 +725,61 @@ class MudSessionRuntimeTracker {
     );
   }
 
-  bool _isMoveCommand(String cmd) => const {
-    'n',
-    's',
-    'e',
-    'w',
-    'ne',
-    'nw',
-    'se',
-    'sw',
-    'u',
-    'd',
-    'north',
-    'south',
-    'east',
-    'west',
-    'northeast',
-    'northwest',
-    'southeast',
-    'southwest',
-    'up',
-    'down',
-    'in',
-    'out',
-  }.contains(cmd.toLowerCase());
+  bool _isMoveCommand(String cmd) {
+    if (_directionDefinition(cmd) != null) return true;
+    if (profile.workbench.directions.isNotEmpty) return false;
+    return const {
+      'n',
+      's',
+      'e',
+      'w',
+      'ne',
+      'nw',
+      'se',
+      'sw',
+      'u',
+      'd',
+      'north',
+      'south',
+      'east',
+      'west',
+      'northeast',
+      'northwest',
+      'southeast',
+      'southwest',
+      'up',
+      'down',
+      'in',
+      'out',
+    }.contains(cmd.toLowerCase());
+  }
 
-  (int, int) _directionDelta(String? dir) => switch (dir) {
+  (int, int) _directionDelta(String? dir) {
+    final configured = _directionDefinition(dir ?? '');
+    if (configured != null) {
+      final fallback = _defaultDirectionDelta(configured.id);
+      return (configured.dx ?? fallback.$1, configured.dy ?? fallback.$2);
+    }
+    return _defaultDirectionDelta(dir ?? '');
+  }
+
+  MudDirectionDefinition? _directionDefinition(String value) {
+    final normalized = value.trim().toLowerCase();
+    if (normalized.isEmpty) return null;
+    for (final direction in profile.workbench.directions) {
+      final candidates = [
+        direction.id,
+        direction.command,
+        ...direction.matches,
+      ];
+      if (candidates.any((item) => item.trim().toLowerCase() == normalized)) {
+        return direction;
+      }
+    }
+    return null;
+  }
+
+  (int, int) _defaultDirectionDelta(String dir) => switch (dir.toLowerCase()) {
     'n' || 'north' || '北' => (0, -1),
     's' || 'south' || '南' => (0, 1),
     'e' || 'east' || '东' => (1, 0),
@@ -752,7 +794,29 @@ class MudSessionRuntimeTracker {
   };
 
   void _notify() {
-    if (!_disposed) onUpdated?.call();
+    if (_disposed) return;
+    _viewCache = null;
+    if (_notificationQueued) return;
+    _notificationQueued = true;
+    scheduleMicrotask(() {
+      _notificationQueued = false;
+      if (!_disposed) onUpdated?.call();
+    });
+  }
+
+  RegExp? _ruleExpression(MudAutomationRule rule) {
+    final pattern = rule.pattern;
+    if (pattern == null || pattern.isEmpty) return null;
+    final cached = _rulePatternCache[rule.id];
+    if (cached?.source == pattern) return cached!.expression;
+    RegExp? expression;
+    try {
+      expression = RegExp(pattern, multiLine: true);
+    } on FormatException {
+      expression = null;
+    }
+    _rulePatternCache[rule.id] = _CachedTrackerPattern(pattern, expression);
+    return expression;
   }
 
   void dispose() {

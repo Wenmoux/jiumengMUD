@@ -129,6 +129,8 @@ Map<String, Object?> _encodeWorkbench(MudWorkbenchDefinition workbench) => {
         'command': direction.command,
         'matches': direction.matches,
         'order': direction.order,
+        if (direction.dx != null) 'dx': direction.dx,
+        if (direction.dy != null) 'dy': direction.dy,
         'visible': direction.visible,
       },
   ],
