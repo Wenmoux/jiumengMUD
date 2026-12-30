@@ -71,6 +71,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
   // 避免应用启动时把选区目录误当成登录首页。
   var _directDirectory = false;
   var _accountRosterVisible = false;
+  var _accountRosterIsRemote = false;
   var _rememberAccount = false;
   var _revealPasscode = false;
   var _search = '';
@@ -137,7 +138,16 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
   }
 
   List<MudServerProfile> get _visibleProfiles {
-    final source = _accountRosterVisible ? _accountProfiles : widget.profiles;
+    final source = _accountRosterVisible
+        ? _accountProfiles
+        : _directDirectory
+        ? [
+            for (final profile in widget.profiles)
+              if (profile.metadata['custom'] == true ||
+                  profile.metadata['endpointRequired'] == true)
+                profile,
+          ]
+        : widget.profiles;
     final query = _search.trim().toLowerCase();
     if (query.isEmpty) return source;
     return [
@@ -170,6 +180,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
       setState(() {
         _accountProfiles = profiles;
         _accountRosterVisible = true;
+        _accountRosterIsRemote = true;
         _accountPage = 1;
         _accountLastPage = profiles.isEmpty;
         _selected = profiles.isEmpty ? null : profiles.first;
@@ -183,7 +194,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
   }
 
   Future<void> _loadAccountPage(int page) async {
-    if (_busy || page < 1) return;
+    if (_busy || page < 1 || !_accountRosterIsRemote) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -198,6 +209,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
       setState(() {
         _accountProfiles = profiles;
         _accountRosterVisible = true;
+        _accountRosterIsRemote = true;
         _accountPage = page;
         _accountLastPage = false;
         _selected = profiles.isEmpty ? null : profiles.first;
@@ -382,22 +394,39 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
       _accountCenter = false;
       _directDirectory = true;
       _accountRosterVisible = false;
+      _accountRosterIsRemote = false;
       _register = false;
       _accountProfiles = const [];
-      _selected = widget.profiles.isEmpty ? null : widget.profiles.first;
+      _selected = null;
       _error = null;
+      _customFormOpen = true;
+      _editingProfile = null;
+      _realmName.clear();
+      _host.clear();
+      _port.clear();
+      _path.clear();
+      _character.clear();
+      _secret.clear();
+      _verify.clear();
+      _customProtocol = MudProtocol.ansi;
+      _customEncoding = MudEncoding.auto;
+      _customTransport = MudTransportKind.tcp;
+      _customTls = false;
+      _customAutoLogin = true;
+      _customRemember = true;
     });
   }
 
   void _openDirectDirectory() {
     setState(() {
       _accountCenter = false;
-      _directDirectory = true;
-      _accountRosterVisible = false;
+      _directDirectory = false;
+      _accountRosterVisible = true;
+      _accountRosterIsRemote = false;
       _customFormOpen = false;
       _register = false;
-      _accountProfiles = const [];
-      _selected = widget.profiles.isEmpty ? null : widget.profiles.first;
+      _accountProfiles = List.unmodifiable(widget.profiles);
+      _selected = _accountProfiles.isEmpty ? null : _accountProfiles.first;
       _error = null;
     });
   }
@@ -1070,12 +1099,15 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
         const SizedBox(width: 12),
         Expanded(child: Divider(color: palette.lineStrong)),
         const SizedBox(width: 10),
-        IconButton(
-          tooltip: '刷新区服名册',
-          onPressed: _busy ? null : () => _loadAccountPage(_accountPage),
-          icon: const Icon(Icons.refresh),
-        ),
-        Text('第 $_accountPage 页', style: TextStyle(color: palette.muted)),
+        if (_accountRosterIsRemote) ...[
+          IconButton(
+            tooltip: '刷新区服名册',
+            onPressed: _busy ? null : () => _loadAccountPage(_accountPage),
+            icon: const Icon(Icons.refresh),
+          ),
+          Text('第 $_accountPage 页', style: TextStyle(color: palette.muted)),
+        ] else
+          Text('内置区服', style: TextStyle(color: palette.muted)),
       ],
     );
   }
@@ -1191,6 +1223,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
                 : () => setState(() {
                     _accountProfiles = const [];
                     _accountRosterVisible = false;
+                    _accountRosterIsRemote = false;
                     _directDirectory = false;
                     _accountCenter = false;
                     _selected = null;
