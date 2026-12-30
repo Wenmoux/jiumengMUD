@@ -71,7 +71,6 @@ class _MudSessionEntry {
   bool ansiAccountSent = false;
   bool ansiPasscodeSent = false;
   bool loginWaitingForCredentials = false;
-  bool refreshQueued = false;
   bool popupShowing = false;
   Timer? reconnectTimer;
   final shownPopupIds = <String>{};
@@ -115,6 +114,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   String? _remoteError;
   MudUpdateInfo? _updateInfo;
   Timer? _inactiveRefreshTimer;
+  Timer? _activeRefreshTimer;
   bool _inactiveRefreshPending = false;
   bool _loading = true;
   bool _portalVisible = true;
@@ -141,6 +141,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   @override
   void dispose() {
     _inactiveRefreshTimer?.cancel();
+    _activeRefreshTimer?.cancel();
     _workspaceRevision.dispose();
     unawaited(_remoteChanges?.cancel());
     for (final session in _sessions.values) {
@@ -549,7 +550,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   }
 
   void _queueRefresh(_MudSessionEntry entry) {
-    if (!mounted || entry.refreshQueued) return;
+    if (!mounted) return;
     if (entry.id != _activeSessionId) {
       _inactiveRefreshPending = true;
       if (_inactiveRefreshTimer != null) return;
@@ -568,9 +569,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       );
       return;
     }
-    entry.refreshQueued = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      entry.refreshQueued = false;
+    if (_activeRefreshTimer != null) return;
+    _activeRefreshTimer = Timer(const Duration(milliseconds: 40), () {
+      _activeRefreshTimer = null;
       if (mounted) _workspaceRevision.value++;
     });
   }
