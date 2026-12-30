@@ -51,9 +51,11 @@ class MudAutomationEngine {
   }
 
   Future<void> onFrame(MudFrame frame) {
-    if (_disposed || !_hasPotentialTrigger(frame.cleanText)) {
+    if (_disposed) {
       return Future.value();
     }
+    final potentialMatches = _potentialMatches(frame.cleanText);
+    if (potentialMatches.isEmpty) return Future.value();
     if (_pendingFrameCount >= _maxPendingFrames) {
       if (!_frameOverflowNotified) {
         _frameOverflowNotified = true;
@@ -64,7 +66,7 @@ class MudAutomationEngine {
     _pendingFrameCount++;
     return _enqueue(() async {
       try {
-        await _handleFrame(frame);
+        await _handleFrame(frame, potentialMatches);
       } finally {
         _pendingFrameCount--;
         if (_pendingFrameCount == 0) _frameOverflowNotified = false;
@@ -97,11 +99,14 @@ class MudAutomationEngine {
     await _tail;
   }
 
-  Future<void> _handleFrame(MudFrame frame) async {
+  Future<void> _handleFrame(
+    MudFrame frame,
+    Map<String, RegExpMatch> potentialMatches,
+  ) async {
     for (final rule in rules.where(
       (item) => item.enabled && item.kind == MudAutomationKind.trigger,
     )) {
-      final match = _match(rule.pattern, frame.cleanText);
+      final match = potentialMatches[rule.id];
       if (match == null || !_ready(rule)) continue;
       _markRun(rule);
       await _run(rule, match, frame.cleanText);
@@ -109,12 +114,14 @@ class MudAutomationEngine {
     }
   }
 
-  bool _hasPotentialTrigger(String source) {
+  Map<String, RegExpMatch> _potentialMatches(String source) {
+    final matches = <String, RegExpMatch>{};
     for (final rule in rules) {
       if (!rule.enabled || rule.kind != MudAutomationKind.trigger) continue;
-      if (_match(rule.pattern, source) != null) return true;
+      final match = _match(rule.pattern, source);
+      if (match != null) matches[rule.id] = match;
     }
-    return false;
+    return matches;
   }
 
   Future<void> _run(
