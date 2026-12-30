@@ -575,8 +575,7 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
                     style: TextStyle(color: widget.palette.ink, fontSize: 12.5),
                   ),
                   value: includeAll,
-                  onChanged: (value) =>
-                      setModalState(() => includeAll = value),
+                  onChanged: (value) => setModalState(() => includeAll = value),
                 ),
                 SwitchListTile(
                   dense: true,
@@ -712,9 +711,8 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
                             ),
                             IconButton(
                               tooltip: '删除频道',
-                              onPressed: () => setModalState(
-                                () => channels.removeAt(index),
-                              ),
+                              onPressed: () =>
+                                  setModalState(() => channels.removeAt(index)),
                               icon: Icon(
                                 Icons.delete_outline,
                                 size: 17,
@@ -746,7 +744,8 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
                 backgroundColor: widget.palette.accent,
                 foregroundColor: widget.palette.toolbar,
               ),
-              onPressed: () => Navigator.of(ctx).pop(List.unmodifiable(channels)),
+              onPressed: () =>
+                  Navigator.of(ctx).pop(List.unmodifiable(channels)),
               child: const Text('保存全部频道'),
             ),
           ],

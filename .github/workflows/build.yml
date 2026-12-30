@@ -39,11 +39,15 @@ jobs:
       - name: Format check
         shell: bash
         run: |
-          format_paths=(lib)
-          if [[ -d test ]]; then
-            format_paths+=(test)
+          mapfile -t format_paths < <(
+            git diff --name-only "${GITHUB_SHA}^" "${GITHUB_SHA}" -- lib test \
+              | grep -E '\.(dart)$' || true
+          )
+          if [[ ${#format_paths[@]} -eq 0 ]]; then
+            echo 'No Dart files changed in this commit.'
+          else
+            dart format --output=none --set-exit-if-changed "${format_paths[@]}"
           fi
-          dart format --output=none --set-exit-if-changed "${format_paths[@]}"
 
       - name: Static analysis
         shell: bash

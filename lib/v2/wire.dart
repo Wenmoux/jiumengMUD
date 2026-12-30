@@ -237,10 +237,14 @@ class MudWireParser {
     if (command == _will) {
       if (ansi && const {_eor, _charset, _gmcp}.contains(option)) {
         return _remoteOptions.add(option)
-            ? [Uint8List.fromList([_iac, _do, option])]
+            ? [
+                Uint8List.fromList([_iac, _do, option]),
+              ]
             : const [];
       }
-      return [Uint8List.fromList([_iac, _dont, option])];
+      return [
+        Uint8List.fromList([_iac, _dont, option]),
+      ];
     }
     if (command == _do) {
       if (ansi && const {_ttype, _naws, _charset, _gmcp}.contains(option)) {
@@ -250,40 +254,33 @@ class MudWireParser {
         ];
         if (option == _naws) {
           result.add(
-            Uint8List.fromList([
-              _iac,
-              _sb,
-              _naws,
-              0,
-              80,
-              0,
-              24,
-              _iac,
-              _se,
-            ]),
+            Uint8List.fromList([_iac, _sb, _naws, 0, 80, 0, 24, _iac, _se]),
           );
         }
         return result;
       }
-      return [Uint8List.fromList([_iac, _wont, option])];
+      return [
+        Uint8List.fromList([_iac, _wont, option]),
+      ];
     }
     if (command == _wont) {
       return _remoteOptions.remove(option)
-          ? [Uint8List.fromList([_iac, _dont, option])]
+          ? [
+              Uint8List.fromList([_iac, _dont, option]),
+            ]
           : const [];
     }
     if (command == _dont) {
       return _localOptions.remove(option)
-          ? [Uint8List.fromList([_iac, _wont, option])]
+          ? [
+              Uint8List.fromList([_iac, _wont, option]),
+            ]
           : const [];
     }
     return const [];
   }
 
-  MudWireFrame? _subNegotiationFrame(
-    List<int> payload,
-    DateTime receivedAt,
-  ) {
+  MudWireFrame? _subNegotiationFrame(List<int> payload, DateTime receivedAt) {
     if (payload.isEmpty) return null;
     final option = payload.first;
     final body = _unescapeSubNegotiation(payload.sublist(1));
@@ -342,10 +339,7 @@ class MudWireParser {
     return null;
   }
 
-  MudWireFrame _telnetResponseFrame(
-    Uint8List response,
-    DateTime receivedAt,
-  ) {
+  MudWireFrame _telnetResponseFrame(Uint8List response, DateTime receivedAt) {
     return MudWireFrame(
       kind: MudWireFrameKind.telnet,
       text: '',
@@ -371,10 +365,14 @@ class MudWireParser {
     for (final name in offered) {
       final normalized = name.trim().toUpperCase();
       final encoding = switch (normalized) {
-        'UTF-8' || 'UTF8' when preferred == MudEncoding.auto ||
-            preferred == MudEncoding.utf8 => MudEncoding.utf8,
-        'GBK' || 'CP936' when preferred == MudEncoding.auto ||
-            preferred == MudEncoding.gbk => MudEncoding.gbk,
+        'UTF-8' || 'UTF8'
+            when preferred == MudEncoding.auto ||
+                preferred == MudEncoding.utf8 =>
+          MudEncoding.utf8,
+        'GBK' || 'CP936'
+            when preferred == MudEncoding.auto ||
+                preferred == MudEncoding.gbk =>
+          MudEncoding.gbk,
         _ => null,
       };
       if (encoding != null) return (encoding: encoding, name: name.trim());

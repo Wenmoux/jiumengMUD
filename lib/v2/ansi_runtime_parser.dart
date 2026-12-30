@@ -132,9 +132,7 @@ class _AnsiRoomOutput {
 }
 
 class _AnsiRoomState {
-  static final _heading = RegExp(
-    r'^[〖【\[「『]([^〗】\]」』\r\n]{1,80})[〗】\]」』]\s*$',
-  );
+  static final _heading = RegExp(r'^[〖【\[「『]([^〗】\]」』\r\n]{1,80})[〗】\]」』]\s*$');
   static final _regionHeading = RegExp(
     r'^([\u3400-\u9fffA-Za-z0-9·]{1,80})\s+-\s*[(（]([\u3400-\u9fffA-Za-z0-9·]{1,80})[)）]\s*$',
   );
@@ -229,18 +227,11 @@ class _AnsiRoomState {
           'name': match.group(1)!.trim(),
           'kind': isPerson ? '人物' : '物件',
           'actions': [
-            {
-              'id': 'look_$id',
-              'label': '查看',
-              'command': 'look $id',
-            },
+            {'id': 'look_$id', 'label': '查看', 'command': 'look $id'},
           ],
         };
         entities.add(entity);
-        return _AnsiRoomOutput(
-          id: roomName,
-          entities: [entity],
-        );
+        return _AnsiRoomOutput(id: roomName, entities: [entity]);
       }
     }
     return null;
@@ -292,12 +283,18 @@ class _AnsiStatusState {
     for (final match in _field.allMatches(line)) {
       var name = (match.group(1) ?? '').replaceAll(RegExp(r'\s'), '');
       var value = (match.group(2) ?? '').trim();
-      if (const {'中文姓名', '中文名', '姓名', '名字', '昵称', '角色名', '玩家名'}
-          .contains(name)) {
+      if (const {
+        '中文姓名',
+        '中文名',
+        '姓名',
+        '名字',
+        '昵称',
+        '角色名',
+        '玩家名',
+      }.contains(name)) {
         value = value.replaceFirst(RegExp(r'^\['), '').split(']').first;
         name = '姓名';
-      } else if (const {'道行', '修为', '称号', '头衔', '等级', '级别'}
-          .contains(name)) {
+      } else if (const {'道行', '修为', '称号', '头衔', '等级', '级别'}.contains(name)) {
         value = value.split(RegExp(r'\s{2,}|[〖【]')).first.trim();
       } else {
         final number = _number.firstMatch(value);
@@ -326,9 +323,7 @@ class _AnsiStatusState {
 }
 
 class _AnsiInventoryState {
-  static final _heading = RegExp(
-    r'^\s*(?:你的)?(?:行囊|背包|随身物品|物品栏)\s*(?:[：:]|$)',
-  );
+  static final _heading = RegExp(r'^\s*(?:你的)?(?:行囊|背包|随身物品|物品栏)\s*(?:[：:]|$)');
   static final _row = RegExp(
     r'^\s*(?:\d+[.、)]\s*)?([^()（）\r\n]{1,100}?)\s*[（(]([A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+){0,7})[）)](?:\s*[（(][^()（）\r\n]{0,40}[）)])*(?:\s*[×xX]\s*([1-9]\d{0,8}))?\s*$',
   );
@@ -382,18 +377,14 @@ class _AnsiInventoryState {
     final occurrence = (occurrences[baseId] ?? 0) + 1;
     occurrences[baseId] = occurrence;
     final id = occurrence == 1 ? baseId : '$baseId $occurrence';
-    final count = int.tryParse(match.group(3) ?? '') ??
+    final count =
+        int.tryParse(match.group(3) ?? '') ??
         (amount == null ? 1 : _chineseNumber(amount.group(1)!));
     final event = MudEvent(
       kind: MudEventKind.inventory,
       source: 'ansi-runtime-inventory',
       text: name,
-      fields: {
-        'id': id,
-        'name': name,
-        'count': '$count',
-        'category': '随身物品',
-      },
+      fields: {'id': id, 'name': name, 'count': '$count', 'category': '随身物品'},
       data: {
         'replace': !emittedItem,
         'actions': [
@@ -408,7 +399,11 @@ class _AnsiInventoryState {
             ('收起', 'unwield'),
             ('丢弃', 'drop'),
           ])
-            {'id': '${item.$2}_$id', 'label': item.$1, 'command': '${item.$2} $id'},
+            {
+              'id': '${item.$2}_$id',
+              'label': item.$1,
+              'command': '${item.$2} $id',
+            },
         ],
       },
     );
@@ -437,7 +432,13 @@ class _AnsiInventoryState {
       '八': 8,
       '九': 9,
     };
-    final units = <String, int>{'十': 10, '百': 100, '千': 1000, '万': 10000, '亿': 100000000};
+    final units = <String, int>{
+      '十': 10,
+      '百': 100,
+      '千': 1000,
+      '万': 10000,
+      '亿': 100000000,
+    };
     var total = 0;
     var section = 0;
     var number = 0;

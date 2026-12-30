@@ -1012,9 +1012,8 @@ class MudProtocolEventMapper {
     if (clean.isEmpty) return null;
 
     final bonuses = <Map<String, Object?>>[];
-    for (final line in source.replaceAll(r'$br#', '\n').split(
-      RegExp(r'\r?\n'),
-    )) {
+    for (final line
+        in source.replaceAll(r'$br#', '\n').split(RegExp(r'\r?\n'))) {
       final match = RegExp(r'^\s*([^：:]{2,12})\s*[：:]\s*(.+?)\s*$')
           .firstMatch(MudAnsiTerminal.stripAnsi(line));
       if (match == null) continue;
