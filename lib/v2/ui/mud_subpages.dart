@@ -523,6 +523,275 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
     }
   }
 
+  Future<MudChatChannelDefinition?> _editChatChannel(
+    BuildContext context,
+    MudChatChannelDefinition? initial,
+  ) async {
+    final idCtrl = TextEditingController(text: initial?.id ?? 'channel');
+    final labelCtrl = TextEditingController(text: initial?.label ?? '频道');
+    final matchesCtrl = TextEditingController(
+      text: initial?.matches.join(', ') ?? '',
+    );
+    final commandCtrl = TextEditingController(text: initial?.sendCommand ?? '');
+    var includeAll = initial?.includeAll ?? false;
+    var visible = initial?.visible ?? true;
+    try {
+      return await showDialog<MudChatChannelDefinition>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setModalState) => MudDialogShell(
+            palette: widget.palette,
+            title: initial == null ? '新增聊天频道' : '编辑聊天频道',
+            icon: Icons.forum_outlined,
+            maxWidth: 520,
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _labeledField('频道编号', idCtrl, widget.palette, mono: true),
+                const SizedBox(height: 8),
+                _labeledField('显示名称', labelCtrl, widget.palette),
+                const SizedBox(height: 8),
+                _labeledField(
+                  '匹配词',
+                  matchesCtrl,
+                  widget.palette,
+                  hint: '例如：公聊, 世界, chat',
+                ),
+                const SizedBox(height: 8),
+                _labeledField(
+                  '发送命令模板（可选）',
+                  commandCtrl,
+                  widget.palette,
+                  mono: true,
+                  hint: '例如：say {text} 或 tell {channel} {text}',
+                ),
+                const SizedBox(height: 6),
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    '接收所有未分类消息',
+                    style: TextStyle(color: widget.palette.ink, fontSize: 12.5),
+                  ),
+                  value: includeAll,
+                  onChanged: (value) =>
+                      setModalState(() => includeAll = value),
+                ),
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    '在聊天面板显示',
+                    style: TextStyle(color: widget.palette.ink, fontSize: 12.5),
+                  ),
+                  value: visible,
+                  onChanged: (value) => setModalState(() => visible = value),
+                ),
+              ],
+            ),
+            actions: [
+              OutlinedButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: widget.palette.accent,
+                  foregroundColor: widget.palette.toolbar,
+                ),
+                onPressed: () {
+                  final id = idCtrl.text.trim();
+                  final label = labelCtrl.text.trim();
+                  if (id.isEmpty || label.isEmpty) return;
+                  final matches = [
+                    for (final item in matchesCtrl.text.split(','))
+                      if (item.trim().isNotEmpty) item.trim(),
+                  ];
+                  Navigator.of(ctx).pop(
+                    MudChatChannelDefinition(
+                      id: id,
+                      label: label,
+                      matches: matches,
+                      sendCommand: commandCtrl.text.trim().isEmpty
+                          ? null
+                          : commandCtrl.text.trim(),
+                      includeAll: includeAll,
+                      visible: visible,
+                    ),
+                  );
+                },
+                child: const Text('保存频道'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } finally {
+      idCtrl.dispose();
+      labelCtrl.dispose();
+      matchesCtrl.dispose();
+      commandCtrl.dispose();
+    }
+  }
+
+  Future<void> _editChatChannels(MudServerProfile profile) async {
+    final channels = List<MudChatChannelDefinition>.from(
+      profile.workbench.chatChannels,
+    );
+    final result = await showDialog<List<MudChatChannelDefinition>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => MudDialogShell(
+          palette: widget.palette,
+          title: '聊天频道规则 · ${profile.name}',
+          subtitle: '规则由当前区服独立保存，匹配词支持多个别名。',
+          icon: Icons.forum_outlined,
+          maxWidth: 700,
+          content: SizedBox(
+            height: 420,
+            child: channels.isEmpty
+                ? Center(
+                    child: Text(
+                      '尚未配置聊天频道',
+                      style: TextStyle(color: widget.palette.muted),
+                    ),
+                  )
+                : ListView.separated(
+                    itemCount: channels.length,
+                    separatorBuilder: (_, _) =>
+                        Divider(height: 1, color: widget.palette.line),
+                    itemBuilder: (context, index) {
+                      final channel = channels[index];
+                      return ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          '${channel.label}  ·  ${channel.id}',
+                          style: TextStyle(
+                            color: widget.palette.ink,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          (() {
+                            final detail = [
+                              if (channel.matches.isNotEmpty)
+                                '匹配：${channel.matches.join('、')}',
+                              if (channel.sendCommand != null)
+                                '发送：${channel.sendCommand}',
+                              if (channel.includeAll) '接收未分类消息',
+                              if (!channel.visible) '隐藏显示',
+                            ].join(' · ');
+                            return detail.isEmpty ? '无匹配词' : detail;
+                          })(),
+                          style: TextStyle(
+                            color: widget.palette.muted,
+                            fontSize: 11,
+                          ),
+                        ),
+                        trailing: Wrap(
+                          spacing: 2,
+                          children: [
+                            IconButton(
+                              tooltip: '编辑频道',
+                              onPressed: () async {
+                                final next = await _editChatChannel(
+                                  context,
+                                  channel,
+                                );
+                                if (next == null) return;
+                                setModalState(() => channels[index] = next);
+                              },
+                              icon: Icon(
+                                Icons.edit_outlined,
+                                size: 17,
+                                color: widget.palette.muted,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: '删除频道',
+                              onPressed: () => setModalState(
+                                () => channels.removeAt(index),
+                              ),
+                              icon: Icon(
+                                Icons.delete_outline,
+                                size: 17,
+                                color: widget.palette.danger,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+          actions: [
+            OutlinedButton.icon(
+              onPressed: () async {
+                final next = await _editChatChannel(context, null);
+                if (next == null) return;
+                setModalState(() => channels.add(next));
+              },
+              icon: const Icon(Icons.add, size: 16),
+              label: const Text('新增频道'),
+            ),
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: widget.palette.accent,
+                foregroundColor: widget.palette.toolbar,
+              ),
+              onPressed: () => Navigator.of(ctx).pop(List.unmodifiable(channels)),
+              child: const Text('保存全部频道'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (result == null) return;
+    final workbench = MudWorkbenchDefinition(
+      labels: profile.workbench.labels,
+      commands: profile.workbench.commands,
+      topActions: profile.workbench.topActions,
+      chatChannels: result,
+      directions: profile.workbench.directions,
+      statusPanelId: profile.workbench.statusPanelId,
+      playerNameKey: profile.workbench.playerNameKey,
+      playerLevelKey: profile.workbench.playerLevelKey,
+      playerTitleKey: profile.workbench.playerTitleKey,
+    );
+    widget.actions.onSaveProfile?.call(
+      MudServerProfile(
+        id: profile.id,
+        name: profile.name,
+        protocol: profile.protocol,
+        encoding: profile.encoding,
+        endpoint: profile.endpoint,
+        transport: profile.transport,
+        lineEnding: profile.lineEnding,
+        commands: profile.commands,
+        commandGroups: profile.commandGroups,
+        defaultCommandGroup: profile.defaultCommandGroup,
+        parsers: profile.parsers,
+        panels: profile.panels,
+        automations: profile.automations,
+        plugins: profile.plugins,
+        viewMode: profile.viewMode,
+        terminalTheme: profile.terminalTheme,
+        layout: profile.layout,
+        workbench: workbench,
+        connectCommands: profile.connectCommands,
+        zjMappings: profile.zjMappings,
+        metadata: profile.metadata,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = widget.palette;
@@ -698,6 +967,13 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
                                 ),
                                 onPressed: () => _editProfileJson(profile),
                                 child: const Text('编辑完整 JSON'),
+                              ),
+                              OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(92, 32),
+                                ),
+                                onPressed: () => _editChatChannels(profile),
+                                child: const Text('编辑聊天频道'),
                               ),
                               OutlinedButton(
                                 style: OutlinedButton.styleFrom(
