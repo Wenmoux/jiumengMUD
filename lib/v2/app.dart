@@ -514,6 +514,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       context,
       palette: palette,
       popup: popup,
+      snapshot: _activeSession?.snapshot,
     );
     for (final command in commands) {
       if (command.command.trim().isNotEmpty) {
@@ -1049,6 +1050,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             'hp': item.hp,
             'hpMax': item.hpMax,
             'fields': item.fields,
+            'actions': [for (final action in item.actions) action.toJson()],
           },
       ],
       if (snapshot.mapData != null) 'map': snapshot.mapData,
@@ -1061,6 +1063,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             'category': item.category,
             'location': item.location,
             'fields': item.fields,
+            'actions': [for (final action in item.actions) action.toJson()],
           },
       ],
       'chats': [
@@ -1082,6 +1085,10 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             'action': item.action,
           },
       ],
+      'catalogs': {
+        for (final entry in snapshot.catalogs.entries)
+          entry.key: [for (final item in entry.value) item.toJson()],
+      },
       'popups': [
         for (final item in snapshot.popups)
           {
@@ -1093,6 +1100,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             'cancelCommand': item.cancelCommand,
             'quantity': item.quantity,
             'quantityInitial': item.quantityInitial,
+            'data': item.data,
             'fields': [
               for (final field in item.fields)
                 {
@@ -1104,6 +1112,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
                   'min': field.min,
                   'max': field.max,
                   'maxLength': field.maxLength,
+                  'catalogKey': field.catalogKey,
+                  'query': field.query,
+                  'source': field.source,
                   'options': [
                     for (final option in field.options)
                       {
@@ -1288,6 +1299,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           terminalLines: const [],
           events: entry.snapshot.events,
           room: entry.snapshot.room,
+           roomEntities: entry.snapshot.roomEntities,
+           catalogs: entry.snapshot.catalogs,
+           mapData: entry.snapshot.mapData,
           revision: entry.snapshot.revision + 1,
         );
         _workspaceRevision.value++;
@@ -1304,6 +1318,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           terminalLines: entry.snapshot.terminalLines,
           events: entry.snapshot.events,
           room: entry.snapshot.room,
+           roomEntities: entry.snapshot.roomEntities,
+           catalogs: entry.snapshot.catalogs,
+           mapData: entry.snapshot.mapData,
           revision: entry.snapshot.revision + 1,
         );
         _workspaceRevision.value++;

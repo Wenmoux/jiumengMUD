@@ -633,10 +633,172 @@ Future<MudCommand?> showMudCommandEditorDialog(
   }
 }
 
+List<MudCatalogEntry> _mudCatalogEntries(
+  MudSnapshot? snapshot, {
+  String key = '',
+  String source = '',
+  String query = '',
+}) {
+  if (snapshot == null) return const [];
+  final normalizedKey = key.trim().toLowerCase();
+  final normalizedSource = source.trim().toLowerCase();
+  Iterable<MudCatalogEntry> entries = const [];
+  if (normalizedSource == 'inventory' ||
+      normalizedKey == 'inventory' ||
+      normalizedKey == 'items') {
+    entries = [
+      for (final item in snapshot.inventory)
+        MudCatalogEntry(
+          id: item.id,
+          label: item.name,
+          subtitle: item.count > 1 ? '数量 ×${item.count}' : item.category,
+          kind: item.category,
+          fields: item.fields,
+        ),
+    ];
+  } else if (normalizedSource == 'players' ||
+      normalizedSource == 'entities' ||
+      normalizedKey == 'players' ||
+      normalizedKey == 'room_entities' ||
+      normalizedKey == '_scene_objects') {
+    entries = [
+      for (final item in snapshot.roomEntities)
+        MudCatalogEntry(
+          id: item.id,
+          label: item.name,
+          subtitle: item.status,
+          kind: item.kind,
+          disabled: item.isSelf,
+          fields: item.fields,
+        ),
+    ];
+  } else if (normalizedSource == 'commands' ||
+      normalizedKey == 'commands' ||
+      normalizedKey == 'shortcuts') {
+    entries = [
+      for (final item in snapshot.quickCommands)
+        MudCatalogEntry(
+          id: item.command,
+          label: item.label,
+          subtitle: item.group,
+          command: item.command,
+        ),
+    ];
+  } else if (key.trim().isNotEmpty) {
+    entries =
+        snapshot.catalogs[key.trim()] ??
+        snapshot.catalogs.entries
+            .firstWhere(
+              (entry) => entry.key.toLowerCase() == normalizedKey,
+              orElse: () => const MapEntry('', <MudCatalogEntry>[]),
+            )
+            .value;
+  }
+  final normalizedQuery = query.trim().toLowerCase();
+  final filtered = normalizedQuery.isEmpty
+      ? entries
+      : entries.where(
+          (entry) => '${entry.id} ${entry.label} ${entry.subtitle}'
+              .toLowerCase()
+              .contains(normalizedQuery),
+        );
+  return List<MudCatalogEntry>.unmodifiable(
+    filtered.where((entry) => entry.id.trim().isNotEmpty),
+  );
+}
+
+Future<MudCatalogEntry?> showMudCatalogPicker(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required String title,
+  required List<MudCatalogEntry> entries,
+}) {
+  final search = TextEditingController();
+  return showDialog<MudCatalogEntry>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        final query = search.text.trim().toLowerCase();
+        final visible = query.isEmpty
+            ? entries
+            : entries
+                  .where(
+                    (entry) => '${entry.id} ${entry.label} ${entry.subtitle}'
+                        .toLowerCase()
+                        .contains(query),
+                  )
+                  .toList(growable: false);
+        return MudDialogShell(
+          palette: palette,
+          title: '选择$title',
+          icon: Icons.list_alt_outlined,
+          maxWidth: 560,
+          content: SizedBox(
+            height: visible.length > 8 ? 420 : (visible.length * 48.0 + 92),
+            child: Column(
+              children: [
+                TextField(
+                  controller: search,
+                  autofocus: true,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: '搜索名称或编号',
+                    filled: true,
+                    fillColor: palette.terminal,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: visible.isEmpty
+                      ? Center(
+                          child: Text(
+                            '没有匹配项',
+                            style: TextStyle(color: palette.muted),
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: visible.length,
+                          separatorBuilder: (_, _) =>
+                              Divider(height: 1, color: palette.line),
+                          itemBuilder: (context, index) {
+                            final entry = visible[index];
+                            return ListTile(
+                              dense: true,
+                              enabled: !entry.disabled,
+                              title: Text(entry.label),
+                              subtitle: Text(
+                                entry.subtitle.isEmpty
+                                    ? entry.id
+                                    : '${entry.id} · ${entry.subtitle}',
+                              ),
+                              onTap: entry.disabled
+                                  ? null
+                                  : () => Navigator.of(ctx).pop(entry),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('返回'),
+            ),
+          ],
+        );
+      },
+    ),
+  ).whenComplete(search.dispose);
+}
+
 Future<List<MudCommand>> showMudServerPopupDialog(
   BuildContext context, {
   required MudChromePalette palette,
   required MudPopup popup,
+  MudSnapshot? snapshot,
 }) {
   final inputMarker = popup.text.indexOf(r'$txt#');
   final hasInput = inputMarker >= 0;
@@ -665,6 +827,7 @@ Future<List<MudCommand>> showMudServerPopupDialog(
     for (final field in popup.fields)
       field.id: TextEditingController(text: field.initialValue),
   };
+  final catalogLabels = <String, String>{};
   final hasStructuredFields = popup.fields.isNotEmpty;
   var actionPath = <MudCommand>[];
   return showDialog<List<MudCommand>>(
@@ -695,6 +858,13 @@ Future<List<MudCommand>> showMudServerPopupDialog(
                   height: 1.5,
                 ),
               ),
+              if (popup.kind == 'meridians') ...[
+                const SizedBox(height: 12),
+                _MudMeridianPopupView(
+                  palette: palette,
+                  data: popup.data,
+                ),
+              ],
               if (hasInput) ...[
                 const SizedBox(height: 10),
                 TextField(
@@ -721,54 +891,93 @@ Future<List<MudCommand>> showMudServerPopupDialog(
               if (hasStructuredFields) ...[
                 for (final field in popup.fields) ...[
                   const SizedBox(height: 10),
-                  if (field.kind == 'choice' && field.options.isNotEmpty)
-                    DropdownButtonFormField<String>(
-                      value: fieldControllers[field.id]!.text.isEmpty
-                          ? null
-                          : fieldControllers[field.id]!.text,
-                      items: [
-                        for (final option in field.options)
-                          DropdownMenuItem(
-                            value: option.id,
-                            enabled: !option.disabled,
-                            child: Text(option.label),
+                  Builder(
+                    builder: (context) {
+                      final catalogEntries = _mudCatalogEntries(
+                        snapshot,
+                        key: field.catalogKey,
+                        source: field.source,
+                        query: field.query,
+                      );
+                      if (catalogEntries.isNotEmpty) {
+                        return TextField(
+                          controller: fieldControllers[field.id],
+                          readOnly: true,
+                          onTap: () async {
+                            final selected = await showMudCatalogPicker(
+                              ctx,
+                              palette: palette,
+                              title: field.label,
+                              entries: catalogEntries,
+                            );
+                            if (selected == null) return;
+                            fieldControllers[field.id]!.text = selected.id;
+                            catalogLabels[field.id] = selected.label;
+                            setModalState(() {});
+                          },
+                          decoration: InputDecoration(
+                            labelText: field.label,
+                            helperText:
+                                catalogLabels[field.id] ??
+                                '点击选择${catalogEntries.length}项',
+                            suffixIcon: const Icon(Icons.list_alt_outlined),
+                            filled: true,
+                            fillColor: palette.terminal,
                           ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          fieldControllers[field.id]!.text = value;
-                          setModalState(() {});
-                        }
-                      },
-                      decoration: InputDecoration(
-                        labelText: field.label,
-                        filled: true,
-                        fillColor: palette.terminal,
-                      ),
-                    )
-                  else
-                    TextField(
-                      controller: fieldControllers[field.id],
-                      keyboardType: field.kind == 'number'
-                          ? TextInputType.number
-                          : TextInputType.text,
-                      maxLines: field.kind == 'message' ? 5 : 1,
-                      maxLength: field.maxLength,
-                      obscureText: field.kind == 'password',
-                      onChanged: (_) => setModalState(() {}),
-                      style: TextStyle(
-                        color: palette.ink,
-                        fontFamily: field.kind == 'number' ? 'monospace' : null,
-                      ),
-                      decoration: InputDecoration(
-                        labelText: field.label,
-                        hintText: field.min == null && field.max == null
-                            ? null
-                            : '${field.min ?? ''} 至 ${field.max ?? ''}',
-                        filled: true,
-                        fillColor: palette.terminal,
-                      ),
-                    ),
+                        );
+                      }
+                      if (field.kind == 'choice' && field.options.isNotEmpty) {
+                        return DropdownButtonFormField<String>(
+                          initialValue: fieldControllers[field.id]!.text.isEmpty
+                              ? null
+                              : fieldControllers[field.id]!.text,
+                          items: [
+                            for (final option in field.options)
+                              DropdownMenuItem(
+                                value: option.id,
+                                enabled: !option.disabled,
+                                child: Text(option.label),
+                              ),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) {
+                              fieldControllers[field.id]!.text = value;
+                              setModalState(() {});
+                            }
+                          },
+                          decoration: InputDecoration(
+                            labelText: field.label,
+                            filled: true,
+                            fillColor: palette.terminal,
+                          ),
+                        );
+                      }
+                      return TextField(
+                        controller: fieldControllers[field.id],
+                        keyboardType: field.kind == 'number'
+                            ? TextInputType.number
+                            : TextInputType.text,
+                        maxLines: field.kind == 'message' ? 5 : 1,
+                        maxLength: field.maxLength,
+                        obscureText: field.kind == 'password',
+                        onChanged: (_) => setModalState(() {}),
+                        style: TextStyle(
+                          color: palette.ink,
+                          fontFamily: field.kind == 'number'
+                              ? 'monospace'
+                              : null,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: field.label,
+                          hintText: field.min == null && field.max == null
+                              ? null
+                              : '${field.min ?? ''} 至 ${field.max ?? ''}',
+                          filled: true,
+                          fillColor: palette.terminal,
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ],
               if (!hasConfirmation &&
@@ -948,10 +1157,127 @@ Future<List<MudCommand>> showMudServerPopupDialog(
   });
 }
 
+class _MudMeridianPopupView extends StatelessWidget {
+  const _MudMeridianPopupView({required this.palette, required this.data});
+
+  final MudChromePalette palette;
+  final Map<String, Object?> data;
+
+  @override
+  Widget build(BuildContext context) {
+    final rawMeridians = data['meridians'];
+    final rawBonuses = data['meridianBonuses'];
+    final meridians = rawMeridians is List ? rawMeridians : const [];
+    final bonuses = rawBonuses is List ? rawBonuses : const [];
+    if (meridians.isEmpty && bonuses.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: palette.terminal,
+        border: Border.all(color: palette.line),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '经脉结构',
+            style: TextStyle(
+              color: palette.accent,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final raw in meridians)
+            if (raw is Map) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${raw['name'] ?? '经脉'}',
+                      style: TextStyle(color: palette.ink, fontSize: 12),
+                    ),
+                  ),
+                  Text(
+                    '${raw['opened'] ?? 0}/${raw['total'] ?? 0}',
+                    style: TextStyle(
+                      color: palette.secondary,
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 5,
+                runSpacing: 5,
+                children: [
+                  for (final point in raw['points'] is List
+                      ? raw['points'] as List
+                      : const [])
+                    if (point is Map)
+                      _MudMeridianPoint(
+                        palette: palette,
+                        name: '${point['name'] ?? ''}',
+                        opened: point['opened'] == true,
+                      ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
+          for (final raw in bonuses)
+            if (raw is Map)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '${raw['name'] ?? ''}：${raw['value'] ?? ''}',
+                  style: TextStyle(color: palette.ink, fontSize: 12),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MudMeridianPoint extends StatelessWidget {
+  const _MudMeridianPoint({
+    required this.palette,
+    required this.name,
+    required this.opened,
+  });
+
+  final MudChromePalette palette;
+  final String name;
+  final bool opened;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: opened ? palette.accentSoft : palette.panel,
+        border: Border.all(color: opened ? palette.accent : palette.line),
+        borderRadius: BorderRadius.circular(2),
+      ),
+      child: Text(
+        name,
+        style: TextStyle(
+          color: opened ? palette.accent : palette.muted,
+          fontSize: 11,
+        ),
+      ),
+    );
+  }
+}
+
 Future<List<MudCommand>> showMudCommandInteractionDialog(
   BuildContext context, {
   required MudChromePalette palette,
   required MudCommand command,
+  MudSnapshot? snapshot,
 }) {
   final fields = <MudCommandField>[
     ...?command.popup?.fields,
@@ -976,6 +1302,7 @@ Future<List<MudCommand>> showMudCommandInteractionDialog(
     for (final field in fields)
       field.id: TextEditingController(text: field.initialValue),
   };
+  final catalogLabels = <String, String>{};
   final actions = <MudCommand>[
     ...?command.popup?.actions,
     if (command.task?.start != null)
@@ -1028,7 +1355,48 @@ Future<List<MudCommand>> showMudCommandInteractionDialog(
             ],
             for (final field in fields) ...[
               if (field != fields.first) const SizedBox(height: 9),
-              if (field.kind == 'choice' && field.options.isNotEmpty)
+              if (_mudCatalogEntries(
+                snapshot,
+                key: field.catalogKey,
+                source: field.source,
+                query: field.query,
+              ).isNotEmpty)
+                Builder(
+                  builder: (context) {
+                    final entries = _mudCatalogEntries(
+                      snapshot,
+                      key: field.catalogKey,
+                      source: field.source,
+                      query: field.query,
+                    );
+                    return TextField(
+                      controller: controllers[field.id],
+                      readOnly: true,
+                      onTap: () async {
+                        final selected = await showMudCatalogPicker(
+                          ctx,
+                          palette: palette,
+                          title: field.label,
+                          entries: entries,
+                        );
+                        if (selected == null) return;
+                        controllers[field.id]!.text = selected.id;
+                        catalogLabels[field.id] = selected.label;
+                        setModalState(() {});
+                      },
+                      decoration: InputDecoration(
+                        labelText: field.label,
+                        helperText:
+                            catalogLabels[field.id] ?? '点击选择${entries.length}项',
+                        suffixIcon: const Icon(Icons.list_alt_outlined),
+                        filled: true,
+                        fillColor: palette.terminal,
+                        border: const OutlineInputBorder(),
+                      ),
+                    );
+                  },
+                )
+              else if (field.kind == 'choice' && field.options.isNotEmpty)
                 DropdownButtonFormField<String>(
                   initialValue: controllers[field.id]!.text.isEmpty
                       ? null

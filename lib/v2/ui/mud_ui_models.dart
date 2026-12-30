@@ -796,7 +796,9 @@ List<MudRoomEntity> extractRoomEntities(
       hp: item.hp,
       hpMax: item.hpMax,
       fields: item.fields,
-      actions: _defaultEntityActions(item.id, item.name),
+      actions: item.actions.isEmpty
+          ? _defaultEntityActions(item.id, item.name)
+          : item.actions,
     );
   }
   if (found.isNotEmpty) return found.values.toList(growable: false);
@@ -828,7 +830,13 @@ List<MudRoomEntity> extractRoomEntities(
               for (final entry in item.entries)
                 '${entry.key}': '${entry.value}',
             },
-            actions: _defaultEntityActions(id, name),
+            actions: item['actions'] is List
+                ? [
+                    for (final action in item['actions'] as List)
+                      if (action is Map)
+                        MudCommand.fromJson(Map<String, dynamic>.from(action)),
+                  ]
+                : _defaultEntityActions(id, name),
           );
         }
       }

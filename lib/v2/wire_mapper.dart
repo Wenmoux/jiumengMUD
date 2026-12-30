@@ -292,7 +292,7 @@ class MudProtocolEventMapper {
         ? switch (parser) {
             'stats' || 'status' => MudEventKind.status,
             'commands' || 'shortcuts' => MudEventKind.shortcuts,
-            'popup' || 'dialog' => MudEventKind.popup,
+            'popup' || 'dialog' || 'meridians' => MudEventKind.popup,
             'chat' => MudEventKind.chat,
             'room' => MudEventKind.room,
             'inventory' => MudEventKind.inventory,
@@ -307,6 +307,10 @@ class MudProtocolEventMapper {
         _zjStats(cleanBody, prefixPattern: definition.bodyPrefixPattern),
       );
     }
+    if (parser == 'meridians') {
+      final meridians = _parseMeridianData(cleanBody);
+      if (meridians != null) data.addAll(meridians);
+    }
     fields.addAll(_zjFields(definition, body, cleanBody));
 
     if (parser == 'commands' || parser == 'shortcuts') {
@@ -318,6 +322,9 @@ class MudProtocolEventMapper {
       );
       data['items'] = items;
       data['replace'] = definition.replace;
+      data['catalogKey'] =
+          '${definition.metadata['catalogKey'] ?? definition.code}'.trim();
+      data['catalogEntries'] = items;
       if (kind == MudEventKind.room) {
         data['exits'] = [
           for (final item in items)
@@ -385,6 +392,24 @@ class MudProtocolEventMapper {
   }) {
     final cleanBody = MudAnsiTerminal.stripAnsi(body);
     final commandBody = _preserveZjMenuMarkers(body);
+    if (cleanBody.contains('穴道') || cleanBody.contains('奇经八脉属性')) {
+      final meridians = _parseMeridianData(cleanBody);
+      if (meridians != null) {
+        return [
+          MudEvent(
+            kind: MudEventKind.popup,
+            source: code,
+            text: cleanBody,
+            fields: {'title': '经脉', 'type': 'meridians'},
+            data: {
+              ...meridians,
+              'actions': _legacyZjCommands(code, commandBody),
+            },
+            receivedAt: receivedAt,
+          ),
+        ];
+      }
+    }
     switch (code) {
       case '000':
         return [
@@ -606,18 +631,31 @@ class MudProtocolEventMapper {
             kind: MudEventKind.shortcuts,
             source: code,
             text: '',
-            data: {'replace': code == '008', 'items': items, 'actions': items},
+            data: {
+              'replace': code == '008',
+              'items': items,
+              'actions': items,
+              'catalogKey': 'zj_$code',
+              'catalogEntries': items,
+              'catalogReplace': code == '008',
+            },
             receivedAt: receivedAt,
           ),
         ];
       case '020':
+        final items = _legacyZjCommands(code, commandBody);
         return [
           MudEvent(
             kind: MudEventKind.popup,
             source: code,
             text: cleanBody,
             fields: {'title': code, 'type': code == '020' ? 'menu' : 'dialog'},
-            data: {'actions': _legacyZjCommands(code, commandBody)},
+            data: {
+              'actions': items,
+              'catalogKey': 'zj_$code',
+              'catalogEntries': items,
+              'catalogReplace': true,
+            },
             receivedAt: receivedAt,
           ),
         ];
@@ -736,6 +774,8 @@ class MudProtocolEventMapper {
           data: {
             ...definition.metadata,
             'replace': definition.replace && events.isEmpty,
+            if (definition.metadata['actions'] is List)
+              'actions': definition.metadata['actions'],
           },
           receivedAt: receivedAt,
         ),
@@ -784,6 +824,7 @@ class MudProtocolEventMapper {
       final item = _map(value[index]);
       final name = _string(item['name'] ?? item['label'] ?? item['text']);
       if (name.isEmpty) continue;
+      final rawActions = item['actions'] ?? item['cmds'];
       events.add(
         MudEvent(
           kind: MudEventKind.inventory,
@@ -799,7 +840,10 @@ class MudProtocolEventMapper {
             if (item['category'] != null) 'category': _string(item['category']),
             if (item['location'] != null) 'location': _string(item['location']),
           },
-          data: {'replace': index == 0},
+          data: {
+            'replace': index == 0,
+            if (rawActions is List) 'actions': rawActions,
+          },
           receivedAt: receivedAt,
         ),
       );
@@ -957,6 +1001,60 @@ class MudProtocolEventMapper {
       'name': trimmed.split(RegExp(r'[|,， ]')).first,
       if (numbers.isNotEmpty) 'hp': numbers.first.group(0),
       if (numbers.length > 1) 'hpMax': numbers[1].group(0),
+    };
+  }
+
+  static Map<String, Object?>? _parseMeridianData(String source) {
+    final clean = source
+        .replaceAll(r'$br#', '\n')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (clean.isEmpty) return null;
+
+    final bonuses = <Map<String, Object?>>[];
+    for (final line in source.replaceAll(r'$br#', '\n').split(
+      RegExp(r'\r?\n'),
+    )) {
+      final match = RegExp(r'^\s*([^：:]{2,12})\s*[：:]\s*(.+?)\s*$')
+          .firstMatch(MudAnsiTerminal.stripAnsi(line));
+      if (match == null) continue;
+      final name = match.group(1)!.trim();
+      final value = match.group(2)!.trim();
+      if (name.contains('脉') && value.isNotEmpty) {
+        bonuses.add({'name': name, 'value': value});
+      }
+    }
+    if (clean.contains('奇经八脉属性') && bonuses.isNotEmpty) {
+      return {'meridianBonuses': bonuses};
+    }
+
+    final heading = RegExp(r'[\[【](.+?)[\]】]\s*共\s*(\d+)\s*个穴道')
+        .firstMatch(source);
+    final progress = RegExp(r'已经冲开\s*(\d+)\s*个\s*还有\s*(\d+)\s*个未冲开')
+        .firstMatch(source);
+    if (heading == null || progress == null) return null;
+    final total = int.tryParse(heading.group(2)!);
+    final opened = int.tryParse(progress.group(1)!);
+    if (total == null || opened == null || total < 1 || opened < 0) return null;
+    final body = source.substring(heading.end, progress.start);
+    final points = RegExp(r'([^\s、，,]+?)穴')
+        .allMatches(body)
+        .map((match) => match.group(1)!.trim())
+        .where((value) => value.isNotEmpty)
+        .toList(growable: false);
+    if (points.isEmpty) return null;
+    return {
+      'meridians': [
+        {
+          'name': heading.group(1)!.trim(),
+          'total': total,
+          'opened': opened.clamp(0, total),
+          'points': [
+            for (var index = 0; index < points.length; index++)
+              {'name': points[index], 'opened': index < opened},
+          ],
+        },
+      ],
     };
   }
 

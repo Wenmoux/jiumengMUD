@@ -205,6 +205,7 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
         context,
         palette: MudChromePalette.from(context, widget.theme),
         command: configured!,
+        snapshot: widget.snapshot,
       );
       for (final item in commands) {
         if (item.command.trim().isNotEmpty) _dispatchCommand(item.command);

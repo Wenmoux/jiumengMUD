@@ -36,6 +36,7 @@ class MudInventoryItem {
     this.category = '',
     this.location = 'inventory',
     this.fields = const {},
+    this.actions = const [],
   });
 
   final String id;
@@ -44,6 +45,7 @@ class MudInventoryItem {
   final String category;
   final String location;
   final Map<String, String> fields;
+  final List<MudCommand> actions;
 }
 
 class MudChatMessage {
@@ -60,6 +62,63 @@ class MudChatMessage {
   final DateTime? receivedAt;
 }
 
+class MudCatalogEntry {
+  const MudCatalogEntry({
+    required this.id,
+    required this.label,
+    this.subtitle = '',
+    this.kind = '',
+    this.command,
+    this.disabled = false,
+    this.fields = const {},
+  });
+
+  final String id;
+  final String label;
+  final String subtitle;
+  final String kind;
+  final String? command;
+  final bool disabled;
+  final Map<String, String> fields;
+
+  factory MudCatalogEntry.fromJson(Object? raw) {
+    if (raw is! Map) {
+      final value = '$raw'.trim();
+      return MudCatalogEntry(id: value, label: value);
+    }
+    final id =
+        '${raw['id'] ?? raw['key'] ?? raw['value'] ?? raw['name'] ?? raw['label'] ?? ''}'
+            .trim();
+    final label =
+        '${raw['label'] ?? raw['name'] ?? raw['text'] ?? raw['value'] ?? id}'
+            .trim();
+    return MudCatalogEntry(
+      id: id.isEmpty ? label : id,
+      label: label.isEmpty ? id : label,
+      subtitle: '${raw['subtitle'] ?? raw['detail'] ?? raw['status'] ?? ''}'
+          .trim(),
+      kind: '${raw['kind'] ?? raw['type'] ?? ''}'.trim(),
+      command: raw['command'] == null ? null : '${raw['command']}',
+      disabled: raw['disabled'] == true,
+      fields: {
+        for (final entry in raw.entries)
+          if (entry.key is String && entry.value != null)
+            '${entry.key}': '${entry.value}',
+      },
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    if (subtitle.isNotEmpty) 'subtitle': subtitle,
+    if (kind.isNotEmpty) 'kind': kind,
+    if (command != null) 'command': command,
+    if (disabled) 'disabled': true,
+    if (fields.isNotEmpty) 'fields': fields,
+  };
+}
+
 class MudPopup {
   const MudPopup({
     required this.id,
@@ -73,6 +132,7 @@ class MudPopup {
     this.quantityInitial = 1,
     this.fields = const [],
     this.options = const [],
+    this.data = const {},
   });
 
   final String id;
@@ -86,6 +146,7 @@ class MudPopup {
   final int quantityInitial;
   final List<MudPopupField> fields;
   final List<MudPopupOption> options;
+  final Map<String, Object?> data;
 }
 
 class MudPopupField {
@@ -99,6 +160,9 @@ class MudPopupField {
     this.min,
     this.max,
     this.maxLength = 500,
+    this.catalogKey = '',
+    this.query = '',
+    this.source = '',
   });
 
   final String id;
@@ -110,6 +174,9 @@ class MudPopupField {
   final int? min;
   final int? max;
   final int maxLength;
+  final String catalogKey;
+  final String query;
+  final String source;
 }
 
 class MudPopupOption {
@@ -137,6 +204,7 @@ class MudRoomEntitySnapshot {
     this.hp,
     this.hpMax,
     this.fields = const {},
+    this.actions = const [],
   });
 
   final String id;
@@ -148,6 +216,7 @@ class MudRoomEntitySnapshot {
   final String? hp;
   final String? hpMax;
   final Map<String, String> fields;
+  final List<MudCommand> actions;
 }
 
 class MudRoomSnapshot {
@@ -175,6 +244,7 @@ class MudSnapshot {
     this.events = const [],
     this.room,
     this.roomEntities = const [],
+    this.catalogs = const {},
     this.mapData,
     this.revision = 0,
   });
@@ -186,6 +256,7 @@ class MudSnapshot {
   static const maxInventory = 5000;
   static const maxQuickCommands = 500;
   static const maxRoomEntities = 500;
+  static const maxCatalogEntries = 5000;
 
   final Map<String, String> attributes;
   final List<MudInventoryItem> inventory;
@@ -196,6 +267,7 @@ class MudSnapshot {
   final List<MudEvent> events;
   final MudRoomSnapshot? room;
   final List<MudRoomEntitySnapshot> roomEntities;
+  final Map<String, List<MudCatalogEntry>> catalogs;
   final Map<String, Object?>? mapData;
   final int revision;
 
@@ -213,6 +285,7 @@ class MudSnapshot {
     List<MudEvent>? nextEvents;
     MudRoomSnapshot? nextRoom = room;
     List<MudRoomEntitySnapshot>? nextEntities;
+    Map<String, List<MudCatalogEntry>>? nextCatalogs;
     Map<String, Object?>? nextMapData = mapData == null
         ? null
         : Map<String, Object?>.from(mapData!);
@@ -228,8 +301,60 @@ class MudSnapshot {
         nextQuickCommands ??= List<MudCommand>.of(quickCommands);
     List<MudRoomEntitySnapshot> mutableEntities() =>
         nextEntities ??= List<MudRoomEntitySnapshot>.of(roomEntities);
+    Map<String, List<MudCatalogEntry>> mutableCatalogs() => nextCatalogs ??= {
+      for (final entry in catalogs.entries)
+        entry.key: List<MudCatalogEntry>.of(entry.value),
+    };
+
+    void applyCatalog(MudEvent event) {
+      final rawKey = event.data['catalogKey'] ?? event.data['catalog'];
+      final key = rawKey == null ? '' : '$rawKey'.trim();
+      if (key.isEmpty) return;
+      final target = mutableCatalogs();
+      final entries = List<MudCatalogEntry>.of(target[key] ?? const []);
+      if (event.data['catalogReplace'] == true ||
+          event.data['catalogEmpty'] == true) {
+        entries.clear();
+      }
+      final rawEntries = event.data['catalogEntries'] ?? event.data['entries'];
+      if (rawEntries is List) {
+        for (final raw in rawEntries) {
+          final entry = MudCatalogEntry.fromJson(raw);
+          if (entry.id.isEmpty || entry.label.isEmpty) continue;
+          entries.removeWhere((item) => item.id == entry.id);
+          entries.add(entry);
+        }
+      } else {
+        final id = '${event.fields['id'] ?? event.fields['key'] ?? ''}'.trim();
+        final label =
+            '${event.fields['name'] ?? event.fields['label'] ?? event.text}'
+                .trim();
+        if (id.isNotEmpty && label.isNotEmpty) {
+          entries.removeWhere((item) => item.id == id);
+          entries.add(
+            MudCatalogEntry(
+              id: id,
+              label: label,
+              subtitle:
+                  event.fields['subtitle'] ??
+                  event.fields['detail'] ??
+                  event.fields['status'] ??
+                  '',
+              kind: event.fields['kind'] ?? event.fields['type'] ?? '',
+              command: event.fields['command'],
+              fields: event.fields,
+            ),
+          );
+        }
+      }
+      if (entries.length > maxCatalogEntries) {
+        entries.removeRange(0, entries.length - maxCatalogEntries);
+      }
+      target[key] = entries;
+    }
 
     for (final event in incomingEvents) {
+      applyCatalog(event);
       if (event.kind == MudEventKind.status ||
           event.kind == MudEventKind.attribute) {
         mutableAttributes().addAll(event.fields);
@@ -259,6 +384,13 @@ class MudSnapshot {
           category: event.fields['category'] ?? '',
           location: event.fields['location'] ?? 'inventory',
           fields: UnmodifiableMapView(Map<String, String>.from(event.fields)),
+          actions: [
+            for (final raw in event.data['actions'] is List
+                ? event.data['actions'] as List
+                : const [])
+              if (raw is Map)
+                MudCommand.fromJson(Map<String, dynamic>.from(raw)),
+          ],
         );
         if (event.data['replace'] == true) target.clear();
         target.removeWhere((current) => current.id == item.id);
@@ -297,6 +429,13 @@ class MudSnapshot {
                 int.tryParse('${event.data['quantityInitial'] ?? 1}') ?? 1,
             fields: _popupFields(event.data['fields']),
             options: _popupOptions(event.data['options']),
+            data: {
+              for (final entry in event.data.entries)
+                if (entry.key != 'actions' &&
+                    entry.key != 'fields' &&
+                    entry.key != 'options')
+                  entry.key: entry.value,
+            },
           ),
         );
       }
@@ -363,6 +502,13 @@ class MudSnapshot {
               hp: raw['hp']?.toString(),
               hpMax: raw['hpMax']?.toString(),
               fields: fields,
+              actions: [
+                for (final action in raw['actions'] is List
+                    ? raw['actions'] as List
+                    : const [])
+                  if (action is Map)
+                    MudCommand.fromJson(Map<String, dynamic>.from(action)),
+              ],
             ),
           );
         }
@@ -403,6 +549,7 @@ class MudSnapshot {
               if (hp.isNotEmpty) 'hp': hp,
               if (hpMax.isNotEmpty) 'hpMax': hpMax,
             },
+            actions: old.actions,
           );
         }
       }
@@ -441,6 +588,12 @@ class MudSnapshot {
       roomEntities: nextEntities == null
           ? roomEntities
           : _boundedList(nextEntities!, maxRoomEntities),
+      catalogs: nextCatalogs == null
+          ? catalogs
+          : Map<String, List<MudCatalogEntry>>.unmodifiable({
+              for (final entry in nextCatalogs!.entries)
+                entry.key: List<MudCatalogEntry>.unmodifiable(entry.value),
+            }),
       mapData: nextMapData,
       revision: revision + 1,
     );
@@ -462,6 +615,7 @@ class MudSnapshot {
       ], maxEvents),
       room: room,
       roomEntities: roomEntities,
+      catalogs: catalogs,
       mapData: mapData,
       revision: revision + 1,
     );
@@ -484,6 +638,9 @@ List<MudPopupField> _popupFields(Object? value) {
           maxLength: raw['maxLength'] is num
               ? (raw['maxLength'] as num).toInt()
               : 500,
+          catalogKey: '${raw['catalogKey'] ?? raw['catalog'] ?? ''}'.trim(),
+          query: '${raw['query'] ?? ''}'.trim(),
+          source: '${raw['source'] ?? ''}'.trim(),
           options: _popupOptions(raw['options']),
         ),
   ];

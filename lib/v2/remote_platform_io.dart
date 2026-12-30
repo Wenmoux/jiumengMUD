@@ -278,7 +278,12 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
     var includeQuickCommands = false;
     var includeChats = false;
     var includePopups = false;
+    var includeCatalogs = false;
     for (final event in frame.events) {
+      if (event.data['catalogKey'] != null ||
+          event.data['catalogEntries'] != null) {
+        includeCatalogs = true;
+      }
       switch (event.kind) {
         case MudEventKind.room:
           includeRoom = true;
@@ -339,6 +344,12 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           if (event.kind == MudEventKind.popup) _popupJson(event),
       ];
     }
+    if (includeCatalogs) {
+      payload['catalogs'] = {
+        for (final entry in snapshot.catalogs.entries)
+          entry.key: [for (final item in entry.value) item.toJson()],
+      };
+    }
     return payload;
   }
 
@@ -356,9 +367,28 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           {'text': line.text, 'raw': line.raw},
       ],
       'room': _roomJson(snapshot),
+      'roomEntities': [
+        for (final item in snapshot.roomEntities)
+          {
+            'id': item.id,
+            'name': item.name,
+            'kind': item.kind,
+            'status': item.status,
+            'isSelf': item.isSelf,
+            'hostile': item.hostile,
+            'hp': item.hp,
+            'hpMax': item.hpMax,
+            'fields': item.fields,
+            'actions': [for (final action in item.actions) action.toJson()],
+          },
+      ],
       'attributes': snapshot.attributes,
       'inventory': [..._inventoryJson(snapshot)],
       'quickCommands': _quickCommandsJson(snapshot, session),
+      'catalogs': {
+        for (final entry in snapshot.catalogs.entries)
+          entry.key: [for (final item in entry.value) item.toJson()],
+      },
       'chats': [
         for (final chat in snapshot.chats)
           {'channel': chat.channel, 'sender': chat.sender, 'text': chat.text},
@@ -386,6 +416,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
         'name': item.name,
         'count': item.count,
         'category': item.category,
+        'actions': [for (final action in item.actions) action.toJson()],
       },
   ];
 
@@ -406,6 +437,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
             'name': item.name,
             'count': item.count,
             'category': item.category,
+            'actions': [for (final action in item.actions) action.toJson()],
           },
     ];
   }
@@ -435,6 +467,8 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
     'title': event.fields['title'] ?? event.source,
     'text': event.fields['text'] ?? event.text,
     'kind': event.fields['type'] ?? 'info',
+    if (event.data['fields'] is List) 'fields': event.data['fields'],
+    if (event.data['options'] is List) 'options': event.data['options'],
     'actions': [
       if (event.data['actions'] is List)
         for (final item in event.data['actions'] as List)
@@ -474,6 +508,32 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           if (popup.cancelCommand != null) 'cancelCommand': popup.cancelCommand,
           'quantity': popup.quantity,
           'quantityInitial': popup.quantityInitial,
+           'data': popup.data,
+          'fields': [
+            for (final field in popup.fields)
+              {
+                'id': field.id,
+                'label': field.label,
+                'kind': field.kind,
+                'required': field.required,
+                'initialValue': field.initialValue,
+                'min': field.min,
+                'max': field.max,
+                'maxLength': field.maxLength,
+                'catalogKey': field.catalogKey,
+                'query': field.query,
+                'source': field.source,
+                'options': [
+                  for (final option in field.options)
+                    {
+                      'id': option.id,
+                      'label': option.label,
+                      'command': option.command,
+                      'disabled': option.disabled,
+                    },
+                ],
+              },
+          ],
           'actions': [for (final action in popup.actions) action.toJson()],
         },
     ];

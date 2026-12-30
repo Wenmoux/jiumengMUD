@@ -463,6 +463,9 @@ class MudCommandField {
     this.min,
     this.max,
     this.maxLength = 500,
+    this.catalogKey = '',
+    this.query = '',
+    this.source = '',
   });
 
   final String id;
@@ -475,6 +478,9 @@ class MudCommandField {
   final int? min;
   final int? max;
   final int maxLength;
+  final String catalogKey;
+  final String query;
+  final String source;
 
   factory MudCommandField.fromJson(Map<String, dynamic> json) {
     return MudCommandField(
@@ -491,6 +497,9 @@ class MudCommandField {
       min: json['min'] is num ? (json['min'] as num).toInt() : null,
       max: json['max'] is num ? (json['max'] as num).toInt() : null,
       maxLength: _boundedInt(json['maxLength'], 500, 1, 10000),
+      catalogKey: _text(json['catalogKey'] ?? json['catalog']).trim(),
+      query: _text(json['query']).trim(),
+      source: _text(json['source']).trim(),
     );
   }
 
@@ -506,6 +515,9 @@ class MudCommandField {
     if (min != null) 'min': min,
     if (max != null) 'max': max,
     if (maxLength != 500) 'maxLength': maxLength,
+    if (catalogKey.isNotEmpty) 'catalogKey': catalogKey,
+    if (query.isNotEmpty) 'query': query,
+    if (source.isNotEmpty) 'source': source,
   };
 }
 
@@ -1396,7 +1408,10 @@ Map<String, dynamic> _normalizeLegacyAnsiAdapter(Map<String, dynamic> source) {
     String? fallbackCommand,
     List<Map<String, Object?>> popupActions = const [],
   }) {
-    final command = _text(definition['template'], fallbackCommand ?? label).trim();
+    final command = _text(
+      definition['template'],
+      fallbackCommand ?? label,
+    ).trim();
     final parameters = _objectList(definition['parameters']);
     final fields = [
       for (final parameter in parameters)
@@ -1455,8 +1470,7 @@ Map<String, dynamic> _normalizeLegacyAnsiAdapter(Map<String, dynamic> source) {
         definition,
         group: group,
         fallbackCommand: normalized,
-      )
-        ..['id'] = 'legacy_${commands.length + 1}',
+      )..['id'] = 'legacy_${commands.length + 1}',
     );
   }
 
@@ -1528,7 +1542,9 @@ Map<String, dynamic> _normalizeLegacyAnsiAdapter(Map<String, dynamic> source) {
               : 2,
           'allowedCommands': _stringList(ref['allowedCommands']),
           'commandDeclarations': {
-            for (final declaration in _objectMap(ref['commandDeclarations']).entries)
+            for (final declaration in _objectMap(
+              ref['commandDeclarations'],
+            ).entries)
               declaration.key: [
                 for (final item in _objectList(declaration.value))
                   if (item is Map)
@@ -1545,7 +1561,10 @@ Map<String, dynamic> _normalizeLegacyAnsiAdapter(Map<String, dynamic> source) {
         convertedParsers.add({
           'id': _text(entry.key, 'legacy_sections'),
           'kind': 'shortcuts',
-          'pattern': _text(parser['requirePattern'], _text(parser['headingPattern'])),
+          'pattern': _text(
+            parser['requirePattern'],
+            _text(parser['headingPattern']),
+          ),
           'metadata': {
             'legacySections': true,
             'headingPattern': _text(parser['headingPattern']),
@@ -1585,10 +1604,7 @@ Map<String, dynamic> _normalizeLegacyAnsiAdapter(Map<String, dynamic> source) {
       for (final item in numberedSources.entries) {
         final source = _objectMap(item.value);
         final parameter = _text(source['parameter'], '编号');
-        final command = item.key.replaceAll(
-          RegExp(r'<[^>]+>'),
-          '{$parameter}',
-        );
+        final command = item.key.replaceAll(RegExp(r'<[^>]+>'), '{$parameter}');
         addCommand(
           item.key,
           command,
@@ -1629,12 +1645,7 @@ Map<String, dynamic> _normalizeLegacyAnsiAdapter(Map<String, dynamic> source) {
                 'optional': true,
               },
           ];
-          addCommand(
-            raw,
-            command,
-            confirm: true,
-            parameters: parameters,
-          );
+          addCommand(raw, command, confirm: true, parameters: parameters);
         }
       }
       continue;
@@ -1654,7 +1665,8 @@ Map<String, dynamic> _normalizeLegacyAnsiAdapter(Map<String, dynamic> source) {
     convertedParsers.add({
       'id': id,
       'kind': kind == 'rows'
-          ? (_text(entry.key).contains(RegExp(r'bag|item|inventory|roster|shop'))
+          ? (_text(entry.key)
+                    .contains(RegExp(r'bag|item|inventory|roster|shop'))
                 ? 'inventory'
                 : 'attribute')
           : 'status',
@@ -1683,20 +1695,13 @@ Map<String, dynamic> _normalizeLegacyAnsiAdapter(Map<String, dynamic> source) {
         final item = _objectMap(rawCommand);
         final command = _text(item['command']).trim();
         if (command.isEmpty || command.startsWith('_ansi_group')) continue;
-        final converted = legacyCommand(
-          _text(item['name'], command),
-          {'template': command},
-          group: _text(menu['name'], '旧梦适配'),
-        );
+        final converted = legacyCommand(_text(item['name'], command), {
+          'template': command,
+        }, group: _text(menu['name'], '旧梦适配'));
         menuCommands.add(converted);
         final signature = jsonEncode({'command': command, 'menu': menu['id']});
         if (commandIds.add(signature)) {
-          commands.add(
-            {
-              ...converted,
-              'id': 'legacy_${commands.length + 1}',
-            },
-          );
+          commands.add({...converted, 'id': 'legacy_${commands.length + 1}'});
         }
       }
       if (menuCommands.isNotEmpty) {
@@ -1772,7 +1777,10 @@ Map<String, dynamic> _normalizeLegacyAnsiAdapter(Map<String, dynamic> source) {
         group: '旧梦适配',
         popupActions: actions,
       );
-      final signature = jsonEncode({'command': convertedTemplate, 'rule': rule['id']});
+      final signature = jsonEncode({
+        'command': convertedTemplate,
+        'rule': rule['id'],
+      });
       if (commandIds.add(signature)) {
         commands.add({...converted, 'id': 'legacy_${commands.length + 1}'});
       }

@@ -566,11 +566,8 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
     if (_accountRosterVisible && !_customFormOpen) {
       return _buildRealmRoster(palette);
     }
-    if (!_directDirectory && !_customFormOpen) {
-      return _buildAccountEntryPage(palette);
-    }
     if (_accountCenter && !_customFormOpen) {
-      return _buildAccountEntryPage(palette);
+      return _buildCustomBrowserPage(palette);
     }
     if (!_customFormOpen) {
       return _buildCustomBrowserPage(palette);
@@ -679,55 +676,6 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
                     Expanded(flex: 5, child: browser),
                     const SizedBox(width: 12),
                     Expanded(flex: 4, child: detail),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAccountEntryPage(MudChromePalette palette) {
-    return MudEntryLandscape(
-      child: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final narrow = constraints.maxWidth < 820;
-            final page = _register ? 'register' : 'login';
-            final detail = _buildAccountCenterDetail(palette, null);
-            if (narrow) {
-              return SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      height: _register ? 62 : 104,
-                      child: MudEntryCover(wide: false, page: page),
-                    ),
-                    const SizedBox(height: 12),
-                    detail,
-                  ],
-                ),
-              );
-            }
-            return SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: constraints.maxHeight - 40,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: MudEntryCover(wide: true, page: page),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(flex: 6, child: detail),
                   ],
                 ),
               ),
