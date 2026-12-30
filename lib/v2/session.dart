@@ -66,6 +66,7 @@ class MudSessionEngine {
         _phase == MudSessionPhase.connecting) {
       return;
     }
+    _wire.reset();
     _setPhase(MudSessionPhase.connecting);
     final selected = transport ?? _transportForProfile();
     _transport = selected;
@@ -78,6 +79,7 @@ class MudSessionEngine {
       onDone: () {
         if (_phase != MudSessionPhase.closed &&
             _phase != MudSessionPhase.closing) {
+          _finishPendingInput();
           _setPhase(MudSessionPhase.idle);
         }
       },
@@ -127,54 +129,7 @@ class MudSessionEngine {
     _ensureOpen();
     if (bytes.isEmpty) return;
     final now = receivedAt ?? DateTime.now();
-    for (final wireFrame in _wire.push(bytes, receivedAt: now)) {
-      for (final response in wireFrame.responses) {
-        unawaited(
-          _sendBytes(response).catchError((error) {
-            if (!_errors.isClosed) _errors.add(error);
-          }),
-        );
-      }
-
-      final isText = wireFrame.kind == MudWireFrameKind.text;
-      final text = isText ? wireFrame.text : wireFrame.displayText;
-      final cleanText = isText
-          ? MudAnsiTerminal.stripAnsi(wireFrame.text)
-          : wireFrame.cleanText;
-      final lines = text.isEmpty
-          ? const <MudTerminalLine>[]
-          : _terminal.append(text);
-      final parseResult = isText
-          ? _parser.parseWithTrace(cleanText, receivedAt: now)
-          : null;
-      final events = parseResult?.events ?? wireFrame.events;
-      if (lines.isEmpty && events.isEmpty) {
-        _recordDiagnostic(
-          bytes,
-          wireFrame,
-          parseResult: parseResult,
-          snapshotRevision: _snapshot.revision,
-        );
-        continue;
-      }
-      _snapshot = _snapshot.apply(events, lines: lines);
-      _recordDiagnostic(
-        bytes,
-        wireFrame,
-        parseResult: parseResult,
-        snapshotRevision: _snapshot.revision,
-      );
-      _frames.add(
-        MudFrame(
-          text: text,
-          cleanText: cleanText,
-          events: events,
-          lines: lines,
-          snapshot: _snapshot,
-          receivedAt: now,
-        ),
-      );
-    }
+    _consumeWireFrames(_wire.push(bytes, receivedAt: now), bytes, now);
   }
 
   void clearDiagnostics() {
@@ -210,6 +165,7 @@ class MudSessionEngine {
     _setPhase(MudSessionPhase.closing);
     await _incoming?.cancel();
     _incoming = null;
+    _finishPendingInput();
     await _transport?.close();
     _transport = null;
     _setPhase(MudSessionPhase.closed);
@@ -243,6 +199,79 @@ class MudSessionEngine {
       _diagnosticHistory.removeRange(0, _diagnosticHistory.length - 200);
     }
     if (!_diagnostics.isClosed) _diagnostics.add(diagnostic);
+  }
+
+  void _consumeWireFrames(
+    Iterable<MudWireFrame> frames,
+    Uint8List input,
+    DateTime receivedAt,
+  ) {
+    for (final wireFrame in frames) {
+      for (final response in wireFrame.responses) {
+        unawaited(
+          _sendBytes(response).catchError((error) {
+            if (!_errors.isClosed) _errors.add(error);
+          }),
+        );
+      }
+
+      final isText = wireFrame.kind == MudWireFrameKind.text;
+      final text = isText ? wireFrame.text : wireFrame.displayText;
+      final cleanText = isText
+          ? MudAnsiTerminal.stripAnsi(wireFrame.text)
+          : wireFrame.cleanText;
+      final lines = text.isEmpty
+          ? const <MudTerminalLine>[]
+          : _terminal.append(text);
+      final parseResult = isText
+          ? _parser.parseWithTrace(cleanText, receivedAt: receivedAt)
+          : null;
+      final events = parseResult?.events ?? wireFrame.events;
+      if (lines.isEmpty && events.isEmpty) {
+        _recordDiagnostic(
+          input,
+          wireFrame,
+          parseResult: parseResult,
+          snapshotRevision: _snapshot.revision,
+        );
+        continue;
+      }
+      _snapshot = _snapshot.apply(events, lines: lines);
+      _recordDiagnostic(
+        input,
+        wireFrame,
+        parseResult: parseResult,
+        snapshotRevision: _snapshot.revision,
+      );
+      _frames.add(
+        MudFrame(
+          text: text,
+          cleanText: cleanText,
+          events: events,
+          lines: lines,
+          snapshot: _snapshot,
+          receivedAt: receivedAt,
+        ),
+      );
+    }
+  }
+
+  void _finishPendingInput() {
+    final now = DateTime.now();
+    _consumeWireFrames(_wire.finish(receivedAt: now), Uint8List(0), now);
+    final lines = _terminal.finish();
+    if (lines.isEmpty) return;
+    _snapshot = _snapshot.apply(const [], lines: lines);
+    _frames.add(
+      MudFrame(
+        text: lines.map((line) => line.text).join('\n'),
+        cleanText: lines.map((line) => line.text).join('\n'),
+        events: const [],
+        lines: lines,
+        snapshot: _snapshot,
+        receivedAt: now,
+      ),
+    );
   }
 
   MudTransport _transportForProfile() {

@@ -267,6 +267,9 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
                       panels: existing?.panels ?? const [],
                       automations: existing?.automations ?? const [],
                       plugins: existing?.plugins ?? const [],
+                      connectCommands: existing?.connectCommands ?? const [],
+                      zjMappings: existing?.zjMappings ?? const {},
+                      metadata: existing?.metadata ?? const {},
                       workbench:
                           existing?.workbench ?? const MudWorkbenchDefinition(),
                       layout: existing?.layout ?? const MudLayoutDefinition(),
@@ -292,16 +295,8 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
   }
 
   void _exportProfile(MudServerProfile profile) {
-    final json = const JsonEncoder.withIndent('  ').convert({
-      'id': profile.id,
-      'name': profile.name,
-      'protocol': profile.protocol.name,
-      'transport': profile.transport.name,
-      'encoding': profile.encoding.name,
-      'lineEnding': profile.lineEnding.name,
-      'endpoint': profile.endpoint.toJson(),
-      'commands': [for (final c in profile.commands) c.toJson()],
-    });
+    final json = const JsonEncoder.withIndent('  ')
+        .convert(encodeMudServerProfile(profile));
     Clipboard.setData(ClipboardData(text: json));
     showMudResultDialog(
       context,

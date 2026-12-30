@@ -70,7 +70,8 @@ class MudWireFrame {
 }
 
 class MudWireParser {
-  MudWireParser(this.profile) : _decoder = decoderFor(profile.encoding);
+  MudWireParser(this.profile)
+    : _decoder = MudIncrementalTextDecoder(decoderFor(profile.encoding));
 
   static const _iac = 255;
   static const _will = 251;
@@ -82,7 +83,7 @@ class MudWireParser {
   static const _gmcp = 201;
 
   final MudServerProfile profile;
-  final MudTextDecoder _decoder;
+  final MudIncrementalTextDecoder _decoder;
   final _pendingBytes = <int>[];
   final _textFramer = _MudWireTextFramer();
 
@@ -109,7 +110,7 @@ class MudWireParser {
 
     void flushPlain() {
       if (plain.isEmpty) return;
-      final text = _decoder.decode(Uint8List.fromList(plain));
+      final text = _decoder.add(Uint8List.fromList(plain));
       plain.clear();
       addGenerated(
         _textFramer.push(
@@ -178,6 +179,35 @@ class MudWireParser {
       ..clear()
       ..addAll(remaining);
     return List.unmodifiable(frames);
+  }
+
+  /// Flushes a decoder and text framer when a connection closes.
+  ///
+  /// A server can close immediately after sending a prompt without a newline.
+  /// The final partial character and prompt must still reach the snapshot.
+  List<MudWireFrame> finish({DateTime? receivedAt}) {
+    final now = receivedAt ?? DateTime.now();
+    final frames = <MudWireFrame>[];
+    final text = _decoder.finish();
+    if (text.isNotEmpty) {
+      frames.addAll(
+        _textFramer.push(
+          text,
+          protocol: profile.protocol,
+          profile: profile,
+          receivedAt: now,
+        ),
+      );
+    }
+    frames.addAll(_textFramer.finish(profile: profile, receivedAt: now));
+    _pendingBytes.clear();
+    return List.unmodifiable(frames);
+  }
+
+  void reset() {
+    _pendingBytes.clear();
+    _textFramer.reset();
+    _decoder.reset();
   }
 
   int _findSubNegotiationEnd(int start) {
@@ -299,6 +329,18 @@ class _MudWireTextFramer {
     }
     return frames;
   }
+
+  List<MudWireFrame> finish({
+    required MudServerProfile profile,
+    required DateTime receivedAt,
+  }) {
+    if (_pending.isEmpty) return const [];
+    final value = _pending;
+    _pending = '';
+    return [_frameForText(value, profile.protocol, profile, receivedAt)];
+  }
+
+  void reset() => _pending = '';
 
   int _firstNonWhitespace(String value) {
     for (var index = 0; index < value.length; index++) {

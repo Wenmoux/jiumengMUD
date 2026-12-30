@@ -5,6 +5,7 @@ export 'diagnostics.dart';
 export 'events.dart';
 export 'parser.dart';
 export 'plugins.dart';
+export 'profile_json.dart';
 export 'profile_validator.dart';
 export 'protocol.dart';
 export 'regex.dart';

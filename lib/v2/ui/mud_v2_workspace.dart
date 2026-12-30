@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import '../diagnostics.dart';
 import '../events.dart';
 import '../protocol.dart';
+import '../profile_json.dart';
 import '../session.dart';
 import '../update.dart';
 import 'mud_ansi_text.dart';
