@@ -89,6 +89,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   Timer? _inactiveRefreshTimer;
   bool _inactiveRefreshPending = false;
   bool _loading = true;
+  final _workspaceRevision = ValueNotifier<int>(0);
 
   _MudSessionEntry? get _activeSession =>
       _activeSessionId == null ? null : _sessions[_activeSessionId];
@@ -103,6 +104,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   @override
   void dispose() {
     _inactiveRefreshTimer?.cancel();
+    _workspaceRevision.dispose();
     for (final session in _sessions.values) {
       unawaited(session.disposeRuntime());
     }
@@ -320,7 +322,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     entry.refreshQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       entry.refreshQueued = false;
-      if (mounted) setState(() {});
+      if (mounted) _workspaceRevision.value++;
     });
   }
 
@@ -628,7 +630,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     final entry = _sessions[id];
     if (entry == null) return;
     entry.error = message;
-    if (mounted && _activeSessionId == id) setState(() {});
+    if (mounted && _activeSessionId == id) _workspaceRevision.value++;
   }
 
   void _createStartupError(String message) {
@@ -745,7 +747,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           room: entry.snapshot.room,
           revision: entry.snapshot.revision + 1,
         );
-        setState(() {});
+        _workspaceRevision.value++;
       },
       onClearChat: () {
         final entry = _activeSession;
@@ -761,7 +763,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           room: entry.snapshot.room,
           revision: entry.snapshot.revision + 1,
         );
-        setState(() {});
+        _workspaceRevision.value++;
       },
       onClearLogs: () => _activeSession?.tracker.clearLogs(),
       onClearDiagnostics: () {
@@ -769,7 +771,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         if (entry == null) return;
         entry.engine.clearDiagnostics();
         entry.diagnostics = const [];
-        if (mounted) setState(() {});
+        if (mounted) _workspaceRevision.value++;
       },
       onToggleRule: (ruleId, enabled) {
         final entry = _activeSession;
@@ -986,7 +988,6 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           : const Color(0xff315f58),
       brightness: dark ? Brightness.dark : Brightness.light,
     );
-    final active = _activeSession;
     final shape3 = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(3),
     );
@@ -1010,31 +1011,39 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       home: Scaffold(
         body: _loading
             ? const Center(child: CircularProgressIndicator())
-            : MudV2Workspace(
-                snapshot: active?.snapshot ?? const MudSnapshot(),
-                profile: active?.profile,
-                profiles: _profiles,
-                phase: active?.phase ?? MudSessionPhase.idle,
-                mode: _mode,
-                theme: _theme,
-                settings: _settings,
-                runtime: active?.tracker.view ?? const MudSessionRuntimeView(),
-                diagnostics: active?.diagnostics ?? const [],
-                remote: _remoteSnapshot(),
-                actions: _buildActions(),
-                error: active?.error,
-                sessions: _workspaceSessions(),
-                onCommand: (command) => unawaited(_dispatchCommand(command)),
-                onConnect: active == null
-                    ? null
-                    : () => unawaited(_connectEntry(active)),
-                onDisconnect: active == null
-                    ? null
-                    : () => unawaited(_disconnectEntry(active)),
-                onModeChanged: (mode) => setState(() => _mode = mode),
-                onThemeChanged: (theme) {
-                  setState(() => _theme = theme);
-                  _updateSettings(_settings.copyWith(defaultTheme: theme));
+            : ValueListenableBuilder<int>(
+                valueListenable: _workspaceRevision,
+                builder: (context, _, _) {
+                  final current = _activeSession;
+                  return MudV2Workspace(
+                    snapshot: current?.snapshot ?? const MudSnapshot(),
+                    profile: current?.profile,
+                    profiles: _profiles,
+                    phase: current?.phase ?? MudSessionPhase.idle,
+                    mode: _mode,
+                    theme: _theme,
+                    settings: _settings,
+                    runtime:
+                        current?.tracker.view ?? const MudSessionRuntimeView(),
+                    diagnostics: current?.diagnostics ?? const [],
+                    remote: _remoteSnapshot(),
+                    actions: _buildActions(),
+                    error: current?.error,
+                    sessions: _workspaceSessions(),
+                    onCommand: (command) =>
+                        unawaited(_dispatchCommand(command)),
+                    onConnect: current == null
+                        ? null
+                        : () => unawaited(_connectEntry(current)),
+                    onDisconnect: current == null
+                        ? null
+                        : () => unawaited(_disconnectEntry(current)),
+                    onModeChanged: (mode) => setState(() => _mode = mode),
+                    onThemeChanged: (theme) {
+                      setState(() => _theme = theme);
+                      _updateSettings(_settings.copyWith(defaultTheme: theme));
+                    },
+                  );
                 },
               ),
       ),
