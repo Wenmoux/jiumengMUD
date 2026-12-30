@@ -399,19 +399,149 @@ class _NativeMiniMap extends StatelessWidget {
   String? _matchExit(List<String> exits, List<String> aliases) {
     for (final exit in exits) {
       final lower = exit.trim().toLowerCase();
-      if (aliases.contains(lower)) return exit;
+      if (aliases.any((alias) => alias.trim().toLowerCase() == lower)) {
+        return exit;
+      }
     }
     return null;
+  }
+
+  List<MudDirectionDefinition> _directions() {
+    final rawConfigured =
+        profile?.workbench.directions ?? const <MudDirectionDefinition>[];
+    if (rawConfigured.isNotEmpty) {
+      return [
+        for (final direction in rawConfigured)
+          if (direction.visible) direction,
+      ];
+    }
+    return const [
+      MudDirectionDefinition(
+        id: 'north',
+        label: '北',
+        command: 'north',
+        matches: ['n', 'north', '北'],
+        order: 10,
+      ),
+      MudDirectionDefinition(
+        id: 'south',
+        label: '南',
+        command: 'south',
+        matches: ['s', 'south', '南'],
+        order: 20,
+      ),
+      MudDirectionDefinition(
+        id: 'east',
+        label: '东',
+        command: 'east',
+        matches: ['e', 'east', '东'],
+        order: 30,
+      ),
+      MudDirectionDefinition(
+        id: 'west',
+        label: '西',
+        command: 'west',
+        matches: ['w', 'west', '西'],
+        order: 40,
+      ),
+      MudDirectionDefinition(
+        id: 'northeast',
+        label: '东北',
+        command: 'northeast',
+        matches: ['ne', 'northeast', '东北'],
+        order: 50,
+      ),
+      MudDirectionDefinition(
+        id: 'northwest',
+        label: '西北',
+        command: 'northwest',
+        matches: ['nw', 'northwest', '西北'],
+        order: 60,
+      ),
+      MudDirectionDefinition(
+        id: 'southeast',
+        label: '东南',
+        command: 'southeast',
+        matches: ['se', 'southeast', '东南'],
+        order: 70,
+      ),
+      MudDirectionDefinition(
+        id: 'southwest',
+        label: '西南',
+        command: 'southwest',
+        matches: ['sw', 'southwest', '西南'],
+        order: 80,
+      ),
+      MudDirectionDefinition(
+        id: 'up',
+        label: '上',
+        command: 'up',
+        matches: ['u', 'up', '上'],
+        order: 90,
+      ),
+      MudDirectionDefinition(
+        id: 'down',
+        label: '下',
+        command: 'down',
+        matches: ['d', 'down', '下'],
+        order: 100,
+      ),
+      MudDirectionDefinition(
+        id: 'in',
+        label: '入',
+        command: 'in',
+        matches: ['in', 'enter', '入'],
+        order: 110,
+      ),
+      MudDirectionDefinition(
+        id: 'out',
+        label: '出',
+        command: 'out',
+        matches: ['out', 'leave', '出'],
+        order: 120,
+      ),
+    ];
+  }
+
+  MudDirectionDefinition? _directionForExit(
+    List<MudDirectionDefinition> directions,
+    String exit,
+  ) {
+    return directions.cast<MudDirectionDefinition?>().firstWhere(
+      (direction) => direction?.matchesExit(exit) == true,
+      orElse: () => null,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final exits = room?.exits ?? const <String>[];
     final centerLabel = room?.name.isNotEmpty == true ? room!.name : '未定位';
+    final directions = _directions();
+    final compassSlots = _compassSlots;
     final verticalActive = [
-      for (final slot in _verticalSlots)
-        if (_matchExit(exits, slot.$3) != null)
-          (slot.$2, _matchExit(exits, slot.$3)!),
+      for (final direction in directions)
+        if (direction.id.toLowerCase() == 'up' ||
+            direction.id.toLowerCase() == 'down' ||
+            direction.id.toLowerCase() == 'in' ||
+            direction.id.toLowerCase() == 'out')
+          for (final exit in exits)
+            if (direction.matchesExit(exit)) (direction.label, exit),
+    ];
+    final fixedAliases = {
+      for (final slot in compassSlots) ...slot.$3,
+      ..._verticalSlots.expand((slot) => slot.$3),
+    };
+    final customActive = [
+      for (final direction in directions)
+        if (![
+          direction.id,
+          direction.command,
+          ...direction.matches,
+        ].any((item) => fixedAliases.contains(item.trim().toLowerCase())))
+          for (final exit in exits)
+            if (direction.matchesExit(exit))
+              (direction.label, direction.command),
     ];
 
     final body = Padding(
@@ -432,9 +562,10 @@ class _NativeMiniMap extends StatelessWidget {
                           Expanded(
                             child: _buildSlot(
                               context,
-                              _compassSlots[row * 3 + col],
+                              compassSlots[row * 3 + col],
                               exits,
                               centerLabel,
+                              directions,
                             ),
                           ),
                         ],
@@ -460,6 +591,28 @@ class _NativeMiniMap extends StatelessWidget {
                         palette: palette,
                         fontSize: compact ? 10 : 10.5,
                         onTap: () => onCommand?.call(verticalActive[i].$2),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+          if (customActive.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            SizedBox(
+              height: compact ? 19 : 22,
+              child: Row(
+                children: [
+                  for (var i = 0; i < customActive.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 3),
+                    Expanded(
+                      child: _NativeMapCell(
+                        label: customActive[i].$1,
+                        enabled: true,
+                        palette: palette,
+                        fontSize: compact ? 10 : 10.5,
+                        onTap: () => onCommand?.call(customActive[i].$2),
                       ),
                     ),
                   ],
@@ -527,6 +680,7 @@ class _NativeMiniMap extends StatelessWidget {
     (String, String, List<String>) slot,
     List<String> exits,
     String centerLabel,
+    List<MudDirectionDefinition> directions,
   ) {
     if (slot.$1 == 'center') {
       return Tooltip(
@@ -574,14 +728,20 @@ class _NativeMiniMap extends StatelessWidget {
       );
     }
 
-    final matched = _matchExit(exits, slot.$3);
+    final configured = _directionForExit(
+      directions,
+      _matchExit(exits, slot.$3) ?? '',
+    );
+    final command = configured?.command;
     return _NativeMapCell(
-      label: matched != null ? slot.$2 : '·',
-      tooltip: matched != null ? '前往${slot.$2} ($matched)' : null,
-      enabled: matched != null,
+      label: configured?.label ?? '·',
+      tooltip: command == null
+          ? null
+          : '前往${configured?.label ?? slot.$2} ($command)',
+      enabled: command != null,
       palette: palette,
       fontSize: compact ? 10 : 10.5,
-      onTap: matched == null ? null : () => onCommand?.call(matched),
+      onTap: command == null ? null : () => onCommand?.call(command),
     );
   }
 }
@@ -690,6 +850,10 @@ class _NativeTopActions extends StatelessWidget {
   }
 
   void _handleAction(MudCommand cmd) {
+    if (cmd.action != null) {
+      onCommand?.call(cmd.command);
+      return;
+    }
     final id = cmd.id.toLowerCase();
     if ((id == 'map' || cmd.label == '舆图' || cmd.label == '跑图') &&
         onOpenMap != null) {

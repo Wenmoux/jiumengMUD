@@ -165,7 +165,10 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
     if (command.isEmpty) return null;
     final configured = <MudCommand>[
       ...?widget.profile?.commands,
+      ...?widget.profile?.workbench.topActions,
       ...widget.snapshot.quickCommands,
+      for (final popup in widget.snapshot.popups) ...popup.actions,
+      ...widget.settings.customCommands,
     ];
     for (final item in configured) {
       if (item.command.trim() != command) continue;

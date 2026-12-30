@@ -437,7 +437,13 @@ class MudDirectionDefinition {
   }
 
   bool matchesExit(String exit) {
-    return id == exit || command == exit || matches.any((item) => item == exit);
+    final normalized = exit.trim().toLowerCase();
+    if (normalized.isEmpty) return false;
+    return [
+      id,
+      command,
+      ...matches,
+    ].any((item) => item.trim().toLowerCase() == normalized);
   }
 }
 

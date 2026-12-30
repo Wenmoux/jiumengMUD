@@ -187,6 +187,20 @@ flutter run
 
 `action` 由客户端执行本地界面动作。支持 `open_attributes`、`open_inventory`、`open_chat`、`open_map` 和 `clear_terminal`。省略 `action` 时，命令只发送到区服。`directions.dx` 与 `directions.dy` 用于定义自定义地图方向的 GPS 坐标增量。
 
+`workbench.topActions`、区服 `commands`、服务端 `shortcuts`、弹窗 `actions` 和用户自定义命令都使用同一套 `action` 字段。配置了 `workbench.directions` 后，非终端模式的地图只显示配置中的方向。自定义出口可以直接写入九宫格下方。
+
+```json
+{
+  "id": "secret_gate",
+  "label": "秘门",
+  "command": "enter secret_gate",
+  "matches": ["秘门", "secret_gate"],
+  "dx": 2,
+  "dy": 0,
+  "visible": true
+}
+```
+
 ### 正则解析规则
 
 ```json
