@@ -68,6 +68,7 @@ class _MudSessionEntry {
   bool needsCharacterName = false;
   bool ansiAccountSent = false;
   bool ansiPasscodeSent = false;
+  bool loginWaitingForCredentials = false;
   bool refreshQueued = false;
   bool popupShowing = false;
   Timer? reconnectTimer;
@@ -597,6 +598,20 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     entry.reconnectTimer = null;
     entry.error = null;
     if (mounted) setState(() {});
+    final pending = _pendingRealmCredentials.remove(entry.id);
+    final credentials = pending ??
+        entry.loginCredentials ??
+        await _loadConnectionCredentials(entry.profile);
+    final isZj = _isZjProfile(entry.profile);
+    if (credentials != null || isZj) {
+      // ZJ 首帧会紧跟在 TCP 建立后到达。先安装登录状态，避免挑战帧
+      // 在 connect() 返回前被 frames 监听器当作普通文本丢弃。
+      await _beginRealmLogin(
+        entry,
+        credentials ?? const MudRealmCredentials(),
+        sendCredentials: false,
+      );
+    }
     try {
       if (entry.profile.transport == MudTransportKind.simulator) {
         final simulator = MudSimulatorTransport(onSend: _simulateCommand);
@@ -609,10 +624,8 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       } else {
         await entry.engine.connect();
       }
-      final credentials =
-          _pendingRealmCredentials.remove(entry.id) ?? entry.loginCredentials;
-      if (credentials != null) {
-        await _beginRealmLogin(entry, credentials);
+      if (credentials != null && !isZj) {
+        await _sendRealmCredentials(entry, credentials);
       }
     } catch (error) {
       entry.error = '$error';
@@ -635,8 +648,10 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     _portalVisible = false;
     if (mounted) setState(() {});
     if (entry.phase == MudSessionPhase.connected) {
-      final pending = _pendingRealmCredentials.remove(entry.id);
-      if (pending != null) await _beginRealmLogin(entry, pending);
+      // 重新从入口填写账号时必须重新走 ZJ 挑战，不能在已进入游戏的
+      // TCP 线路上直接塞入一组新的入境凭据。
+      await _disconnectEntry(entry);
+      await _connectEntry(entry);
     } else {
       await _connectEntry(entry);
     }
@@ -658,8 +673,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
 
   Future<void> _beginRealmLogin(
     _MudSessionEntry entry,
-    MudRealmCredentials credentials,
-  ) async {
+    MudRealmCredentials credentials, {
+    bool sendCredentials = true,
+  }) async {
     entry.loginCredentials = credentials;
     entry.loginChallengeSeen = false;
     entry.loginChallengeResponseSent = false;
@@ -670,11 +686,14 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     entry.ansiAccountSent = false;
     entry.ansiPasscodeSent = false;
     entry.needsCharacterName = false;
+    entry.loginWaitingForCredentials = false;
     final auth = '${entry.profile.metadata['auth'] ?? ''}'.trim().toLowerCase();
-    if ((entry.profile.protocol != MudProtocol.zj &&
-            entry.profile.protocol != MudProtocol.ansi &&
-            auth != 'zj') ||
-        entry.profile.transport == MudTransportKind.simulator) {
+    final shouldSendImmediately = sendCredentials &&
+        ((entry.profile.protocol != MudProtocol.zj &&
+                entry.profile.protocol != MudProtocol.ansi &&
+                auth != 'zj') ||
+            entry.profile.transport == MudTransportKind.simulator);
+    if (shouldSendImmediately) {
       await _sendRealmCredentials(entry, credentials);
     }
   }
@@ -695,7 +714,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       if (control == '003' &&
           credentials.passcode.isNotEmpty &&
           !entry.loginPasscodeSent) {
-        await _sendForEntry(entry, credentials.passcode);
+        await _sendLoginPayload(entry, credentials.passcode);
         entry.loginPasscodeSent = true;
       }
       if (control == '008') {
@@ -716,18 +735,21 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     ).firstMatch(text)?.group(1);
     if (!entry.loginChallengeSeen && challenge != null) {
       entry.loginChallengeSeen = true;
+      final accountRealm = entry.profile.metadata['accountRealm'] == true;
       final configuredVerification = credentials.verify.trim().isNotEmpty
           ? credentials.verify.trim()
           : '${entry.profile.metadata['verification'] ?? entry.profile.metadata['realmKey'] ?? ''}'
                 .trim();
-      if (configuredVerification.isNotEmpty) {
-        await _sendForEntry(entry, configuredVerification);
+      // 账号中心区服的 realmKey 是区服目录标识，不是当前连接挑战的
+      // 回复串。旧梦会始终把 ver1.0 的挑战交给 check.php 重新换取校验串。
+      if (!accountRealm && configuredVerification.isNotEmpty) {
+        await _sendLoginPayload(entry, configuredVerification);
         entry.loginChallengeResponseSent = true;
         return;
       }
-      if (entry.profile.metadata['accountRealm'] != true) {
+      if (!accountRealm) {
         entry.loginVersionAccepted = true;
-        await _sendRealmCredentials(entry, credentials);
+        await _sendOrWaitForRealmCredentials(entry, credentials);
         return;
       }
       if (entry.loginVerificationInFlight) return;
@@ -738,7 +760,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           port: entry.profile.endpoint.port,
           challenge: challenge,
         );
-        await _sendForEntry(entry, verification);
+        await _sendLoginPayload(entry, verification);
         entry.loginChallengeResponseSent = true;
       } catch (error) {
         entry.error = '$error';
@@ -752,8 +774,22 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       entry.loginVersionAccepted = true;
     }
     if (entry.loginVersionAccepted) {
-      await _sendRealmCredentials(entry, credentials);
+      await _sendOrWaitForRealmCredentials(entry, credentials);
     }
+  }
+
+  Future<void> _sendOrWaitForRealmCredentials(
+    _MudSessionEntry entry,
+    MudRealmCredentials credentials,
+  ) async {
+    if (credentials.account.trim().isEmpty ||
+        credentials.passcode.isEmpty) {
+      entry.loginWaitingForCredentials = true;
+      entry.error = '区服版本验证成功，请填写角色账号和口令后重新进入。';
+      _queueRefresh(entry);
+      return;
+    }
+    await _sendRealmCredentials(entry, credentials);
   }
 
   Future<void> _handleAnsiLoginFrame(
@@ -775,13 +811,13 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       caseSensitive: false,
     ).hasMatch(text);
     if (!entry.ansiAccountSent && accountPrompt) {
-      await _sendForEntry(entry, credentials.account.trim());
+      await _sendLoginPayload(entry, credentials.account.trim());
       entry.ansiAccountSent = true;
     } else if (!entry.ansiPasscodeSent &&
         entry.ansiAccountSent &&
         credentials.passcode.isNotEmpty &&
         passcodePrompt) {
-      await _sendForEntry(entry, credentials.passcode);
+      await _sendLoginPayload(entry, credentials.passcode);
       entry.ansiPasscodeSent = true;
     }
   }
@@ -794,17 +830,63 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     final auth = '${entry.profile.metadata['auth'] ?? ''}'.toLowerCase();
     final isZjLogin = entry.profile.protocol == MudProtocol.zj || auth == 'zj';
     if (credentials.register && !isZjLogin) {
-      await _sendForEntry(entry, 'new');
+      await _sendLoginPayload(entry, 'new');
     } else if (!isZjLogin && credentials.verify.trim().isNotEmpty) {
-      await _sendForEntry(entry, credentials.verify.trim());
+      await _sendLoginPayload(entry, credentials.verify.trim());
     } else if (credentials.account.trim().isNotEmpty &&
         credentials.passcode.isNotEmpty) {
-      await _sendForEntry(
+      await _sendLoginPayload(
         entry,
         '${credentials.account}║${credentials.passcode}║1║1',
       );
     }
     entry.loginCredentialsSent = true;
+  }
+
+  Future<void> _sendLoginPayload(
+    _MudSessionEntry entry,
+    String payload,
+  ) async {
+    final value = payload.trim();
+    if (value.isEmpty) return;
+    entry.engine.appendLocalText('> $value');
+    try {
+      await entry.engine.sendCommand(value);
+      entry.tracker.recordCommand(value);
+    } catch (error) {
+      entry.tracker.recordCommand(value, sendError: '$error');
+      entry.error = '$error';
+      _queueRefresh(entry);
+    }
+  }
+
+  bool _isZjProfile(MudServerProfile profile) {
+    final auth = '${profile.metadata['auth'] ?? ''}'.trim().toLowerCase();
+    return profile.protocol == MudProtocol.zj || auth == 'zj';
+  }
+
+  Future<MudRealmCredentials?> _loadConnectionCredentials(
+    MudServerProfile profile,
+  ) async {
+    final remembered = await loadMudRememberedRealm(profile.id);
+    final account = remembered.account.isNotEmpty
+        ? remembered.account
+        : '${profile.metadata['account'] ?? ''}'.trim();
+    final passcode = remembered.passcode.isNotEmpty
+        ? remembered.passcode
+        : '${profile.metadata['passcode'] ?? ''}';
+    final verify = remembered.verify.isNotEmpty
+        ? remembered.verify
+        : '${profile.metadata['verification'] ?? profile.metadata['realmKey'] ?? ''}'
+              .trim();
+    if (account.isEmpty && passcode.isEmpty && verify.isEmpty) return null;
+    return MudRealmCredentials(
+      account: account,
+      passcode: passcode,
+      verify: verify,
+      realmKey: '${profile.metadata['realmKey'] ?? ''}',
+      accountEmail: '${profile.metadata['accountEmail'] ?? ''}',
+    );
   }
 
   Future<bool> _submitCharacterName(
