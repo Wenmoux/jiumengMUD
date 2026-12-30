@@ -102,7 +102,7 @@ flutter run
 | `encoding` | string | `utf8`、`gbk`、`latin1`、`auto`。 |
 | `lineEnding` | string | `lf`、`crlf`、`cr`。 |
 | `terminalTheme` | string | `jiumeng`、`jiumengDark`、`classic`、`clean`、`compact`。 |
-| `endpoint` | object | `host`、`port`、`tls`、WebSocket 的 `path` 和 `headers`。 |
+| `endpoint` | object | `host`、`port`、`tls`、WebSocket 的 `path` 和 `headers`。桌面端与 Android 会把 `headers` 写入握手请求，浏览器直连区服时不能使用自定义请求头。 |
 | `connectCommands` | array | 连接成功后按顺序发送的命令。 |
 | `commands` | array | 底部快捷命令。旧字段 `bottomCommands` 仍可读取。 |
 | `parsers` | array | 服务端文本到统一事件的规则。旧字段 `parserRules` 仍可读取。 |

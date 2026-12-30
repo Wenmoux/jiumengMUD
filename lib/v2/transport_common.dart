@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'protocol.dart';
+import 'websocket_connect.dart';
 
 abstract interface class MudTransport {
   Stream<Uint8List> get bytes;
@@ -35,7 +36,10 @@ class MudWebSocketTransport implements MudTransport {
   @override
   Future<void> connect() async {
     if (_connected) return;
-    final channel = WebSocketChannel.connect(endpoint.websocketUri);
+    final channel = connectMudWebSocket(
+      endpoint.websocketUri,
+      headers: endpoint.headers,
+    );
     await channel.ready;
     _channel = channel;
     _connected = true;
