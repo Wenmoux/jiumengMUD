@@ -26,10 +26,12 @@ class MudAutomationEngine {
   Future<void> _tail = Future.value();
   int _pendingFrameCount = 0;
   bool _frameOverflowNotified = false;
+  bool _started = false;
   bool _disposed = false;
 
   void start() {
-    if (_disposed) return;
+    if (_disposed || _started) return;
+    _started = true;
     for (final rule in rules.where(
       (item) =>
           item.enabled &&

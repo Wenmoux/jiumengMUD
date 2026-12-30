@@ -101,6 +101,7 @@ class MudSnapshot {
   static const maxTerminalLines = 4000;
   static const maxEvents = 300;
   static const maxInventory = 5000;
+  static const maxQuickCommands = 500;
 
   final Map<String, String> attributes;
   final List<MudInventoryItem> inventory;
@@ -226,7 +227,7 @@ class MudSnapshot {
           : UnmodifiableMapView(nextAttributes!),
       inventory: nextInventory == null
           ? inventory
-          : List.unmodifiable(nextInventory!),
+          : List.unmodifiable(_tail(nextInventory!, maxInventory)),
       chats: nextChats == null
           ? chats
           : List.unmodifiable(_tail(nextChats!, maxChats)),
@@ -235,7 +236,7 @@ class MudSnapshot {
           : List.unmodifiable(_tail(nextPopups!, maxPopups)),
       quickCommands: nextQuickCommands == null
           ? quickCommands
-          : List.unmodifiable(nextQuickCommands!),
+          : List.unmodifiable(_tail(nextQuickCommands!, maxQuickCommands)),
       terminalLines: nextLines == null
           ? terminalLines
           : List.unmodifiable(nextLines),
