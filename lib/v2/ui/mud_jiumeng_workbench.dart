@@ -344,10 +344,13 @@ class _JiumengWorkbenchState extends State<_JiumengWorkbench> {
       widget.profile,
       settings,
     );
-    final groups = _groupNativeCommands(allCommands);
-    final groupKeys = groups.keys.isEmpty
-        ? const ['常用指令', '技能相关', '功能玩法']
-        : groups.keys.toList();
+    final groups = _groupNativeCommands(
+      allCommands,
+      widget.profile?.commandGroups ?? const [],
+      settings.customCommandGroups,
+      widget.profile?.defaultCommandGroup ?? '常用指令',
+    );
+    final groupKeys = groups.keys.toList();
     final connected = widget.phase == MudSessionPhase.connected;
 
     return SafeArea(

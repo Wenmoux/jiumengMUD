@@ -61,6 +61,8 @@ MudProfileValidationResult validateMudServerProfile(MudServerProfile profile) {
   final parserIds = <String>{};
   final automationIds = <String>{};
   final pluginIds = <String>{};
+  final commandGroupIds = <String>{};
+  final commandGroupLabels = <String>{};
 
   void error(String path, String message) {
     issues.add(MudProfileIssue(path: path, message: message));
@@ -128,6 +130,16 @@ MudProfileValidationResult validateMudServerProfile(MudServerProfile profile) {
     warning('protocol', '自动协议会依赖帧内容识别，建议明确填写 ansi、zj 或 gmcp');
   }
 
+  for (var index = 0; index < profile.commandGroups.length; index++) {
+    final group = profile.commandGroups[index];
+    final path = 'commandGroups[$index]';
+    checkUnique('$path.id', group.id.trim(), commandGroupIds, '命令分组编号重复');
+    if (group.label.trim().isEmpty) error('$path.label', '命令分组名称不能为空');
+    if (!commandGroupLabels.add(group.label.trim())) {
+      warning('$path.label', '命令分组名称重复，界面会合并同名分组');
+    }
+  }
+
   for (var index = 0; index < profile.commands.length; index++) {
     final command = profile.commands[index];
     final path = 'commands[$index]';
@@ -151,6 +163,9 @@ MudProfileValidationResult validateMudServerProfile(MudServerProfile profile) {
     checkPattern('$path.rowPattern', parser.rowPattern);
     checkPattern('$path.requirePattern', parser.requirePattern);
     checkPattern('$path.emptyPattern', parser.emptyPattern);
+    if (!const {'native', 'panel', 'popup'}.contains(parser.presentation)) {
+      error('$path.presentation', '必须是 native、panel 或 popup');
+    }
     for (final entry in parser.fields.entries) {
       checkPattern('$path.fields.${entry.key}.pattern', entry.value.pattern);
       if (entry.value.group < 0) {

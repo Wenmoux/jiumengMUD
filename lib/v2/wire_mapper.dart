@@ -15,6 +15,62 @@ class MudProtocolEventMapper {
     final rawData = json['data'] ?? json;
     final data = _map(rawData);
     final normalizedCode = code.trim().toLowerCase();
+    if (normalizedCode == 'region_map' || normalizedCode == 'map') {
+      return [
+        MudEvent(
+          kind: MudEventKind.room,
+          source: code.isEmpty ? 'map' : code,
+          text: '',
+          data: {'map': data},
+          receivedAt: receivedAt,
+        ),
+      ];
+    }
+    if (normalizedCode == 'world_object_button' ||
+        normalizedCode == 'world_object') {
+      final items = rawData is List ? rawData : [rawData];
+      return [
+        MudEvent(
+          kind: MudEventKind.room,
+          source: code,
+          text: '',
+          data: {
+            'entities': [
+              for (final item in items)
+                if (item is Map)
+                  {
+                    ..._map(item),
+                    if (_map(item)['cmd'] != null) 'id': _map(item)['cmd'],
+                    if (_map(item)['name'] != null) 'name': _map(item)['name'],
+                  },
+            ],
+          },
+          receivedAt: receivedAt,
+        ),
+      ];
+    }
+    if (normalizedCode == 'remove_world_object_button') {
+      return [
+        MudEvent(
+          kind: MudEventKind.room,
+          source: code,
+          text: '',
+          data: {'removeObject': _string(json['cmd'] ?? data['cmd'])},
+          receivedAt: receivedAt,
+        ),
+      ];
+    }
+    if (normalizedCode == 'update_obj_data') {
+      return [
+        MudEvent(
+          kind: MudEventKind.room,
+          source: code,
+          text: '',
+          data: {'entities': [data], 'replaceObjects': false},
+          receivedAt: receivedAt,
+        ),
+      ];
+    }
     if (code == 'beibao_system') {
       final context = data['context'] ?? _map(data['data'])['context'];
       return _inventoryEvents(context, receivedAt: receivedAt);
@@ -80,7 +136,11 @@ class MudProtocolEventMapper {
             'title': _string(data['title'] ?? json['title'], '提示'),
             'type': _string(data['kind'] ?? json['kind'], 'info'),
           },
-          data: {'actions': rawActions is List ? rawActions : const []},
+          data: {
+            'actions': rawActions is List ? rawActions : const [],
+            if (data['fields'] is List) 'fields': data['fields'],
+            if (data['options'] is List) 'options': data['options'],
+          },
           receivedAt: receivedAt,
         ),
       ];
@@ -368,7 +428,7 @@ class MudProtocolEventMapper {
       case '005':
         return [
           MudEvent(
-            kind: MudEventKind.unknown,
+            kind: MudEventKind.room,
             source: code,
             text: cleanBody,
             data: {'objects': _pairObjects(cleanBody)},
@@ -409,10 +469,13 @@ class MudProtocolEventMapper {
       case '286':
         return [
           MudEvent(
-            kind: MudEventKind.unknown,
+            kind: MudEventKind.room,
             source: code,
             text: cleanBody,
-            data: {'map': cleanBody},
+            data: {
+              'map': cleanBody,
+              'mapData': _parseMapPayload(cleanBody),
+            },
             receivedAt: receivedAt,
           ),
         ];
@@ -458,10 +521,10 @@ class MudProtocolEventMapper {
       case '022':
         return [
           MudEvent(
-            kind: MudEventKind.unknown,
+            kind: MudEventKind.room,
             source: code,
             text: cleanBody,
-            data: {'objectHp': cleanBody},
+            data: {'objectHp': _parseObjectHp(cleanBody)},
             receivedAt: receivedAt,
           ),
         ];
@@ -698,6 +761,58 @@ class MudProtocolEventMapper {
       for (final item in clean.split(splitPattern))
         if (item.isNotEmpty) _commandMapFromPair(item, keyed: keyed),
     ];
+  }
+
+  static Map<String, Object?> _parseMapPayload(String body) {
+    final trimmed = _stripZjPrefix(body, r'^\$[\d,]+#').trim();
+    if (trimmed.isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map) {
+        return {
+          for (final entry in decoded.entries) '${entry.key}': entry.value,
+        };
+      }
+    } on FormatException {
+      // 文本地图保留原文，GPS 层仍可依据房间和出口逐步建图。
+    }
+    return {'text': trimmed};
+  }
+
+  static Map<String, Object?> _parseObjectHp(String body) {
+    final trimmed = body.trim();
+    try {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is Map) {
+        final map = _map(decoded);
+        return {
+          'id': _string(map['id'] ?? map['key'] ?? map['cmd']),
+          'name': _string(map['name'] ?? map['label']),
+          'hp': _string(map['hp'] ?? map['current'] ?? map['value']),
+          'hpMax': _string(map['hpMax'] ?? map['max'] ?? map['maximum']),
+        };
+      }
+    } on FormatException {
+      // 旧 ZJ 服常用对象代号:当前/上限或对象名:当前/上限。
+    }
+    final match = RegExp(
+      r'^\s*([^:：=]+)\s*[:：=]\s*(\d+)\s*(?:/|／)\s*(\d+)\s*$',
+    ).firstMatch(trimmed);
+    if (match != null) {
+      return {
+        'id': match.group(1)!.trim(),
+        'name': match.group(1)!.trim(),
+        'hp': match.group(2)!,
+        'hpMax': match.group(3)!,
+      };
+    }
+    final numbers = RegExp(r'\d+').allMatches(trimmed).toList();
+    return {
+      'id': trimmed.split(RegExp(r'[|,， ]')).first,
+      'name': trimmed.split(RegExp(r'[|,， ]')).first,
+      if (numbers.isNotEmpty) 'hp': numbers.first.group(0),
+      if (numbers.length > 1) 'hpMax': numbers[1].group(0),
+    };
   }
 
   static List<String> _pairExitNames(String body, {bool keyed = false}) {

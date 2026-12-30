@@ -58,6 +58,9 @@ class MudParser {
         failedRules: [],
       );
     }
+    // ANSI 的文本规则只负责把原文投影到快照。属性、背包和聊天规则不会
+    // 自动升级成服务端弹窗，只有 JSON 明确声明 kind=popup 的规则才会
+    // 进入 MudSnapshot.popups。属性和背包舞台由已适配命令的 action 打开。
     final events = <MudEvent>[];
     final matchedRules = <String>{};
     final failedRules = <String>{};
@@ -88,12 +91,14 @@ class MudParser {
       if (match == null) {
         if (compiled.emptyPattern?.hasMatch(text) == true) {
           matchedRules.add(rule.id);
+          final fields = <String, String>{};
           events.add(
             MudEvent(
-              kind: rule.kind,
+              kind: _presentationKind(rule),
               source: rule.id,
               text: text,
-              data: {...rule.metadata, 'empty': true},
+              fields: fields,
+              data: {..._ruleData(rule, fields), 'empty': true},
               receivedAt: receivedAt,
             ),
           );
@@ -103,13 +108,14 @@ class MudParser {
         continue;
       }
       matchedRules.add(rule.id);
+      final fields = _readFields(compiled, match, text);
       events.add(
         MudEvent(
-          kind: rule.kind,
+          kind: _presentationKind(rule),
           source: rule.id,
           text: match.group(0) ?? text,
-          fields: _readFields(compiled, match, text),
-          data: {...rule.metadata, 'replace': rule.replace},
+          fields: fields,
+          data: _ruleData(rule, fields),
           receivedAt: receivedAt,
         ),
       );
@@ -141,13 +147,14 @@ class MudParser {
     final events = <MudEvent>[];
     for (final match in expression.allMatches(text)) {
       final row = match.group(0) ?? '';
+      final fields = _readFields(compiled, match, row);
       events.add(
         MudEvent(
-          kind: compiled.rule.kind,
+          kind: _presentationKind(compiled.rule),
           source: compiled.rule.id,
           text: row,
-          fields: _readFields(compiled, match, row),
-          data: {...compiled.rule.metadata, 'replace': compiled.rule.replace},
+          fields: fields,
+          data: _ruleData(compiled.rule, fields),
           receivedAt: receivedAt,
         ),
       );
@@ -195,6 +202,71 @@ class MudParser {
       _ => value,
     };
   }
+}
+
+MudEventKind _presentationKind(MudParserRule rule) {
+  return rule.presentation == 'popup' || rule.kind == MudEventKind.popup
+      ? MudEventKind.popup
+      : rule.kind;
+}
+
+Map<String, Object?> _ruleData(MudParserRule rule, Map<String, String> fields) {
+  final data = <String, Object?>{...rule.metadata, 'replace': rule.replace};
+  if (rule.presentation != 'native') data['presentation'] = rule.presentation;
+  if (_presentationKind(rule) != MudEventKind.popup) return data;
+
+  final popup = rule.popup;
+  final title = _expandPopupValue(
+    popup['title'] ?? rule.metadata['title'],
+    fields,
+  );
+  final type = _expandPopupValue(
+    popup['type'] ?? rule.metadata['type'],
+    fields,
+  );
+  if (title.isNotEmpty) fields['title'] = title;
+  if (type.isNotEmpty) fields['type'] = type;
+
+  for (final key in const ['actions', 'options', 'fields']) {
+    final value = popup[key] ?? rule.metadata[key];
+    final expanded = _expandPopupList(value, fields);
+    if (expanded.isNotEmpty) data[key] = expanded;
+  }
+  for (final key in const ['confirmationOrders', 'cancelCommand', 'quantity']) {
+    final value = popup[key] ?? rule.metadata[key];
+    if (value != null) data[key] = _expandPopupObject(value, fields);
+  }
+  return data;
+}
+
+String _expandPopupValue(Object? value, Map<String, String> fields) {
+  if (value == null) return '';
+  var result = '$value';
+  for (final entry in fields.entries) {
+    result = result
+        .replaceAll('{${entry.key}}', entry.value)
+        .replaceAll('{{${entry.key}}}', entry.value);
+  }
+  return result;
+}
+
+Object? _expandPopupObject(Object? value, Map<String, String> fields) {
+  if (value is String) return _expandPopupValue(value, fields);
+  if (value is List) {
+    return [for (final item in value) _expandPopupObject(item, fields)];
+  }
+  if (value is Map) {
+    return {
+      for (final entry in value.entries)
+        '${entry.key}': _expandPopupObject(entry.value, fields),
+    };
+  }
+  return value;
+}
+
+List<Object?> _expandPopupList(Object? value, Map<String, String> fields) {
+  if (value is! List) return const [];
+  return [for (final item in value) _expandPopupObject(item, fields)];
 }
 
 RegExp? _compile(String? pattern, bool caseSensitive) {

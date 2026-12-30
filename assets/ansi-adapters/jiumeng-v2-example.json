@@ -10,9 +10,26 @@
   },
   "viewMode": "jiumeng",
   "terminalTheme": "jiumeng",
+  "defaultCommandGroup": "角色信息",
+  "commandGroups": [
+    {
+      "id": "character",
+      "label": "角色信息",
+      "order": 10,
+      "commands": [
+        { "id": "status", "label": "属性", "command": "score", "action": "open_attributes" },
+        { "id": "inventory", "label": "背包", "command": "inventory", "action": "open_inventory" }
+      ]
+    },
+    {
+      "id": "custom-life",
+      "label": "我自己定义的生活",
+      "order": 20,
+      "collapsed": true
+    }
+  ],
   "commands": [
-    { "id": "status", "label": "属性", "command": "score" },
-    { "id": "inventory", "label": "背包", "command": "inventory" }
+    { "id": "travel", "label": "回城", "command": "recall", "group": "我自己定义的生活" }
   ],
   "parsers": [
     {

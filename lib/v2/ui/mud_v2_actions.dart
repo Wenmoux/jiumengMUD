@@ -55,6 +55,8 @@ class MudWorkspaceActions {
     this.onSavePluginConfig,
     this.onImportPlugin,
     this.onDeletePlugin,
+    this.onSaveVariable,
+    this.onDeleteVariable,
     this.onGpsLocate,
     this.onGpsNavigate,
     this.onGpsStop,
@@ -100,6 +102,8 @@ class MudWorkspaceActions {
   final Future<String?> Function(MudPluginDefinition def, String source)?
   onImportPlugin;
   final ValueChanged<String>? onDeletePlugin;
+  final ValueChanged<MudRuntimeVariable>? onSaveVariable;
+  final ValueChanged<String>? onDeleteVariable;
   final VoidCallback? onGpsLocate;
   final ValueChanged<String>? onGpsNavigate;
   final VoidCallback? onGpsStop;

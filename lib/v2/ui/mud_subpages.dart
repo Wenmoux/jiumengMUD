@@ -287,6 +287,9 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
                         path: existing?.endpoint.path ?? '',
                       ),
                       commands: existing?.commands ?? const [],
+                      commandGroups: existing?.commandGroups ?? const [],
+                      defaultCommandGroup:
+                          existing?.defaultCommandGroup ?? '常用指令',
                       parsers: existing?.parsers ?? const [],
                       panels: existing?.panels ?? const [],
                       automations: existing?.automations ?? const [],

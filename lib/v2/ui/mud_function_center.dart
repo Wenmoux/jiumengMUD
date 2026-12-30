@@ -52,6 +52,7 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
     (MudFunctionSection.report, Icons.bar_chart_outlined, '战报统计'),
     (MudFunctionSection.profiles, Icons.dns_outlined, '区服配置'),
     (MudFunctionSection.sessions, Icons.layers_outlined, '会话管理'),
+    (MudFunctionSection.variables, Icons.data_object_outlined, '运行变量'),
   ];
 
   @override
@@ -244,7 +245,145 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
             setState(() => _section = MudFunctionSection.profiles),
         onClose: () => Navigator.of(context).pop(),
       ),
+      MudFunctionSection.variables => _buildVariablesSection(context),
     };
+  }
+
+  Widget _buildVariablesSection(BuildContext context) {
+    final palette = widget.palette;
+    final variables = widget.runtime.variables;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '当前会话变量 ${variables.length} 个，可由 Lua、JavaScript、触发器和机器人共享',
+                  style: TextStyle(color: palette.muted, fontSize: 12),
+                ),
+              ),
+              FilledButton.icon(
+                onPressed: () => _editVariable(context),
+                icon: const Icon(Icons.add, size: 15),
+                label: const Text('新增变量'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: variables.isEmpty
+              ? const _EmptyPanel(text: '暂无运行变量')
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 14),
+                  itemCount: variables.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  itemBuilder: (context, index) {
+                    final item = variables[index];
+                    return ListTile(
+                      dense: true,
+                      tileColor: palette.panel,
+                      title: Text(
+                        item.key,
+                        style: TextStyle(
+                          color: palette.ink,
+                          fontFamily: 'monospace',
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${item.value} · ${item.type} · ${item.scope}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: palette.muted, fontSize: 11.5),
+                      ),
+                      trailing: Wrap(
+                        spacing: 4,
+                        children: [
+                          IconButton(
+                            tooltip: '编辑变量',
+                            onPressed: () => _editVariable(context, item),
+                            icon: const Icon(Icons.edit_outlined, size: 17),
+                          ),
+                          IconButton(
+                            tooltip: '删除变量',
+                            onPressed: () =>
+                                widget.actions.onDeleteVariable?.call(item.key),
+                            icon: Icon(
+                              Icons.delete_outline,
+                              size: 17,
+                              color: palette.danger,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _editVariable(
+    BuildContext context, [
+    MudRuntimeVariable? existing,
+  ]) async {
+    final key = TextEditingController(text: existing?.key ?? '');
+    final value = TextEditingController(text: existing?.value ?? '');
+    try {
+      final result = await showDialog<MudRuntimeVariable>(
+        context: context,
+        builder: (ctx) => MudDialogShell(
+          palette: widget.palette,
+          title: existing == null ? '新增运行变量' : '编辑运行变量',
+          icon: Icons.data_object_outlined,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: key,
+                enabled: existing == null,
+                decoration: const InputDecoration(labelText: '变量名'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: value,
+                maxLines: 4,
+                decoration: const InputDecoration(labelText: '变量值'),
+              ),
+            ],
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final name = key.text.trim();
+                if (name.isEmpty) return;
+                Navigator.of(ctx).pop(
+                  MudRuntimeVariable(
+                    key: name,
+                    value: value.text,
+                    type: existing?.type ?? 'text',
+                    scope: existing?.scope ?? 'session',
+                    updatedAt: DateTime.now(),
+                  ),
+                );
+              },
+              child: const Text('保存'),
+            ),
+          ],
+        ),
+      );
+      if (result != null) widget.actions.onSaveVariable?.call(result);
+    } finally {
+      key.dispose();
+      value.dispose();
+    }
   }
 
   /// 7.8 插件页（Lua / JavaScript 列表、状态、权限与独立日志入口）

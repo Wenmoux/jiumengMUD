@@ -5,7 +5,11 @@
   "transport": "tcp",
   "encoding": "auto",
   "lineEnding": "crlf",
-  "endpoint": { "host": "", "port": 0, "tls": false },
+  "endpoint": {
+    "host": "",
+    "port": 0,
+    "tls": false
+  },
   "viewMode": "jiumeng",
   "terminalTheme": "jiumeng",
   "metadata": {
@@ -13,25 +17,1919 @@
     "description": "填写仙侣区服地址后使用"
   },
   "commands": [
-    { "id": "status", "label": "属性", "command": "score", "group": "查询" },
-    { "id": "inventory", "label": "背包", "command": "i", "group": "查询" },
-    { "id": "skills", "label": "技能", "command": "skills", "group": "查询" }
+    {
+      "id": "xianlv_command_1",
+      "label": "属性",
+      "command": "hp",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_2",
+      "label": "属性详情",
+      "command": "score",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_3",
+      "label": "技能",
+      "command": "skills",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_4",
+      "label": "背包",
+      "command": "_inv",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_5",
+      "label": "玩家",
+      "command": "who -l",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_6",
+      "label": "新手教程",
+      "command": "help jiaocheng",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_7",
+      "label": "新手指南",
+      "command": "help newbie",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_8",
+      "label": "环境",
+      "command": "look",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_9",
+      "label": "此间名录",
+      "command": "look",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_10",
+      "label": "地图",
+      "command": "map here",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_11",
+      "label": "恢复",
+      "command": "exert recover",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_12",
+      "label": "打坐冥思",
+      "command": "#5 dazuo 40;#5 mingsi 40",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_13",
+      "label": "激发",
+      "command": "_enable",
+      "group": "仙侣·常用",
+      "popup": {
+        "title": "激发武艺",
+        "submit": false,
+        "actions": [
+          {
+            "id": "enable_skills",
+            "label": "查看武学",
+            "command": "skills"
+          },
+          {
+            "id": "enable_current",
+            "label": "当前激发",
+            "command": "enable"
+          },
+          {
+            "id": "enable_available",
+            "label": "可用激发",
+            "command": "enable ?"
+          },
+          {
+            "id": "enable_recover",
+            "label": "恢复",
+            "command": "exert recover"
+          }
+        ]
+      },
+      "localOnly": true,
+      "action": "xianlv_enable"
+    },
+    {
+      "id": "xianlv_command_14",
+      "label": "自动激发",
+      "command": "_auto_enable",
+      "group": "仙侣·常用",
+      "action": "xianlv_auto_enable",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_15",
+      "label": "加点",
+      "command": "_attr_points",
+      "group": "仙侣·常用",
+      "action": "xianlv_attributes",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_16",
+      "label": "飞跃",
+      "command": "_fly",
+      "group": "仙侣·常用",
+      "action": "xianlv_fly",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_17",
+      "label": "计时",
+      "command": "_timer",
+      "group": "仙侣·常用",
+      "action": "xianlv_timer",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_18",
+      "label": "语音",
+      "command": "_voice",
+      "group": "仙侣·常用"
+    },
+    {
+      "id": "xianlv_command_19",
+      "label": "自动绝招",
+      "command": "_auto_perform",
+      "group": "仙侣·常用",
+      "action": "xianlv_combat",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_20",
+      "label": "指令别名",
+      "command": "_zmud_alias",
+      "group": "仙侣·常用",
+      "action": "open_aliases",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_21",
+      "label": "条件触发",
+      "command": "_zmud_trig",
+      "group": "仙侣·常用",
+      "action": "open_triggers",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_22",
+      "label": "切磋",
+      "command": "fight $txt#",
+      "group": "仙侣·战斗"
+    },
+    {
+      "id": "xianlv_command_23",
+      "label": "攻击",
+      "command": "kill $txt#",
+      "group": "仙侣·战斗"
+    },
+    {
+      "id": "xianlv_command_24",
+      "label": "逃跑",
+      "command": "_escape",
+      "group": "仙侣·战斗",
+      "action": "xianlv_escape",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_25",
+      "label": "恢复",
+      "command": "_recover",
+      "group": "仙侣·战斗",
+      "action": "xianlv_recover",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_26",
+      "label": "战斗状态",
+      "command": "hp",
+      "group": "仙侣·战斗"
+    },
+    {
+      "id": "xianlv_command_27",
+      "label": "隐藏战斗描述",
+      "command": "set combatd",
+      "group": "仙侣·战斗"
+    },
+    {
+      "id": "xianlv_command_28",
+      "label": "技能",
+      "command": "skills",
+      "group": "仙侣·战斗"
+    },
+    {
+      "id": "xianlv_command_29",
+      "label": "绝招",
+      "command": "_auto_perform",
+      "group": "仙侣·战斗",
+      "action": "xianlv_combat",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_30",
+      "label": "战斗设置",
+      "command": "_combat_settings",
+      "group": "仙侣·战斗",
+      "action": "xianlv_combat_settings",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_31",
+      "label": "战斗脚本",
+      "command": "_combat_script",
+      "group": "仙侣·战斗",
+      "action": "open_plugins",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_32",
+      "label": "技能列表",
+      "command": "skills",
+      "group": "仙侣·学习"
+    },
+    {
+      "id": "xianlv_command_33",
+      "label": "当前激发",
+      "command": "enable",
+      "group": "仙侣·学习"
+    },
+    {
+      "id": "xianlv_command_34",
+      "label": "可用激发",
+      "command": "enable ?",
+      "group": "仙侣·学习"
+    },
+    {
+      "id": "xianlv_command_35",
+      "label": "加力",
+      "command": "enforce max;enchant max",
+      "group": "仙侣·学习"
+    },
+    {
+      "id": "xianlv_command_36",
+      "label": "练功",
+      "command": "_lian",
+      "group": "仙侣·学习",
+      "action": "xianlv_practice",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_37",
+      "label": "读书",
+      "command": "_study",
+      "group": "仙侣·学习",
+      "action": "xianlv_study",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_38",
+      "label": "自动学习",
+      "command": "_autolearn",
+      "group": "仙侣·学习",
+      "action": "xianlv_autolearn",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_39",
+      "label": "学习",
+      "command": "learn $txt#",
+      "group": "仙侣·学习"
+    },
+    {
+      "id": "xianlv_command_40",
+      "label": "打坐",
+      "command": "dazuo",
+      "group": "仙侣·学习"
+    },
+    {
+      "id": "xianlv_command_41",
+      "label": "吐纳",
+      "command": "tuna",
+      "group": "仙侣·学习"
+    },
+    {
+      "id": "xianlv_command_42",
+      "label": "任务统计",
+      "command": "_task_progress",
+      "group": "仙侣·社交",
+      "action": "open_report",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_43",
+      "label": "同行队伍",
+      "command": "help team",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_44",
+      "label": "队员名录",
+      "command": "team",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_45",
+      "label": "说",
+      "command": "say $txt#",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_46",
+      "label": "闲聊",
+      "command": "chat $txt#",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_47",
+      "label": "谣言",
+      "command": "rumor $txt#",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_48",
+      "label": "私聊",
+      "command": "tell $txt#",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_49",
+      "label": "帮派频道",
+      "command": "club $txt#",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_50",
+      "label": "好友频道",
+      "command": "friendtalk $txt#",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_51",
+      "label": "音乐频道",
+      "command": "music $txt#",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_52",
+      "label": "拍卖频道",
+      "command": "auction $txt#",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_53",
+      "label": "新手频道",
+      "command": "new $txt#",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_54",
+      "label": "门派频道",
+      "command": "mp $txt#",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_55",
+      "label": "结拜",
+      "command": "jiebai",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_56",
+      "label": "答题",
+      "command": "answer $txt#",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_57",
+      "label": "排行",
+      "command": "top",
+      "group": "仙侣·社交"
+    },
+    {
+      "id": "xianlv_command_58",
+      "label": "取潜能",
+      "command": "withdraw 10000000 潜能;withdrawzq 1 钻潜",
+      "group": "仙侣·商务"
+    },
+    {
+      "id": "xianlv_command_59",
+      "label": "商店",
+      "command": "shop",
+      "group": "仙侣·商务",
+      "popup": {
+        "title": "商店",
+        "submitLabel": "打开商店",
+        "actions": [
+          {
+            "id": "shop_next",
+            "label": "下一页",
+            "command": "shop next"
+          },
+          {
+            "id": "shop_list",
+            "label": "商品列表",
+            "command": "list"
+          },
+          {
+            "id": "shop_help",
+            "label": "商店帮助",
+            "command": "help shop"
+          }
+        ]
+      }
+    },
+    {
+      "id": "xianlv_command_60",
+      "label": "商店下一页",
+      "command": "shop next",
+      "group": "仙侣·商务"
+    },
+    {
+      "id": "xianlv_command_61",
+      "label": "商店分类（1-8）",
+      "command": "shop $txt#",
+      "group": "仙侣·商务"
+    },
+    {
+      "id": "xianlv_command_62",
+      "label": "商品列表（旧别名）",
+      "command": "list",
+      "group": "仙侣·商务"
+    },
+    {
+      "id": "xianlv_command_63",
+      "label": "购买（套装ID 部位）",
+      "command": "shop buy $txt#",
+      "group": "仙侣·商务"
+    },
+    {
+      "id": "xianlv_command_64",
+      "label": "购买（旧命令）",
+      "command": "buy $txt#",
+      "group": "仙侣·商务"
+    },
+    {
+      "id": "xianlv_command_65",
+      "label": "商人物品（需商人ID）",
+      "command": "list $txt#",
+      "group": "仙侣·商务"
+    },
+    {
+      "id": "xianlv_command_66",
+      "label": "卖出",
+      "command": "sell $txt#",
+      "group": "仙侣·商务"
+    },
+    {
+      "id": "xianlv_command_67",
+      "label": "钱庄查账（需在钱庄）",
+      "command": "account",
+      "group": "仙侣·商务"
+    },
+    {
+      "id": "xianlv_command_68",
+      "label": "钱庄存款（数量 币种）",
+      "command": "deposit $txt#",
+      "group": "仙侣·商务"
+    },
+    {
+      "id": "xianlv_command_69",
+      "label": "钱庄取款（数量 币种）",
+      "command": "withdraw $txt#",
+      "group": "仙侣·商务"
+    },
+    {
+      "id": "xianlv_command_70",
+      "label": "钱币兑换（数量 币种 to 币种）",
+      "command": "convert $txt#",
+      "group": "仙侣·商务"
+    },
+    {
+      "id": "xianlv_command_71",
+      "label": "自动九谜",
+      "command": "fly kaifeng;ne;n;n;n;n;e;e;ask zhu bajie about 自动九谜;sk zhu bajie about yes",
+      "group": "仙侣·全能任务"
+    },
+    {
+      "id": "xianlv_command_72",
+      "label": "自动钓鱼",
+      "command": "autodiaoyu 10",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "autodiaoyu 10",
+        "stop": "diaoyu stop",
+        "status": "autodiaoyu status"
+      }
+    },
+    {
+      "id": "xianlv_command_73",
+      "label": "自动取经",
+      "command": "autoqujing",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "autoqujing",
+        "stop": "autoqujing stop",
+        "status": "autoqujing status"
+      }
+    },
+    {
+      "id": "xianlv_command_74",
+      "label": "自动大闹天宫",
+      "command": "autodntg",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "autodntg",
+        "stop": "autodntg stop",
+        "status": "autodntg status"
+      }
+    },
+    {
+      "id": "xianlv_command_75",
+      "label": "自动运镖",
+      "command": "autoyunbiao",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "autoyunbiao",
+        "stop": "autoyunbiao stop",
+        "status": "autoyunbiao status"
+      }
+    },
+    {
+      "id": "xianlv_command_76",
+      "label": "离线运镖",
+      "command": "lixianautoyunbiao",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "lixianautoyunbiao",
+        "stop": "lixianautoyunbiao stop",
+        "status": "lixianautoyunbiao status"
+      }
+    },
+    {
+      "id": "xianlv_command_77",
+      "label": "离线守城",
+      "command": "lixianautoshoucheng",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "lixianautoshoucheng",
+        "stop": "lixianautoshoucheng stop",
+        "status": "lixianautoshoucheng status"
+      }
+    },
+    {
+      "id": "xianlv_command_78",
+      "label": "离线搭救",
+      "command": "lixianautodajiu",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "lixianautodajiu",
+        "stop": "lixianautodajiu stop",
+        "status": "lixianautodajiu status"
+      }
+    },
+    {
+      "id": "xianlv_command_79",
+      "label": "离线李靖",
+      "command": "lixianautolijing",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "lixianautolijing",
+        "stop": "lixianautolijing stop",
+        "status": "lixianautolijing status"
+      }
+    },
+    {
+      "id": "xianlv_command_80",
+      "label": "离线灭妖",
+      "command": "lixianautomieyao",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "lixianautomieyao",
+        "stop": "lixianautomieyao stop",
+        "status": "lixianautomieyao status"
+      }
+    },
+    {
+      "id": "xianlv_command_81",
+      "label": "离线如来",
+      "command": "lixiannewtask",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "lixiannewtask",
+        "stop": "lixiannewtask stop",
+        "status": "lixiannewtask status"
+      }
+    },
+    {
+      "id": "xianlv_command_82",
+      "label": "离线十劫难",
+      "command": "lixianautoshijienan",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "lixianautoshijienan",
+        "stop": "lixianautoshijienan stop",
+        "status": "lixianautoshijienan status"
+      }
+    },
+    {
+      "id": "xianlv_command_83",
+      "label": "自动修道",
+      "command": "xiudao",
+      "group": "仙侣·全能任务"
+    },
+    {
+      "id": "xianlv_command_84",
+      "label": "洞天",
+      "command": "dongtian",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_85",
+      "label": "神功",
+      "command": "shengong",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_86",
+      "label": "神国",
+      "command": "shenguo",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_87",
+      "label": "公共福利",
+      "command": "welfare",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_88",
+      "label": "国庆礼物",
+      "command": "gq_gift",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_89",
+      "label": "帮派",
+      "command": "bangpai",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_90",
+      "label": "法宝",
+      "command": "fabao",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_91",
+      "label": "法相",
+      "command": "faxiang",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_92",
+      "label": "渡劫",
+      "command": "dujie",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_93",
+      "label": "境界突破",
+      "command": "realm 突破",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_94",
+      "label": "境界信息",
+      "command": "realm 信息",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_95",
+      "label": "停止渡劫",
+      "command": "realm 停止",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_96",
+      "label": "奇经八脉",
+      "command": "meridian",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_97",
+      "label": "技能修为",
+      "command": "xw",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_98",
+      "label": "技能符文",
+      "command": "help skill_rune",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_99",
+      "label": "技能符文详情",
+      "command": "skill_rune $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_100",
+      "label": "武学意境",
+      "command": "yijing",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_101",
+      "label": "意境静悟",
+      "command": "jingwu",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_102",
+      "label": "洞天状态",
+      "command": "dongtian",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_103",
+      "label": "洞天进入",
+      "command": "dongtian enter",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_104",
+      "label": "洞天离开",
+      "command": "dongtian leave",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_105",
+      "label": "洞天升级",
+      "command": "dongtian upgrade",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_106",
+      "label": "洞天自动升级",
+      "command": "dongtian auto",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_107",
+      "label": "洞天批量升级",
+      "command": "dongtian autoup $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_108",
+      "label": "无尽魔巢",
+      "command": "dongtian dungeon",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_109",
+      "label": "无尽魔巢直入",
+      "command": "dongtian sd",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_110",
+      "label": "洞天种植",
+      "command": "plant",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_111",
+      "label": "洞天收割",
+      "command": "harvest",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_112",
+      "label": "洞天浇水",
+      "command": "water",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_113",
+      "label": "洞天炼丹",
+      "command": "liandan",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_114",
+      "label": "洞天锻造",
+      "command": "forge",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_115",
+      "label": "灵兽状态",
+      "command": "lingshou",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_116",
+      "label": "孵化灵兽",
+      "command": "lingshou hatch",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_117",
+      "label": "召唤灵兽",
+      "command": "lingshou summon $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_118",
+      "label": "收回灵兽",
+      "command": "lingshou dismiss",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_119",
+      "label": "喂养灵兽",
+      "command": "lingshou feed $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_120",
+      "label": "放生灵兽",
+      "command": "lingshou release $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_121",
+      "label": "异火",
+      "command": "yihuo",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_122",
+      "label": "魂环",
+      "command": "soulring",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_123",
+      "label": "灵感塔",
+      "command": "linggt",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_124",
+      "label": "神通",
+      "command": "shentong",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_125",
+      "label": "彩票",
+      "command": "caipiao",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_126",
+      "label": "股票",
+      "command": "stock",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_127",
+      "label": "钓鱼副本",
+      "command": "fish",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_128",
+      "label": "侍女",
+      "command": "shinv",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_129",
+      "label": "魔偶状态",
+      "command": "hpgolem",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_130",
+      "label": "魔偶技能",
+      "command": "skgolem",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_131",
+      "label": "魔偶治疗",
+      "command": "heal",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_132",
+      "label": "魔偶下令",
+      "command": "order $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_133",
+      "label": "修仙挂机",
+      "command": "xiudao",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_134",
+      "label": "停止修仙挂机",
+      "command": "xiudao stop",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_135",
+      "label": "进入副本",
+      "command": "enter",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_136",
+      "label": "离开洞天",
+      "command": "out",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_137",
+      "label": "肉身修炼",
+      "command": "roushen",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_138",
+      "label": "暗黑副本",
+      "command": "anhei",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_139",
+      "label": "技能解密",
+      "command": "jiemi $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_140",
+      "label": "境界排行",
+      "command": "toprealm",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_141",
+      "label": "出元婴",
+      "command": "animaout",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_142",
+      "label": "破境斩脉",
+      "command": "breakup",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_143",
+      "label": "帮派创建",
+      "command": "createbangpai $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_144",
+      "label": "帮派信息",
+      "command": "bangpai",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_145",
+      "label": "帮派列表",
+      "command": "bangpai list",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_146",
+      "label": "进入帮派驻地",
+      "command": "bangpai enter $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_147",
+      "label": "帮派加入",
+      "command": "join $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_148",
+      "label": "帮派学习",
+      "command": "bplearn $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_149",
+      "label": "帮派练习",
+      "command": "bppractice $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_150",
+      "label": "帮派任务",
+      "command": "bptask",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_151",
+      "label": "完成帮派任务",
+      "command": "bptask finish",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_152",
+      "label": "神国商店",
+      "command": "sgshop",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_153",
+      "label": "神将体系",
+      "command": "godguard",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_154",
+      "label": "神将帮助",
+      "command": "help godguard",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_155",
+      "label": "酒馆神将",
+      "command": "tavernor",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_156",
+      "label": "神将名册",
+      "command": "tavernor list",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_157",
+      "label": "神将招募",
+      "command": "tavernor call $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_158",
+      "label": "神将携带",
+      "command": "tavernor carry $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_159",
+      "label": "神将收回",
+      "command": "tavernor uncarry $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_160",
+      "label": "技能修为面板",
+      "command": "xiuwei",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_161",
+      "label": "神功列表",
+      "command": "shengong list",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_162",
+      "label": "神功详情",
+      "command": "shengong info $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_163",
+      "label": "神功融合",
+      "command": "shengong fuse $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_164",
+      "label": "神国状态",
+      "command": "shenguo",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_165",
+      "label": "创建神国",
+      "command": "shenguo create",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_166",
+      "label": "神国进入",
+      "command": "shenguo enter",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_167",
+      "label": "升级神格",
+      "command": "shenguo upgrade",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_168",
+      "label": "招募神将",
+      "command": "shenguo recruit",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_169",
+      "label": "神国名册",
+      "command": "shenguo npc",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_170",
+      "label": "神国排行",
+      "command": "shenguo rank",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_171",
+      "label": "神国专注",
+      "command": "shenguo focus $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_172",
+      "label": "施放神迹",
+      "command": "shenguo miracle $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_173",
+      "label": "神将升级",
+      "command": "shenguo train $txt# levelup",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_174",
+      "label": "神将学技",
+      "command": "shenguo train $txt# $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_175",
+      "label": "神将装备",
+      "command": "shenguo equip $txt# $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_176",
+      "label": "神国战争",
+      "command": "shenguo war $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_177",
+      "label": "NPC国战",
+      "command": "shenguo npcwar $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_178",
+      "label": "洞天任务",
+      "command": "dongtian jiumi",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_179",
+      "label": "洞天帮派",
+      "command": "dongtian bangpai",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_180",
+      "label": "洞天暗黑副本",
+      "command": "dongtian anhei",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_181",
+      "label": "洞天技能解密",
+      "command": "dongtian jiemi",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_182",
+      "label": "洞天技能修为",
+      "command": "dongtian xiuwei",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_183",
+      "label": "神符面板",
+      "command": "skill_rune",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_184",
+      "label": "神符帮助",
+      "command": "skill_rune help",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_185",
+      "label": "技能星级",
+      "command": "chskill",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_186",
+      "label": "魔偶下令",
+      "command": "order",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_187",
+      "label": "境界渡劫",
+      "command": "tribulation",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_188",
+      "label": "法宝状态",
+      "command": "fabao status",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_189",
+      "label": "法宝升级",
+      "command": "fabao improve",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_190",
+      "label": "法宝神通",
+      "command": "fabao ji $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_191",
+      "label": "法宝传送",
+      "command": "fabao go",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_192",
+      "label": "法相详情",
+      "command": "faxiang info",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_193",
+      "label": "法相参悟",
+      "command": "faxiang canwu",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_194",
+      "label": "法相融入",
+      "command": "faxiang rongru",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_195",
+      "label": "法相升级",
+      "command": "faxiang upgrade",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_196",
+      "label": "法相改名",
+      "command": "faxiang setname $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_197",
+      "label": "法相装备",
+      "command": "faxiang equip",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_198",
+      "label": "法相卸下",
+      "command": "faxiang unequip",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_199",
+      "label": "法相图鉴",
+      "command": "faxiang list",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_200",
+      "label": "异火状态",
+      "command": "yihuo status",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_201",
+      "label": "异火详情",
+      "command": "yihuo info",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_202",
+      "label": "异火图鉴",
+      "command": "yihuo list",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_203",
+      "label": "异火装备",
+      "command": "yihuo equip $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_204",
+      "label": "异火卸下",
+      "command": "yihuo unequip $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_205",
+      "label": "异火吞噬",
+      "command": "yihuo $txt# devour $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_206",
+      "label": "魂环状态",
+      "command": "soulring status",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_207",
+      "label": "魂环详情",
+      "command": "soulring info",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_208",
+      "label": "魂环图鉴",
+      "command": "soulring list",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_209",
+      "label": "魂环装备",
+      "command": "soulring equip",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_210",
+      "label": "魂环卸下",
+      "command": "soulring unequip",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_211",
+      "label": "魂环吞噬",
+      "command": "soulring devour",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_212",
+      "label": "侍女帮助",
+      "command": "help shinv",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_213",
+      "label": "侍女状态",
+      "command": "shinv status",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_214",
+      "label": "侍女脱离",
+      "command": "shinv diss $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_215",
+      "label": "套装状态",
+      "command": "inlay",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_216",
+      "label": "套装加成",
+      "command": "inlay suit",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_217",
+      "label": "套装提取",
+      "command": "inlay extract $txt# $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_218",
+      "label": "洪荒宝物说明",
+      "command": "help honghuang",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_219",
+      "label": "存档装备检查",
+      "command": "autoloadcheck",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_220",
+      "label": "宝物碎片组合",
+      "command": "zuhe",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_221",
+      "label": "宝物装框",
+      "command": "hongzhuang",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_222",
+      "label": "宝物卸下",
+      "command": "hongxie",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_223",
+      "label": "宝物名录",
+      "command": "honglist",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_224",
+      "label": "宝物吞噬升级",
+      "command": "tunshi",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_225",
+      "label": "灵兽名录",
+      "command": "lingshou list",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_226",
+      "label": "灵兽详情",
+      "command": "lingshou info $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_227",
+      "label": "灵兽状态",
+      "command": "lingshou status",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_228",
+      "label": "公共福利帮助",
+      "command": "welfare help",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_229",
+      "label": "公共福利存金",
+      "command": "welfare gold $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_230",
+      "label": "公共福利取金",
+      "command": "welfare getgold $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_231",
+      "label": "公共福利存币",
+      "command": "welfare coin $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_232",
+      "label": "公共福利取币",
+      "command": "welfare getcoin $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_233",
+      "label": "公共福利存武器",
+      "command": "welfare putweapon $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_234",
+      "label": "公共福利取武器",
+      "command": "welfare getweapon $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_235",
+      "label": "公共福利存护具",
+      "command": "welfare putarmor $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_236",
+      "label": "公共福利取护具",
+      "command": "welfare getarmor $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_237",
+      "label": "神将合成",
+      "command": "tavernor compose",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_238",
+      "label": "开启神将卡",
+      "command": "open 神将卡",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_239",
+      "label": "技能修为帮助",
+      "command": "xw help",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_240",
+      "label": "技能修为升级",
+      "command": "xw $txt#",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_241",
+      "label": "神国帮助",
+      "command": "help shenguo",
+      "group": "仙侣·玩法入口"
+    },
+    {
+      "id": "xianlv_command_242",
+      "label": "看环境",
+      "command": "look",
+      "group": "仙侣·管理"
+    },
+    {
+      "id": "xianlv_command_243",
+      "label": "看人物",
+      "command": "look",
+      "group": "仙侣·管理"
+    },
+    {
+      "id": "xianlv_command_244",
+      "label": "恢复",
+      "command": "_heal",
+      "group": "仙侣·管理",
+      "action": "xianlv_recover",
+      "localOnly": true
+    },
+    {
+      "id": "xianlv_command_245",
+      "label": "看状态",
+      "command": "hp",
+      "group": "仙侣·管理"
+    },
+    {
+      "id": "xianlv_command_246",
+      "label": "看地图",
+      "command": "map here",
+      "group": "仙侣·管理"
+    },
+    {
+      "id": "xianlv_command_247",
+      "label": "保存",
+      "command": "save",
+      "group": "仙侣·管理"
+    },
+    {
+      "id": "xianlv_command_248",
+      "label": "询问人物",
+      "command": "ask $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_249",
+      "label": "寻找人物",
+      "command": "find $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_250",
+      "label": "跟随人物",
+      "command": "follow $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_251",
+      "label": "拜师",
+      "command": "apprentice $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_252",
+      "label": "技能说明",
+      "command": "chskill $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_253",
+      "label": "给予物品",
+      "command": "give $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_254",
+      "label": "练功",
+      "command": "exercise $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_255",
+      "label": "修炼",
+      "command": "practice $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_256",
+      "label": "读书",
+      "command": "study $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_257",
+      "label": "学习",
+      "command": "learn $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_258",
+      "label": "穿戴",
+      "command": "wear $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_259",
+      "label": "使用武器",
+      "command": "wield $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_260",
+      "label": "取下装备",
+      "command": "remove $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_261",
+      "label": "飞行",
+      "command": "fly $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_262",
+      "label": "讨取物品",
+      "command": "begtask",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_263",
+      "label": "如来任务查询",
+      "command": "ctask",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_264",
+      "label": "灭妖任务查询",
+      "command": "kquest",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_265",
+      "label": "灭妖任务查询",
+      "command": "qkill",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_266",
+      "label": "灭妖进度",
+      "command": "qkills",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_267",
+      "label": "在线详情",
+      "command": "who2",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_268",
+      "label": "队伍合击",
+      "command": "teamkill $txt#",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_269",
+      "label": "任务帮助",
+      "command": "help task",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_270",
+      "label": "商店帮助",
+      "command": "help shop",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_271",
+      "label": "地图帮助",
+      "command": "help maps",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_272",
+      "label": "境界帮助",
+      "command": "help realm",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_273",
+      "label": "帮派帮助",
+      "command": "help bangpai",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_274",
+      "label": "世界地图帮助",
+      "command": "help worldmap",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_275",
+      "label": "队伍合击帮助",
+      "command": "help teamkill",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_276",
+      "label": "灭妖任务帮助",
+      "command": "help qkill",
+      "group": "仙侣·更多命令"
+    },
+    {
+      "id": "xianlv_command_277",
+      "label": "自动寻宝",
+      "command": "autotask 0",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "autotask 0",
+        "stop": "autotask stop",
+        "status": "autotask status"
+      }
+    },
+    {
+      "id": "xianlv_command_278",
+      "label": "自动守城",
+      "command": "autoshoucheng 0",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "autoshoucheng 0",
+        "stop": "autoshoucheng stop",
+        "status": "autoshoucheng status"
+      }
+    },
+    {
+      "id": "xianlv_command_279",
+      "label": "自动灭妖",
+      "command": "automieyao 0",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "automieyao 0",
+        "stop": "automieyao stop",
+        "status": "automieyao status"
+      }
+    },
+    {
+      "id": "xianlv_command_280",
+      "label": "十劫难",
+      "command": "autoshijienan 0",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "autoshijienan 0",
+        "stop": "autoshijienan stop",
+        "status": "autoshijienan status"
+      }
+    },
+    {
+      "id": "xianlv_command_281",
+      "label": "自动如来",
+      "command": "autonewtask 0",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "autonewtask 0",
+        "stop": "autonewtask stop",
+        "status": "autonewtask status"
+      }
+    },
+    {
+      "id": "xianlv_command_282",
+      "label": "自动李靖",
+      "command": "autolijing",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "autolijing",
+        "stop": "autolijing stop",
+        "status": "autolijing status"
+      }
+    },
+    {
+      "id": "xianlv_command_283",
+      "label": "自动搭救",
+      "command": "autodajiu 0",
+      "group": "仙侣·全能任务",
+      "task": {
+        "start": "autodajiu 0",
+        "stop": "autodajiu stop",
+        "status": "autodajiu status"
+      }
+    }
   ],
   "panels": {
     "status": {
       "title": "人物属性",
       "kind": "fields",
       "fields": [
-        { "key": "hp", "label": "气血" },
-        { "key": "hpMax", "label": "气血上限" },
-        { "key": "mp", "label": "内力" },
-        { "key": "mpMax", "label": "内力上限" },
-        { "key": "修为", "label": "修为" },
-        { "key": "道行", "label": "道行" }
+        {
+          "key": "hp",
+          "label": "气血"
+        },
+        {
+          "key": "hpMax",
+          "label": "气血上限"
+        },
+        {
+          "key": "mp",
+          "label": "内力"
+        },
+        {
+          "key": "mpMax",
+          "label": "内力上限"
+        },
+        {
+          "key": "修为",
+          "label": "修为"
+        },
+        {
+          "key": "道行",
+          "label": "道行"
+        }
       ]
     },
-    "inventory": { "title": "背包", "kind": "inventory", "maxItems": 500 },
-    "chat": { "title": "聊天", "kind": "chat", "maxItems": 200 }
+    "inventory": {
+      "title": "背包",
+      "kind": "inventory",
+      "maxItems": 500
+    },
+    "chat": {
+      "title": "聊天",
+      "kind": "chat",
+      "maxItems": 200
+    }
   },
   "parsers": [
     {
@@ -39,8 +1937,14 @@
       "kind": "status",
       "pattern": "(?m)(?:气血|HP)[:：]\\s*(\\d+)\\s*/\\s*(\\d+)",
       "fields": {
-        "hp": { "pattern": "(?:气血|HP)[:：]\\s*(\\d+)", "group": 1 },
-        "hpMax": { "pattern": "(?:气血|HP)[:：]\\s*\\d+\\s*/\\s*(\\d+)", "group": 1 }
+        "hp": {
+          "pattern": "(?:气血|HP)[:：]\\s*(\\d+)",
+          "group": 1
+        },
+        "hpMax": {
+          "pattern": "(?:气血|HP)[:：]\\s*\\d+\\s*/\\s*(\\d+)",
+          "group": 1
+        }
       }
     },
     {
@@ -48,9 +1952,20 @@
       "kind": "inventory",
       "rowPattern": "^\\s*(.+?)\\s*[(（]([A-Za-z][A-Za-z0-9_-]*)[)）](?:\\s*[x×]\\s*(\\d+))?\\s*$",
       "fields": {
-        "name": { "pattern": "^\\s*(.+?)\\s*[(（]", "group": 1, "transform": "trim" },
-        "id": { "pattern": "[(（]([A-Za-z][A-Za-z0-9_-]*)[)）]", "group": 1, "transform": "lower" },
-        "count": { "pattern": "[x×]\\s*(\\d+)", "group": 1 }
+        "name": {
+          "pattern": "^\\s*(.+?)\\s*[(（]",
+          "group": 1,
+          "transform": "trim"
+        },
+        "id": {
+          "pattern": "[(（]([A-Za-z][A-Za-z0-9_-]*)[)）]",
+          "group": 1,
+          "transform": "lower"
+        },
+        "count": {
+          "pattern": "[x×]\\s*(\\d+)",
+          "group": 1
+        }
       }
     },
     {
@@ -58,206 +1973,217 @@
       "kind": "chat",
       "pattern": "(?m)^\\[([^\\]]+)\\]\\s*([^:：]+)[:：]\\s*(.+)$",
       "fields": {
-        "channel": { "pattern": "^\\[([^\\]]+)\\]", "group": 1 },
-        "sender": { "pattern": "^\\[[^\\]]+\\]\\s*([^:：]+)", "group": 1, "transform": "trim" },
-        "text": { "pattern": "[:：]\\s*(.+)$", "group": 1, "transform": "trim" }
+        "channel": {
+          "pattern": "^\\[([^\\]]+)\\]",
+          "group": 1
+        },
+        "sender": {
+          "pattern": "^\\[[^\\]]+\\]\\s*([^:：]+)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "text": {
+          "pattern": "[:：]\\s*(.+)$",
+          "group": 1,
+          "transform": "trim"
+        }
       }
     }
   ],
   "workbench": {
-      "statusPanelId": "status",
-      "playerNameKey": "name",
-      "playerLevelKey": "level",
-      "commands": {
-        "look": "look",
-        "chat": "say {text}"
-      },
-      "topActions": [
-        {
-          "id": "friends",
-          "label": "道友",
-          "command": "who",
-          "group": "功能"
-        },
-        {
-          "id": "letters",
-          "label": "信笺",
-          "command": "mail",
-          "group": "功能"
-        },
-        {
-          "id": "map",
-          "label": "舆图",
-          "command": "map",
-          "group": "功能"
-        },
-        {
-          "id": "sleep",
-          "label": "卧榻",
-          "command": "sleep",
-          "group": "功能"
-        },
-        {
-          "id": "listen",
-          "label": "听风",
-          "command": "listen",
-          "group": "功能"
-        },
-        {
-          "id": "chance",
-          "label": "机缘",
-          "command": "chance",
-          "group": "功能"
-        }
-      ],
-      "chatChannels": [
-        {
-          "id": "all",
-          "label": "综",
-          "matches": [
-            "all",
-            "综合",
-            "综合频道"
-          ],
-          "includeAll": true
-        },
-        {
-          "id": "system",
-          "label": "系",
-          "matches": [
-            "system",
-            "系统"
-          ]
-        },
-        {
-          "id": "game",
-          "label": "玩",
-          "matches": [
-            "game",
-            "游戏"
-          ]
-        },
-        {
-          "id": "rumor",
-          "label": "谣",
-          "matches": [
-            "rumor",
-            "谣言"
-          ]
-        },
-        {
-          "id": "life",
-          "label": "活",
-          "matches": [
-            "life",
-            "生活"
-          ]
-        }
-      ],
-      "directions": [
-        {
-          "id": "north",
-          "label": "北",
-          "command": "north",
-          "matches": [
-            "north",
-            "北"
-          ],
-          "order": 10
-        },
-        {
-          "id": "up",
-          "label": "上",
-          "command": "up",
-          "matches": [
-            "up",
-            "上"
-          ],
-          "order": 20
-        },
-        {
-          "id": "east",
-          "label": "东",
-          "command": "east",
-          "matches": [
-            "east",
-            "东"
-          ],
-          "order": 30
-        },
-        {
-          "id": "west",
-          "label": "西",
-          "command": "west",
-          "matches": [
-            "west",
-            "西"
-          ],
-          "order": 40
-        },
-        {
-          "id": "south",
-          "label": "南",
-          "command": "south",
-          "matches": [
-            "south",
-            "南"
-          ],
-          "order": 50
-        },
-        {
-          "id": "down",
-          "label": "下",
-          "command": "down",
-          "matches": [
-            "down",
-            "下"
-          ],
-          "order": 60
-        },
-        {
-          "id": "in",
-          "label": "入",
-          "command": "in",
-          "matches": [
-            "in",
-            "入"
-          ],
-          "order": 70
-        },
-        {
-          "id": "out",
-          "label": "出",
-          "command": "out",
-          "matches": [
-            "out",
-            "出"
-          ],
-          "order": 80
-        }
-      ],
-      "labels": {
-        "peopleTitle": "此处人物与物件",
-        "peopleEmpty": "此间无人",
-        "characterTitle": "人物状态",
-        "characterEmpty": "等待属性数据",
-        "characterNameEmpty": "等待角色名",
-        "characterLevelEmpty": "等待等级",
-        "gpsTitle": "GPS",
-        "roomEmpty": "等待场景",
-        "roomDescriptionEmpty": "等待区服返回当前场景。",
-        "roomExitsLabel": "出口已返回",
-        "storyTitle": "江湖见闻",
-        "storyFollowLabel": "跟随",
-        "storyEmpty": "连接后显示江湖见闻",
-        "commandTitle": "行事指令",
-        "topActionsTitle": "功能入口",
-        "mapTitle": "移动地图",
-        "chatTitle": "道友传音",
-        "chatEmpty": "暂无道友传音",
-        "chatInputHint": "写下一句道友传音",
-        "chatSendLabel": "传音"
-      }
+    "statusPanelId": "status",
+    "playerNameKey": "name",
+    "playerLevelKey": "level",
+    "commands": {
+      "look": "look",
+      "chat": "say {text}"
     },
+    "topActions": [
+      {
+        "id": "friends",
+        "label": "道友",
+        "command": "who",
+        "group": "功能"
+      },
+      {
+        "id": "letters",
+        "label": "信笺",
+        "command": "mail",
+        "group": "功能"
+      },
+      {
+        "id": "map",
+        "label": "舆图",
+        "command": "map",
+        "group": "功能"
+      },
+      {
+        "id": "sleep",
+        "label": "卧榻",
+        "command": "sleep",
+        "group": "功能"
+      },
+      {
+        "id": "listen",
+        "label": "听风",
+        "command": "listen",
+        "group": "功能"
+      },
+      {
+        "id": "chance",
+        "label": "机缘",
+        "command": "chance",
+        "group": "功能"
+      }
+    ],
+    "chatChannels": [
+      {
+        "id": "all",
+        "label": "综",
+        "matches": [
+          "all",
+          "综合",
+          "综合频道"
+        ],
+        "includeAll": true
+      },
+      {
+        "id": "system",
+        "label": "系",
+        "matches": [
+          "system",
+          "系统"
+        ]
+      },
+      {
+        "id": "game",
+        "label": "玩",
+        "matches": [
+          "game",
+          "游戏"
+        ]
+      },
+      {
+        "id": "rumor",
+        "label": "谣",
+        "matches": [
+          "rumor",
+          "谣言"
+        ]
+      },
+      {
+        "id": "life",
+        "label": "活",
+        "matches": [
+          "life",
+          "生活"
+        ]
+      }
+    ],
+    "directions": [
+      {
+        "id": "north",
+        "label": "北",
+        "command": "north",
+        "matches": [
+          "north",
+          "北"
+        ],
+        "order": 10
+      },
+      {
+        "id": "up",
+        "label": "上",
+        "command": "up",
+        "matches": [
+          "up",
+          "上"
+        ],
+        "order": 20
+      },
+      {
+        "id": "east",
+        "label": "东",
+        "command": "east",
+        "matches": [
+          "east",
+          "东"
+        ],
+        "order": 30
+      },
+      {
+        "id": "west",
+        "label": "西",
+        "command": "west",
+        "matches": [
+          "west",
+          "西"
+        ],
+        "order": 40
+      },
+      {
+        "id": "south",
+        "label": "南",
+        "command": "south",
+        "matches": [
+          "south",
+          "南"
+        ],
+        "order": 50
+      },
+      {
+        "id": "down",
+        "label": "下",
+        "command": "down",
+        "matches": [
+          "down",
+          "下"
+        ],
+        "order": 60
+      },
+      {
+        "id": "in",
+        "label": "入",
+        "command": "in",
+        "matches": [
+          "in",
+          "入"
+        ],
+        "order": 70
+      },
+      {
+        "id": "out",
+        "label": "出",
+        "command": "out",
+        "matches": [
+          "out",
+          "出"
+        ],
+        "order": 80
+      }
+    ],
+    "labels": {
+      "peopleTitle": "此处人物与物件",
+      "peopleEmpty": "此间无人",
+      "characterTitle": "人物状态",
+      "characterEmpty": "等待属性数据",
+      "characterNameEmpty": "等待角色名",
+      "characterLevelEmpty": "等待等级",
+      "gpsTitle": "GPS",
+      "roomEmpty": "等待场景",
+      "roomDescriptionEmpty": "等待区服返回当前场景。",
+      "roomExitsLabel": "出口已返回",
+      "storyTitle": "江湖见闻",
+      "storyFollowLabel": "跟随",
+      "storyEmpty": "连接后显示江湖见闻",
+      "commandTitle": "行事指令",
+      "topActionsTitle": "功能入口",
+      "mapTitle": "移动地图",
+      "chatTitle": "道友传音",
+      "chatEmpty": "暂无道友传音",
+      "chatInputHint": "写下一句道友传音",
+      "chatSendLabel": "传音"
+    }
+  },
   "automations": []
 }

@@ -218,6 +218,14 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         notice: (message) {
           tracker.addLog(MudLogCategory.plugin, '脚本插件', message);
         },
+        writeValue: (key, value, {type = 'text', scope = 'session'}) {
+          tracker.setVariable(key, value, type: type, scope: scope);
+          _queueRefresh(entry);
+        },
+        deleteValue: (key) {
+          tracker.removeVariable(key);
+          _queueRefresh(entry);
+        },
         broadcast: (channel, payload) {
           tracker.addLog(
             MudLogCategory.plugin,
@@ -601,6 +609,8 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       transport: profile.transport,
       lineEnding: profile.lineEnding,
       commands: profile.commands,
+      commandGroups: profile.commandGroups,
+      defaultCommandGroup: profile.defaultCommandGroup,
       parsers: profile.parsers,
       panels: profile.panels,
       automations: automations ?? profile.automations,
@@ -677,6 +687,8 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   }
 
   String? _readPluginValue(_MudSessionEntry entry, String key) {
+    final variable = entry.tracker.readVariable(key);
+    if (variable != null) return variable;
     final value = _lookupPluginValue(entry.snapshot, key);
     return value == null ? null : '$value';
   }
@@ -708,7 +720,13 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   }
 
   Map<String, Object?> _readPluginSnapshot(_MudSessionEntry entry) {
-    return _snapshotPluginMap(entry.snapshot);
+    return {
+      ..._snapshotPluginMap(entry.snapshot),
+      'variables': {
+        for (final variable in entry.tracker.view.variables)
+          variable.key: variable.value,
+      },
+    };
   }
 
   Map<String, Object?> _snapshotPluginMap(MudSnapshot snapshot) {
@@ -723,6 +741,21 @@ class _JiumengV2AppState extends State<JiumengV2App> {
               'description': snapshot.room!.description,
               'exits': snapshot.room!.exits,
             },
+      'roomEntities': [
+        for (final item in snapshot.roomEntities)
+          {
+            'id': item.id,
+            'name': item.name,
+            'kind': item.kind,
+            'status': item.status,
+            'isSelf': item.isSelf,
+            'hostile': item.hostile,
+            'hp': item.hp,
+            'hpMax': item.hpMax,
+            'fields': item.fields,
+          },
+      ],
+      if (snapshot.mapData != null) 'map': snapshot.mapData,
       'inventory': [
         for (final item in snapshot.inventory)
           {
@@ -760,6 +793,40 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             'title': item.title,
             'text': item.text,
             'kind': item.kind,
+            'confirmationOrders': item.confirmationOrders,
+            'cancelCommand': item.cancelCommand,
+            'quantity': item.quantity,
+            'fields': [
+              for (final field in item.fields)
+                {
+                  'id': field.id,
+                  'label': field.label,
+                  'kind': field.kind,
+                  'required': field.required,
+                  'initialValue': field.initialValue,
+                  'min': field.min,
+                  'max': field.max,
+                  'maxLength': field.maxLength,
+                  'options': [
+                    for (final option in field.options)
+                      {
+                        'id': option.id,
+                        'label': option.label,
+                        'command': option.command,
+                        'disabled': option.disabled,
+                      },
+                  ],
+                },
+            ],
+            'options': [
+              for (final option in item.options)
+                {
+                  'id': option.id,
+                  'label': option.label,
+                  'command': option.command,
+                  'disabled': option.disabled,
+                },
+            ],
             'actions': [
               for (final action in item.actions)
                 {
@@ -1157,6 +1224,23 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             for (final item in entry.tracker.view.plugins) item.definition,
           ],
         );
+      },
+      onSaveVariable: (variable) {
+        final entry = _activeSession;
+        if (entry == null) return;
+        entry.tracker.setVariable(
+          variable.key,
+          variable.value,
+          type: variable.type,
+          scope: variable.scope,
+        );
+        _queueRefresh(entry);
+      },
+      onDeleteVariable: (key) {
+        final entry = _activeSession;
+        if (entry == null) return;
+        entry.tracker.removeVariable(key);
+        _queueRefresh(entry);
       },
       onGpsLocate: () => unawaited(_dispatchCommand('look')),
       onGpsNavigate: (roomId) => _activeSession?.tracker.navigateToRoom(roomId),

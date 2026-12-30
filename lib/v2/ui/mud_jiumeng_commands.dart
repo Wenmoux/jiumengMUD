@@ -31,6 +31,7 @@ class _NativeCommandDeckState extends State<_NativeCommandDeck> {
   String? _selectedGroup;
   String? _busyCommandId;
   bool _collapsed = false;
+  int _page = 0;
 
   Future<void> _runCommand(MudCommand command) async {
     final trimmed = command.command.trim();
@@ -64,19 +65,52 @@ class _NativeCommandDeckState extends State<_NativeCommandDeck> {
     });
   }
 
-  Future<void> _addCustomCommand() async {
-    final created = await showMudCommandEditorDialog(
+  Future<void> _manageCustomCommands() async {
+    final result = await showMudCommandGroupManagerDialog(
       context,
       palette: widget.palette,
-      title: '新增行事指令',
-      defaultGroup: _selectedGroup ?? '自定',
+      commands: widget.settings.customCommands,
+      groups: widget.settings.customCommandGroups,
     );
-    if (created == null) return;
-    final next = [...widget.settings.customCommands, created];
+    if (result == null) return;
     widget.onSettingsChanged?.call(
-      widget.settings.copyWith(customCommands: next),
+      widget.settings.copyWith(
+        customCommands: result.commands,
+        customCommandGroups: result.groups,
+      ),
     );
-    setState(() => _selectedGroup = created.group);
+    if (mounted) {
+      setState(() {
+        _selectedGroup = result.commands.isEmpty
+            ? null
+            : result.commands.last.group;
+        _page = 0;
+      });
+    }
+  }
+
+  Future<void> _manageCommandOverrides() async {
+    final source = <MudCommand>[];
+    final ids = <String>{};
+    for (final command in [
+      ...?widget.profile?.commands,
+      ...?widget.profile?.workbench.topActions,
+      ...widget.snapshot.quickCommands,
+    ]) {
+      if (ids.add(command.id)) source.add(command);
+    }
+    if (source.isEmpty) return;
+    final result = await showMudCommandOverrideDialog(
+      context,
+      palette: widget.palette,
+      profileId: widget.profile?.id ?? '',
+      commands: source,
+      overrides: widget.settings.commandOverrides,
+    );
+    if (result == null) return;
+    widget.onSettingsChanged?.call(
+      widget.settings.copyWith(commandOverrides: result),
+    );
   }
 
   @override
@@ -87,12 +121,26 @@ class _NativeCommandDeckState extends State<_NativeCommandDeck> {
       widget.profile,
       widget.settings,
     );
-    final groups = _groupNativeCommands(commands);
+    final groups = _groupNativeCommands(
+      commands,
+      widget.profile?.commandGroups ?? const [],
+      widget.settings.customCommandGroups,
+      widget.profile?.defaultCommandGroup ?? '常用指令',
+    );
     final groupKeys = groups.keys.toList();
     final selectedGroup = groups.containsKey(_selectedGroup)
         ? _selectedGroup
         : (groupKeys.isEmpty ? null : groupKeys.first);
     final visible = (selectedGroup == null ? commands : groups[selectedGroup]!)
+        .toList(growable: false);
+    const pageSize = 10;
+    final pageCount = visible.isEmpty
+        ? 1
+        : ((visible.length - 1) ~/ pageSize) + 1;
+    final page = _page.clamp(0, pageCount - 1);
+    final pageCommands = visible
+        .skip(page * pageSize)
+        .take(pageSize)
         .toList(growable: false);
 
     return _NativePanel(
@@ -104,15 +152,27 @@ class _NativeCommandDeckState extends State<_NativeCommandDeck> {
         mainAxisSize: MainAxisSize.min,
         children: [
           InkWell(
-            onTap: _addCustomCommand,
+            onTap: _manageCustomCommands,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 5),
               child: Text(
-                '编辑',
+                '管理',
                 style: TextStyle(color: palette.muted, fontSize: 10.5),
               ),
             ),
           ),
+          if (widget.profile?.commands.isNotEmpty == true ||
+              widget.snapshot.quickCommands.isNotEmpty)
+            InkWell(
+              onTap: _manageCommandOverrides,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                child: Text(
+                  '偏好',
+                  style: TextStyle(color: palette.muted, fontSize: 10.5),
+                ),
+              ),
+            ),
           InkWell(
             onTap: () => setState(() => _collapsed = !_collapsed),
             child: Padding(
@@ -135,8 +195,8 @@ class _NativeCommandDeckState extends State<_NativeCommandDeck> {
                 child: visible.isEmpty
                     ? _NativeEmptyText(
                         text: '等待服务端菜单或区服配置',
-                        actionLabel: '添加自定义指令',
-                        onAction: _addCustomCommand,
+                        actionLabel: '管理自定义指令',
+                        onAction: _manageCustomCommands,
                       )
                     : LayoutBuilder(
                         builder: (context, bounds) {
@@ -158,9 +218,9 @@ class _NativeCommandDeckState extends State<_NativeCommandDeck> {
                                   crossAxisSpacing: 4,
                                   mainAxisExtent: tileHeight,
                                 ),
-                            itemCount: visible.length,
+                            itemCount: pageCommands.length,
                             itemBuilder: (context, index) {
-                              final cmd = visible[index];
+                              final cmd = pageCommands[index];
                               return _NativeCommandButton(
                                 command: cmd,
                                 palette: palette,
@@ -191,6 +251,7 @@ class _NativeCommandDeckState extends State<_NativeCommandDeck> {
                                 onTap: () => setState(() {
                                   _collapsed = false;
                                   _selectedGroup = group;
+                                  _page = 0;
                                 }),
                                 borderRadius: BorderRadius.circular(3),
                                 child: Container(
@@ -235,10 +296,43 @@ class _NativeCommandDeckState extends State<_NativeCommandDeck> {
                       ),
                     ),
                   ),
+                  if (pageCount > 1) ...[
+                    IconButton(
+                      tooltip: '上一页',
+                      onPressed: page <= 0
+                          ? null
+                          : () => setState(() => _page = page - 1),
+                      icon: const Icon(Icons.chevron_left, size: 17),
+                      color: palette.muted,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 24,
+                        height: 30,
+                      ),
+                    ),
+                    Text(
+                      '${page + 1}/$pageCount',
+                      style: TextStyle(color: palette.muted, fontSize: 10),
+                    ),
+                    IconButton(
+                      tooltip: '下一页',
+                      onPressed: page >= pageCount - 1
+                          ? null
+                          : () => setState(() => _page = page + 1),
+                      icon: const Icon(Icons.chevron_right, size: 17),
+                      color: palette.muted,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 24,
+                        height: 30,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
                   Tooltip(
-                    message: '新增自定义指令',
+                    message: '管理自定义分组和指令',
                     child: InkWell(
-                      onTap: _addCustomCommand,
+                      onTap: _manageCustomCommands,
                       borderRadius: BorderRadius.circular(3),
                       child: Container(
                         width: 28,
@@ -255,7 +349,7 @@ class _NativeCommandDeckState extends State<_NativeCommandDeck> {
                   ),
                   const SizedBox(width: 4),
                   InkWell(
-                    onTap: _addCustomCommand,
+                    onTap: _manageCustomCommands,
                     borderRadius: BorderRadius.circular(3),
                     child: Container(
                       height: 30,
@@ -955,8 +1049,14 @@ List<MudCommand> _mergedNativeCommands(
   final ids = <String>{};
   void addAll(Iterable<MudCommand> source) {
     for (final command in source) {
-      if (!command.visible || !ids.add(command.id)) continue;
-      commands.add(command);
+      final override =
+          settings.commandOverrides['${profile?.id}:${command.id}'] ??
+          settings.commandOverrides[command.id];
+      final resolved = override == null || override.trim().isEmpty
+          ? command
+          : command.copyWith(command: override.trim());
+      if (!resolved.visible || !ids.add(resolved.id)) continue;
+      commands.add(resolved);
     }
   }
 
@@ -966,11 +1066,627 @@ List<MudCommand> _mergedNativeCommands(
   return commands;
 }
 
-Map<String, List<MudCommand>> _groupNativeCommands(List<MudCommand> commands) {
+Map<String, List<MudCommand>> _groupNativeCommands(
+  List<MudCommand> commands, [
+  List<MudCommandGroupDefinition> profileGroups = const [],
+  List<MudCommandGroupDefinition> localGroups = const [],
+  String fallbackGroup = '常用指令',
+]) {
   final groups = <String, List<MudCommand>>{};
+  final definitions = <String, MudCommandGroupDefinition>{};
+  for (final definition in [...profileGroups, ...localGroups]) {
+    final label = definition.label.trim();
+    if (label.isEmpty || !definition.visible) continue;
+    definitions.putIfAbsent(label, () => definition);
+    groups.putIfAbsent(label, () => <MudCommand>[]);
+  }
   for (final command in commands) {
-    final key = command.group.trim().isEmpty ? '常用指令' : command.group.trim();
+    final key = command.group.trim().isEmpty
+        ? (fallbackGroup.trim().isEmpty ? '常用指令' : fallbackGroup.trim())
+        : command.group.trim();
     groups.putIfAbsent(key, () => []).add(command);
   }
-  return groups;
+  final entries = groups.entries.toList();
+  entries.sort((a, b) {
+    final aDefinition = definitions[a.key];
+    final bDefinition = definitions[b.key];
+    final aOrder = aDefinition?.order ?? 100000;
+    final bOrder = bDefinition?.order ?? 100000;
+    final order = aOrder.compareTo(bOrder);
+    return order == 0 ? 0 : order;
+  });
+  return <String, List<MudCommand>>{
+    for (final entry in entries) entry.key: entry.value,
+  };
+}
+
+class MudCommandGroupEditResult {
+  const MudCommandGroupEditResult({
+    required this.commands,
+    required this.groups,
+  });
+
+  final List<MudCommand> commands;
+  final List<MudCommandGroupDefinition> groups;
+}
+
+Future<MudCommandGroupEditResult?> showMudCommandGroupManagerDialog(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required List<MudCommand> commands,
+  required List<MudCommandGroupDefinition> groups,
+}) async {
+  final draftCommands = List<MudCommand>.from(commands);
+  final draftGroups = <MudCommandGroupDefinition>[];
+  final known = <String>{};
+  for (final group in groups) {
+    final label = group.label.trim();
+    if (label.isEmpty || !known.add(label)) continue;
+    draftGroups.add(group);
+  }
+  for (final command in draftCommands) {
+    final label = command.group.trim().isEmpty ? '自定' : command.group.trim();
+    if (known.add(label)) {
+      draftGroups.add(
+        MudCommandGroupDefinition(
+          id: 'custom_${label.hashCode.abs()}',
+          label: label,
+          order: draftGroups.length,
+        ),
+      );
+    }
+  }
+  if (draftGroups.isEmpty) {
+    draftGroups.add(
+      const MudCommandGroupDefinition(id: 'custom', label: '自定', order: 0),
+    );
+  }
+
+  return showDialog<MudCommandGroupEditResult>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        void normalizeOrders() {
+          for (var i = 0; i < draftGroups.length; i++) {
+            final current = draftGroups[i];
+            draftGroups[i] = MudCommandGroupDefinition(
+              id: current.id,
+              label: current.label,
+              order: i,
+              visible: current.visible,
+              collapsed: current.collapsed,
+              icon: current.icon,
+            );
+          }
+        }
+
+        List<MudCommand> commandsOf(String label) => draftCommands
+            .where((command) => command.group.trim() == label)
+            .toList(growable: false);
+
+        Future<void> addGroup() async {
+          final label = await showMudInputDialog(
+            ctx,
+            palette: palette,
+            title: '新增命令分组',
+            fieldLabel: '分组名称',
+            hintText: '名称完全自定义，例如：战斗、生活、门派、临时',
+          );
+          final normalized = label?.trim() ?? '';
+          if (normalized.isEmpty ||
+              draftGroups.any((g) => g.label == normalized)) {
+            return;
+          }
+          setState(() {
+            draftGroups.add(
+              MudCommandGroupDefinition(
+                id: 'custom_${DateTime.now().microsecondsSinceEpoch}',
+                label: normalized,
+                order: draftGroups.length,
+              ),
+            );
+          });
+        }
+
+        Future<void> renameGroup(int index) async {
+          final current = draftGroups[index];
+          final label = await showMudInputDialog(
+            ctx,
+            palette: palette,
+            title: '重命名命令分组',
+            fieldLabel: '分组名称',
+            initialValue: current.label,
+          );
+          final normalized = label?.trim() ?? '';
+          if (normalized.isEmpty ||
+              normalized == current.label ||
+              draftGroups.any((g) => g.label == normalized)) {
+            return;
+          }
+          setState(() {
+            for (var i = 0; i < draftCommands.length; i++) {
+              final command = draftCommands[i];
+              if (command.group.trim() != current.label) continue;
+              draftCommands[i] = MudCommand(
+                id: command.id,
+                label: command.label,
+                command: command.command,
+                group: normalized,
+                icon: command.icon,
+                action: command.action,
+                confirm: command.confirm,
+                visible: command.visible,
+                interactive: command.interactive,
+                localOnly: command.localOnly,
+                popup: command.popup,
+                task: command.task,
+              );
+            }
+            draftGroups[index] = MudCommandGroupDefinition(
+              id: current.id,
+              label: normalized,
+              order: current.order,
+              visible: current.visible,
+              collapsed: current.collapsed,
+              icon: current.icon,
+            );
+          });
+        }
+
+        Future<void> addCommand(String group) async {
+          final command = await showMudCommandEditorDialog(
+            ctx,
+            palette: palette,
+            title: '新增自定义指令',
+            defaultGroup: group,
+          );
+          if (command == null) return;
+          setState(() {
+            draftCommands.add(command);
+            if (draftGroups.every((item) => item.label != command.group)) {
+              draftGroups.add(
+                MudCommandGroupDefinition(
+                  id: 'custom_${DateTime.now().microsecondsSinceEpoch}',
+                  label: command.group,
+                  order: draftGroups.length,
+                ),
+              );
+            }
+          });
+        }
+
+        Future<void> editCommand(MudCommand command) async {
+          final updated = await showMudCommandEditorDialog(
+            ctx,
+            palette: palette,
+            title: '编辑自定义指令',
+            initial: command,
+            defaultGroup: command.group,
+          );
+          if (updated == null) return;
+          setState(() {
+            final index = draftCommands.indexWhere(
+              (item) => item.id == command.id,
+            );
+            if (index >= 0) draftCommands[index] = updated;
+            if (draftGroups.every((item) => item.label != updated.group)) {
+              draftGroups.add(
+                MudCommandGroupDefinition(
+                  id: 'custom_${DateTime.now().microsecondsSinceEpoch}',
+                  label: updated.group,
+                  order: draftGroups.length,
+                ),
+              );
+            }
+          });
+        }
+
+        Future<void> removeGroup(int index) async {
+          final group = draftGroups[index];
+          final confirmed = await showMudConfirmDialog(
+            ctx,
+            palette: palette,
+            title: '删除命令分组',
+            message:
+                '删除「${group.label}」及其中 ${commandsOf(group.label).length} 条指令？',
+            confirmLabel: '删除分组',
+            danger: true,
+          );
+          if (!confirmed) return;
+          setState(() {
+            draftGroups.removeAt(index);
+            draftCommands.removeWhere(
+              (command) => command.group.trim() == group.label,
+            );
+            normalizeOrders();
+          });
+        }
+
+        Future<void> importGroups() async {
+          final source = await showMudInputDialog(
+            ctx,
+            palette: palette,
+            title: '导入自定义 ANSI 分组',
+            fieldLabel: '粘贴分组 JSON',
+            hintText: '支持 jiumeng-command-groups、jianghu-buttons 或 groups 数组',
+            maxLines: 8,
+            confirmLabel: '导入',
+          );
+          if (source == null || source.trim().isEmpty) return;
+          try {
+            final decoded = jsonDecode(source);
+            final rawGroups = decoded is List
+                ? decoded
+                : decoded is Map
+                ? decoded['groups']
+                : null;
+            if (rawGroups is! List) throw const FormatException('缺少 groups');
+            final importedGroups = <MudCommandGroupDefinition>[];
+            final importedCommands = <MudCommand>[];
+            for (
+              var groupIndex = 0;
+              groupIndex < rawGroups.length;
+              groupIndex++
+            ) {
+              final item = rawGroups[groupIndex];
+              if (item is! Map) continue;
+              final map = Map<String, dynamic>.from(item);
+              final label = '${map['label'] ?? map['name'] ?? map['id'] ?? ''}'
+                  .trim();
+              if (label.isEmpty) continue;
+              importedGroups.add(
+                MudCommandGroupDefinition(
+                  id: '${map['id'] ?? 'imported_$groupIndex'}',
+                  label: label,
+                  order: groupIndex,
+                  visible: map['visible'] != false,
+                  collapsed: map['collapsed'] == true,
+                  icon: map['icon']?.toString(),
+                ),
+              );
+              final rawItems = map['commands'] ?? map['items'];
+              if (rawItems is! List) continue;
+              for (
+                var commandIndex = 0;
+                commandIndex < rawItems.length;
+                commandIndex++
+              ) {
+                final rawCommand = rawItems[commandIndex];
+                if (rawCommand is! Map) continue;
+                final commandMap = Map<String, dynamic>.from(rawCommand);
+                final command = MudCommand.fromJson({
+                  ...commandMap,
+                  'id':
+                      commandMap['id'] ??
+                      'imported_${groupIndex}_$commandIndex',
+                  'label': commandMap['label'] ?? commandMap['name'] ?? '指令',
+                  'command': commandMap['command'] ?? commandMap['send'] ?? '',
+                  'group': label,
+                });
+                if (command.command.trim().isNotEmpty) {
+                  importedCommands.add(command);
+                }
+              }
+            }
+            if (importedGroups.isEmpty) throw const FormatException('没有有效分组');
+            final importedLabels = importedGroups
+                .map((item) => item.label)
+                .toSet();
+            setState(() {
+              draftGroups.removeWhere(
+                (item) => importedLabels.contains(item.label),
+              );
+              draftCommands.removeWhere(
+                (item) => importedLabels.contains(item.group.trim()),
+              );
+              draftGroups.addAll(importedGroups);
+              draftCommands.addAll(importedCommands);
+              normalizeOrders();
+            });
+          } on FormatException catch (error) {
+            if (ctx.mounted) {
+              ScaffoldMessenger.of(
+                ctx,
+              ).showSnackBar(SnackBar(content: Text('导入失败：${error.message}')));
+            }
+          } catch (error) {
+            if (ctx.mounted) {
+              ScaffoldMessenger.of(ctx)
+                  .showSnackBar(SnackBar(content: Text('导入失败：$error')));
+            }
+          }
+        }
+
+        Future<void> exportGroups() async {
+          final value = const JsonEncoder.withIndent('  ').convert({
+            '_fmt': 'jiumeng-command-groups',
+            '_ver': 1,
+            'groups': [
+              for (final group in draftGroups)
+                {
+                  ...group.toJson(),
+                  'commands': [
+                    for (final command in commandsOf(group.label))
+                      command.toJson(),
+                  ],
+                },
+            ],
+          });
+          final copied = await showMudInputDialog(
+            ctx,
+            palette: palette,
+            title: '导出自定义 ANSI 分组',
+            fieldLabel: '分组 JSON',
+            initialValue: value,
+            maxLines: 10,
+            confirmLabel: '复制并关闭',
+          );
+          if (copied != null) {
+            await Clipboard.setData(ClipboardData(text: value));
+            if (ctx.mounted) {
+              ScaffoldMessenger.of(ctx)
+                  .showSnackBar(const SnackBar(content: Text('分组 JSON 已复制')));
+            }
+          }
+        }
+
+        return MudDialogShell(
+          palette: palette,
+          title: '自定义 ANSI 行事分组',
+          subtitle: '分组数量、名称和内容全部由当前区服或用户配置决定',
+          icon: Icons.dashboard_customize_outlined,
+          maxWidth: 700,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var index = 0; index < draftGroups.length; index++)
+                _customGroupEditorTile(
+                  palette: palette,
+                  group: draftGroups[index],
+                  commands: commandsOf(draftGroups[index].label),
+                  onRename: () => renameGroup(index),
+                  onDelete: () => removeGroup(index),
+                  onAddCommand: () => addCommand(draftGroups[index].label),
+                  onEditCommand: editCommand,
+                  onRemoveCommand: (command) => setState(
+                    () => draftCommands.removeWhere(
+                      (item) => item.id == command.id,
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: addGroup,
+                icon: const Icon(Icons.add, size: 16),
+                label: const Text('新增分组'),
+              ),
+            ],
+          ),
+          actions: [
+            OutlinedButton.icon(
+              onPressed: importGroups,
+              icon: const Icon(Icons.file_download_outlined, size: 15),
+              label: const Text('导入'),
+            ),
+            OutlinedButton.icon(
+              onPressed: exportGroups,
+              icon: const Icon(Icons.file_upload_outlined, size: 15),
+              label: const Text('导出'),
+            ),
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.accent,
+                foregroundColor: palette.toolbar,
+              ),
+              onPressed: () {
+                normalizeOrders();
+                Navigator.of(ctx).pop(
+                  MudCommandGroupEditResult(
+                    commands: List.unmodifiable(draftCommands),
+                    groups: List.unmodifiable(draftGroups),
+                  ),
+                );
+              },
+              child: const Text('保存全部'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+Widget _customGroupEditorTile({
+  required MudChromePalette palette,
+  required MudCommandGroupDefinition group,
+  required List<MudCommand> commands,
+  required VoidCallback onRename,
+  required VoidCallback onDelete,
+  required VoidCallback onAddCommand,
+  required ValueChanged<MudCommand> onEditCommand,
+  required ValueChanged<MudCommand> onRemoveCommand,
+}) {
+  return Container(
+    margin: const EdgeInsets.only(bottom: 8),
+    decoration: BoxDecoration(
+      color: palette.terminal,
+      border: Border.all(color: palette.line),
+      borderRadius: BorderRadius.circular(3),
+    ),
+    child: ExpansionTile(
+      initiallyExpanded: !group.collapsed,
+      tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+      title: Text(
+        group.label,
+        style: TextStyle(
+          color: palette.ink,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      subtitle: Text(
+        '${commands.length} 条指令',
+        style: TextStyle(color: palette.muted, fontSize: 11),
+      ),
+      trailing: Wrap(
+        spacing: 2,
+        children: [
+          IconButton(
+            tooltip: '重命名',
+            onPressed: onRename,
+            icon: Icon(Icons.edit_outlined, size: 16, color: palette.muted),
+          ),
+          IconButton(
+            tooltip: '删除分组',
+            onPressed: onDelete,
+            icon: Icon(Icons.delete_outline, size: 16, color: palette.danger),
+          ),
+        ],
+      ),
+      children: [
+        for (final command in commands)
+          ListTile(
+            dense: true,
+            title: Text(
+              command.label,
+              style: TextStyle(color: palette.ink, fontSize: 12),
+            ),
+            subtitle: Text(
+              command.command,
+              style: TextStyle(
+                color: palette.muted,
+                fontSize: 11,
+                fontFamily: 'monospace',
+              ),
+            ),
+            trailing: Wrap(
+              spacing: 0,
+              children: [
+                IconButton(
+                  tooltip: '编辑',
+                  onPressed: () => onEditCommand(command),
+                  icon: Icon(Icons.edit, size: 15, color: palette.muted),
+                ),
+                IconButton(
+                  tooltip: '删除',
+                  onPressed: () => onRemoveCommand(command),
+                  icon: Icon(
+                    Icons.remove_circle_outline,
+                    size: 15,
+                    color: palette.danger,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: onAddCommand,
+              icon: const Icon(Icons.add, size: 15),
+              label: const Text('添加指令'),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<Map<String, String>?> showMudCommandOverrideDialog(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required String profileId,
+  required List<MudCommand> commands,
+  required Map<String, String> overrides,
+}) async {
+  final controllers = <String, TextEditingController>{};
+  for (final command in commands) {
+    final key = '$profileId:${command.id}';
+    controllers[key] = TextEditingController(
+      text: overrides[key] ?? overrides[command.id] ?? command.command,
+    );
+  }
+  try {
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (ctx) => MudDialogShell(
+        palette: palette,
+        title: '当前区服命令偏好',
+        subtitle: '只改写发送文本，按钮名称、弹窗和原区服配置保持独立',
+        icon: Icons.tune_outlined,
+        maxWidth: 620,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final command in commands) ...[
+              Text(
+                command.label,
+                style: TextStyle(color: palette.ink, fontSize: 12.5),
+              ),
+              const SizedBox(height: 4),
+              TextField(
+                controller: controllers['$profileId:${command.id}'],
+                style: TextStyle(
+                  color: palette.ink,
+                  fontFamily: 'monospace',
+                  fontSize: 12,
+                ),
+                decoration: InputDecoration(
+                  hintText: command.command,
+                  isDense: true,
+                  filled: true,
+                  fillColor: palette.terminal,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+          ],
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.accent,
+              foregroundColor: palette.toolbar,
+            ),
+            onPressed: () {
+              final next = <String, String>{
+                for (final entry in overrides.entries)
+                  if (!entry.key.startsWith('$profileId:') &&
+                      !commands.any((command) => command.id == entry.key))
+                    entry.key: entry.value,
+              };
+              for (final command in commands) {
+                final key = '$profileId:${command.id}';
+                final value = controllers[key]!.text.trim();
+                if (value.isNotEmpty && value != command.command.trim()) {
+                  next[key] = value;
+                }
+              }
+              Navigator.of(ctx).pop(next);
+            },
+            child: const Text('保存偏好'),
+          ),
+        ],
+      ),
+    );
+    return result;
+  } finally {
+    for (final controller in controllers.values) {
+      controller.dispose();
+    }
+  }
 }

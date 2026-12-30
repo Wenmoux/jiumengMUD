@@ -53,6 +53,7 @@ class MudSessionRuntimeTracker {
   final List<MudRobotPlan> _robots;
   final List<MudPluginRecord> _plugins;
   final List<MudRuntimeLogEntry> _logs = [];
+  final Map<String, MudRuntimeVariable> _variables = {};
   final Map<String, MudGpsNode> _gpsNodes = {};
   final Map<String, int> _topCommands = {};
   final Map<String, Timer> _robotTimers = {};
@@ -91,6 +92,7 @@ class MudSessionRuntimeTracker {
     robots: UnmodifiableListView(_robots),
     plugins: UnmodifiableListView(_plugins),
     logs: UnmodifiableListView(_logs),
+    variables: UnmodifiableListView(_variables.values),
     gps: _gps,
     metrics: _currentMetrics(),
     entities: UnmodifiableListView(_entities),
@@ -135,6 +137,33 @@ class MudSessionRuntimeTracker {
   void clearLogs() {
     _logs.clear();
     _notify();
+  }
+
+  String? readVariable(String key) => _variables[key.trim()]?.value;
+
+  void setVariable(
+    String key,
+    String value, {
+    String type = 'text',
+    String scope = 'session',
+  }) {
+    final normalized = key.trim();
+    if (normalized.isEmpty) return;
+    _variables[normalized] = MudRuntimeVariable(
+      key: normalized,
+      value: value,
+      type: type,
+      scope: scope,
+      updatedAt: DateTime.now(),
+    );
+    addLog(MudLogCategory.system, '变量', '已更新 $normalized');
+  }
+
+  void removeVariable(String key) {
+    final normalized = key.trim();
+    if (_variables.remove(normalized) != null) {
+      addLog(MudLogCategory.system, '变量', '已删除 $normalized');
+    }
   }
 
   void onPhaseChanged(MudSessionPhase phase) {
@@ -246,6 +275,9 @@ class MudSessionRuntimeTracker {
     if (roomChanged) {
       _updateGpsFromSnapshot(frame.snapshot);
       _gpsRoom = frame.snapshot.room;
+    }
+    if (frame.snapshot.mapData != null) {
+      _updateGpsFromMap(frame.snapshot.mapData!);
     }
     _notify();
   }
@@ -542,6 +574,79 @@ class MudSessionRuntimeTracker {
       clearTarget: !navigating,
       route: route,
       statusText: statusText,
+    );
+  }
+
+  void _updateGpsFromMap(Map<String, Object?> map) {
+    final rawRooms = map['rooms'] ?? map['nodes'];
+    if (rawRooms is! List) return;
+    final rooms = <String, Map<String, Object?>>{};
+    for (final raw in rawRooms) {
+      if (raw is! Map) continue;
+      final item = <String, Object?>{
+        for (final entry in raw.entries) '${entry.key}': entry.value,
+      };
+      final id = '${item['id'] ?? item['key'] ?? item['name'] ?? ''}'.trim();
+      if (id.isEmpty) continue;
+      rooms[id] = item;
+    }
+    if (rooms.isEmpty) return;
+    for (final entry in rooms.entries) {
+      final item = entry.value;
+      final exits = <String, String>{};
+      final rawExits = item['exits'];
+      if (rawExits is Map) {
+        for (final exit in rawExits.entries) {
+          exits['${exit.key}'.toLowerCase()] = '${exit.value}';
+        }
+      } else if (rawExits is List) {
+        for (final exit in rawExits) {
+          if (exit is Map) {
+            final direction = '${exit['direction'] ?? exit['key'] ?? ''}'.trim();
+            final target = '${exit['to'] ?? exit['target'] ?? ''}'.trim();
+            if (direction.isNotEmpty) exits[direction.toLowerCase()] = target;
+          }
+        }
+      }
+      _gpsNodes[entry.key] = MudGpsNode(
+        id: entry.key,
+        name: '${item['name'] ?? item['title'] ?? entry.key}',
+        area: '${item['area'] ?? item['region'] ?? profile.name}',
+        exits: exits,
+        x: item['x'] is num ? (item['x'] as num).toInt() : 0,
+        y: item['y'] is num ? (item['y'] as num).toInt() : 0,
+        tags: item['tags'] is List
+            ? [for (final tag in item['tags'] as List) '$tag']
+            : const [],
+      );
+    }
+    final rawEdges = map['edges'] ?? map['links'];
+    if (rawEdges is List) {
+      for (final raw in rawEdges) {
+        if (raw is! Map) continue;
+        final from = '${raw['from'] ?? raw['source'] ?? ''}'.trim();
+        final to = '${raw['to'] ?? raw['target'] ?? ''}'.trim();
+        final direction = '${raw['direction'] ?? raw['label'] ?? ''}'.trim();
+        if (from.isEmpty || to.isEmpty || direction.isEmpty) continue;
+        final node = _gpsNodes[from];
+        if (node == null) continue;
+        _gpsNodes[from] = MudGpsNode(
+          id: node.id,
+          name: node.name,
+          area: node.area,
+          exits: {...node.exits, direction.toLowerCase(): to},
+          x: node.x,
+          y: node.y,
+          tags: node.tags,
+        );
+      }
+    }
+    final current = '${map['current'] ?? map['currentRoom'] ?? ''}'.trim();
+    final currentId = current.isEmpty ? _gps.currentRoomId : current;
+    _gps = _gps.copyWith(
+      nodes: UnmodifiableMapView(Map<String, MudGpsNode>.from(_gpsNodes)),
+      currentRoomId: currentId,
+      statusText: currentId == null ? _gps.statusText : '已定位',
     );
   }
 

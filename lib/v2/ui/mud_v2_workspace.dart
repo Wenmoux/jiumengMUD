@@ -39,6 +39,7 @@ part 'mud_panels.dart';
 part 'mud_jiumeng_workbench.dart';
 part 'mud_jiumeng_character.dart';
 part 'mud_jiumeng_commands.dart';
+part 'mud_xianlv_tools.dart';
 part 'mud_jiumeng_chat.dart';
 part 'mud_character_folio.dart';
 part 'mud_stage_overlay.dart';
@@ -109,11 +110,13 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
   bool _stageExpanded = false;
   bool _folioOpen = false;
   final _functionCenterRevision = ValueNotifier<int>(0);
+  final _xianlvTools = MudXianlvToolsController();
   Timer? _functionCenterRefreshTimer;
 
   @override
   void dispose() {
     _functionCenterRefreshTimer?.cancel();
+    _xianlvTools.dispose();
     _functionCenterRevision.dispose();
     super.dispose();
   }
@@ -177,8 +180,36 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
   }
 
   void _dispatchCommand(String raw) {
-    widget.onCommand?.call(raw);
-    switch (_commandAction(raw)) {
+    unawaited(_dispatchCommandAsync(raw));
+  }
+
+  Future<void> _dispatchCommandAsync(String raw) async {
+    final configured = _configuredCommand(raw);
+    final action = _commandAction(raw);
+    if (action != null && action.startsWith('xianlv_')) {
+      await _xianlvTools.handle(
+        context: context,
+        palette: MudChromePalette.from(context, widget.theme),
+        action: action,
+        snapshot: widget.snapshot,
+        profile: widget.profile,
+        onCommand: _dispatchCommand,
+      );
+      return;
+    }
+    if (configured?.opensInteraction == true) {
+      final commands = await showMudCommandInteractionDialog(
+        context,
+        palette: MudChromePalette.from(context, widget.theme),
+        command: configured!,
+      );
+      for (final item in commands) {
+        if (item.command.trim().isNotEmpty) _dispatchCommand(item.command);
+      }
+      return;
+    }
+    if (configured?.localOnly != true) widget.onCommand?.call(raw);
+    switch (action) {
       case 'open_attributes':
         _openAttributes();
       case 'open_inventory':
@@ -189,9 +220,61 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
         _openMapPage();
       case 'clear_terminal':
         widget.actions.onClearTerminal?.call();
+      case 'open_plugins':
+        _openFunctionCenter(
+          context,
+          MudChromePalette.from(context, widget.theme),
+          MudFunctionSection.plugins,
+        );
+      case 'open_triggers':
+        _openFunctionCenter(
+          context,
+          MudChromePalette.from(context, widget.theme),
+          MudFunctionSection.triggers,
+        );
+      case 'open_aliases':
+        _openFunctionCenter(
+          context,
+          MudChromePalette.from(context, widget.theme),
+          MudFunctionSection.aliases,
+        );
+      case 'open_timers':
+        _openFunctionCenter(
+          context,
+          MudChromePalette.from(context, widget.theme),
+          MudFunctionSection.timers,
+        );
+      case 'open_robots':
+        _openFunctionCenter(
+          context,
+          MudChromePalette.from(context, widget.theme),
+          MudFunctionSection.robots,
+        );
+      case 'open_report':
+        _openFunctionCenter(
+          context,
+          MudChromePalette.from(context, widget.theme),
+          MudFunctionSection.report,
+        );
       case _:
         return;
     }
+  }
+
+  MudCommand? _configuredCommand(String raw) {
+    final command = raw.trim();
+    if (command.isEmpty) return null;
+    final configured = <MudCommand>[
+      ...?widget.profile?.commands,
+      ...?widget.profile?.workbench.topActions,
+      ...widget.snapshot.quickCommands,
+      for (final popup in widget.snapshot.popups) ...popup.actions,
+      ...widget.settings.customCommands,
+    ];
+    for (final item in configured) {
+      if (item.command.trim() == command) return item;
+    }
+    return null;
   }
 
   String? _commandAction(String raw) {

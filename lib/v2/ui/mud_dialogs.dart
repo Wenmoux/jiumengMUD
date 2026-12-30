@@ -659,6 +659,11 @@ Future<List<MudCommand>> showMudServerPopupDialog(
       : popup.text;
   final inputController = TextEditingController();
   final quantityController = TextEditingController(text: '1');
+  final fieldControllers = <String, TextEditingController>{
+    for (final field in popup.fields)
+      field.id: TextEditingController(text: field.initialValue),
+  };
+  final hasStructuredFields = popup.fields.isNotEmpty;
   return showDialog<List<MudCommand>>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -701,6 +706,110 @@ Future<List<MudCommand>> showMudServerPopupDialog(
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
+              ),
+            ],
+            if (hasStructuredFields) ...[
+              for (final field in popup.fields) ...[
+                const SizedBox(height: 10),
+                if (field.kind == 'choice' && field.options.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    value: fieldControllers[field.id]!.text.isEmpty
+                        ? null
+                        : fieldControllers[field.id]!.text,
+                    items: [
+                      for (final option in field.options)
+                        DropdownMenuItem(
+                          value: option.id,
+                          enabled: !option.disabled,
+                          child: Text(option.label),
+                        ),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        fieldControllers[field.id]!.text = value;
+                        setModalState(() {});
+                      }
+                    },
+                    decoration: InputDecoration(
+                      labelText: field.label,
+                      filled: true,
+                      fillColor: palette.terminal,
+                    ),
+                  )
+                else
+                  TextField(
+                    controller: fieldControllers[field.id],
+                    keyboardType: field.kind == 'number'
+                        ? TextInputType.number
+                        : TextInputType.text,
+                    maxLines: field.kind == 'message' ? 5 : 1,
+                    maxLength: field.maxLength,
+                    obscureText: field.kind == 'password',
+                    onChanged: (_) => setModalState(() {}),
+                    style: TextStyle(
+                      color: palette.ink,
+                      fontFamily: field.kind == 'number' ? 'monospace' : null,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: field.label,
+                      hintText: field.min == null && field.max == null
+                          ? null
+                          : '${field.min ?? ''} 至 ${field.max ?? ''}',
+                      filled: true,
+                      fillColor: palette.terminal,
+                    ),
+                  ),
+              ],
+            ],
+            if (!hasConfirmation &&
+                !hasInput &&
+                (popup.actions.isNotEmpty || popup.options.isNotEmpty)) ...[
+              const SizedBox(height: 12),
+              Divider(height: 1, color: palette.line),
+              const SizedBox(height: 12),
+              Wrap(
+                alignment: WrapAlignment.start,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final action in popup.actions)
+                    _mudPopupActionButton(
+                      palette,
+                      label: action.label,
+                      enabled: action.visible,
+                      onPressed: () => Navigator.of(ctx).pop([
+                        MudCommand(
+                          id: action.id,
+                          label: action.label,
+                          command: _expandMudPopupTemplate(
+                            action.command,
+                            fieldControllers,
+                          ),
+                          group: action.group,
+                          icon: action.icon,
+                          action: action.action,
+                          confirm: action.confirm,
+                          visible: action.visible,
+                        ),
+                      ]),
+                    ),
+                  for (final option in popup.options)
+                    _mudPopupActionButton(
+                      palette,
+                      label: option.label,
+                      enabled: !option.disabled,
+                      onPressed: () => Navigator.of(ctx).pop([
+                        MudCommand(
+                          id: 'popup_option_${option.id}',
+                          label: option.label,
+                          command: _expandMudPopupTemplate(
+                            option.command ?? option.id,
+                            fieldControllers,
+                          ),
+                        ),
+                      ]),
+                    ),
+                ],
               ),
             ],
             if (hasConfirmation && popup.quantity) ...[
@@ -746,11 +855,6 @@ Future<List<MudCommand>> showMudServerPopupDialog(
               ]),
               child: const Text('结束'),
             ),
-          for (final action in popup.actions)
-            OutlinedButton(
-              onPressed: () => Navigator.of(ctx).pop([action]),
-              child: Text(action.label),
-            ),
           if (hasInput)
             FilledButton(
               style: FilledButton.styleFrom(
@@ -763,7 +867,10 @@ Future<List<MudCommand>> showMudServerPopupDialog(
                       MudCommand(
                         id: 'popup_input',
                         label: '提交输入',
-                        command: '$inputTemplate${inputController.text}',
+                        command: _expandMudPopupTemplate(
+                          '$inputTemplate${inputController.text}',
+                          fieldControllers,
+                        ),
                       ),
                     ]),
               child: const Text('提交'),
@@ -806,5 +913,313 @@ Future<List<MudCommand>> showMudServerPopupDialog(
   ).then((value) => value ?? const <MudCommand>[]).whenComplete(() {
     inputController.dispose();
     quantityController.dispose();
+    for (final controller in fieldControllers.values) {
+      controller.dispose();
+    }
   });
+}
+
+Future<List<MudCommand>> showMudCommandInteractionDialog(
+  BuildContext context, {
+  required MudChromePalette palette,
+  required MudCommand command,
+}) {
+  final fields = <MudCommandField>[
+    ...?command.popup?.fields,
+    if (command.popup == null && command.requiresInput)
+      for (var index = 0; index < _commandInputCount(command.command); index++)
+        MudCommandField(
+          id: 'value${index + 1}',
+          label: index == 0 ? '参数' : '参数 ${index + 1}',
+          placeholder: '填写命令参数',
+        ),
+    if (command.task?.countCommand != null)
+      MudCommandField(
+        id: 'count',
+        label: '执行次数',
+        kind: 'number',
+        initialValue: '1',
+        min: command.task!.countMin,
+        max: command.task!.countMax,
+      ),
+  ];
+  final controllers = <String, TextEditingController>{
+    for (final field in fields)
+      field.id: TextEditingController(text: field.initialValue),
+  };
+  final actions = <MudCommand>[
+    ...?command.popup?.actions,
+    if (command.task?.start != null)
+      MudCommand(
+        id: '${command.id}_start',
+        label: '启动任务',
+        command: command.task!.start!,
+      ),
+    if (command.task?.status != null)
+      MudCommand(
+        id: '${command.id}_status',
+        label: '查看状态',
+        command: command.task!.status!,
+      ),
+    if (command.task?.stop != null)
+      MudCommand(
+        id: '${command.id}_stop',
+        label: '停止任务',
+        command: command.task!.stop!,
+        confirm: true,
+      ),
+  ];
+  final title = command.popup?.title.trim().isNotEmpty == true
+      ? command.popup!.title
+      : command.label;
+  final notice = [
+    if (command.popup?.notice.trim().isNotEmpty == true) command.popup!.notice,
+    if (command.task?.notice.trim().isNotEmpty == true) command.task!.notice,
+  ].join('\n');
+  final submitLabel = command.popup?.submitLabel ?? '执行';
+
+  return showDialog<List<MudCommand>>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) => MudDialogShell(
+        palette: palette,
+        title: title,
+        icon: Icons.bolt_outlined,
+        maxWidth: 520,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (notice.isNotEmpty) ...[
+              Text(
+                notice,
+                style: TextStyle(color: palette.muted, fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+            ],
+            for (final field in fields) ...[
+              if (field != fields.first) const SizedBox(height: 9),
+              if (field.kind == 'choice' && field.options.isNotEmpty)
+                DropdownButtonFormField<String>(
+                  initialValue: controllers[field.id]!.text.isEmpty
+                      ? null
+                      : controllers[field.id]!.text,
+                  items: [
+                    for (final option in field.options)
+                      DropdownMenuItem(
+                        value: option.id,
+                        enabled: !option.disabled,
+                        child: Text(option.label),
+                      ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      controllers[field.id]!.text = value;
+                      setModalState(() {});
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: field.label,
+                    filled: true,
+                    fillColor: palette.terminal,
+                    border: const OutlineInputBorder(),
+                  ),
+                )
+              else
+                TextField(
+                  controller: controllers[field.id],
+                  autofocus: field == fields.first,
+                  keyboardType: field.kind == 'number'
+                      ? TextInputType.number
+                      : TextInputType.text,
+                  maxLines: field.kind == 'message' ? 4 : 1,
+                  maxLength: field.maxLength,
+                  onChanged: (_) => setModalState(() {}),
+                  style: TextStyle(
+                    color: palette.ink,
+                    fontFamily: field.kind == 'number' ? 'monospace' : null,
+                    fontSize: 13,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: field.label,
+                    hintText: field.placeholder.isEmpty
+                        ? _commandFieldRange(field)
+                        : field.placeholder,
+                    filled: true,
+                    fillColor: palette.terminal,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+            ],
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Divider(height: 1, color: palette.line),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final action in actions)
+                    _mudPopupActionButton(
+                      palette,
+                      label: action.label,
+                      enabled: action.visible,
+                      onPressed: () => Navigator.of(ctx).pop([
+                        _expandedCommand(
+                          action,
+                          controllers,
+                          sequentialValues: _valuesForInput(
+                            fields,
+                            controllers,
+                          ),
+                        ),
+                      ]),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(const <MudCommand>[]),
+            child: const Text('返回'),
+          ),
+          if (command.command.trim().isNotEmpty &&
+              (command.popup?.submit ?? true))
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.accent,
+                foregroundColor: palette.toolbar,
+              ),
+              onPressed: _commandFieldsValid(fields, controllers)
+                  ? () => Navigator.of(ctx).pop([
+                      _expandedCommand(
+                        command,
+                        controllers,
+                        sequentialValues: _valuesForInput(fields, controllers),
+                      ),
+                    ])
+                  : null,
+              child: Text(submitLabel),
+            ),
+        ],
+      ),
+    ),
+  ).then((value) => value ?? const <MudCommand>[]).whenComplete(() {
+    for (final controller in controllers.values) {
+      controller.dispose();
+    }
+  });
+}
+
+int _commandInputCount(String template) =>
+    RegExp.escape(r'$txt#').allMatches(template).length;
+
+bool _commandFieldsValid(
+  List<MudCommandField> fields,
+  Map<String, TextEditingController> controllers,
+) {
+  for (final field in fields) {
+    final value = controllers[field.id]?.text.trim() ?? '';
+    if (field.required && value.isEmpty) return false;
+    if (field.kind == 'number' && value.isNotEmpty) {
+      final number = int.tryParse(value);
+      if (number == null ||
+          (field.min != null && number < field.min!) ||
+          (field.max != null && number > field.max!)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+String _commandFieldRange(MudCommandField field) {
+  if (field.min == null && field.max == null) return '';
+  return '${field.min ?? ''} 至 ${field.max ?? ''}';
+}
+
+List<String> _valuesForInput(
+  List<MudCommandField> fields,
+  Map<String, TextEditingController> controllers,
+) => [for (final field in fields) controllers[field.id]?.text.trim() ?? ''];
+
+MudCommand _expandedCommand(
+  MudCommand source,
+  Map<String, TextEditingController> controllers, {
+  required List<String> sequentialValues,
+}) {
+  var expanded = source.command;
+  for (final entry in controllers.entries) {
+    final value = entry.value.text.trim();
+    expanded = expanded
+        .replaceAll('{{${entry.key}}}', value)
+        .replaceAll('\${${entry.key}}', value);
+  }
+  var index = 0;
+  expanded = expanded.replaceAllMapped(
+    RegExp(RegExp.escape(r'$txt#')),
+    (_) => index < sequentialValues.length ? sequentialValues[index++] : '',
+  );
+  if (source.task?.countCommand != null) {
+    final count = controllers['count']?.text.trim() ?? '1';
+    expanded = expanded.replaceAll('{{count}}', count);
+    if (source.task!.start != null && expanded == source.command) {
+      expanded = source.task!.start!.replaceAll('{{count}}', count);
+    }
+  }
+  return MudCommand(
+    id: source.id,
+    label: source.label,
+    command: expanded,
+    group: source.group,
+    icon: source.icon,
+    action: source.action,
+    confirm: source.confirm,
+    visible: source.visible,
+  );
+}
+
+Widget _mudPopupActionButton(
+  MudChromePalette palette, {
+  required String label,
+  required bool enabled,
+  required VoidCallback onPressed,
+}) {
+  return SizedBox(
+    width: 112,
+    height: 38,
+    child: OutlinedButton(
+      onPressed: enabled ? onPressed : null,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        foregroundColor: palette.ink,
+        side: BorderSide(color: palette.lineStrong),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(3)),
+        textStyle: const TextStyle(fontSize: 12.5),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+      ),
+    ),
+  );
+}
+
+String _expandMudPopupTemplate(
+  String template,
+  Map<String, TextEditingController> fields,
+) {
+  var result = template;
+  for (final entry in fields.entries) {
+    final value = entry.value.text;
+    result = result
+        .replaceAll('{{${entry.key}}}', value)
+        .replaceAll('\${${entry.key}}', value)
+        .replaceAll('{{$entry.key}}', value);
+  }
+  return result;
 }

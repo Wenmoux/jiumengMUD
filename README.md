@@ -105,6 +105,8 @@ flutter run
 | `endpoint` | object | `host`、`port`、`tls`、WebSocket 的 `path` 和 `headers`。桌面端与 Android 会把 `headers` 写入握手请求，浏览器直连区服时不能使用自定义请求头。 |
 | `connectCommands` | array | 连接成功后按顺序发送的命令。 |
 | `commands` | array | 底部快捷命令。旧字段 `bottomCommands` 仍可读取。 |
+| `commandGroups` | array 或 object | ANSI 底部命令分组。分组数量、名称、顺序和是否显示都由配置决定，框架不限制为固定九组。 |
+| `defaultCommandGroup` | string | 未填写 `group` 的命令使用的分组名称。每个 ANSI 区服可以自行定义。 |
 | `parsers` | array | 服务端文本到统一事件的规则。旧字段 `parserRules` 仍可读取。 |
 | `panels` | object 或 array | 属性、背包、聊天、房间等面板定义。 |
 | `automations` | array | 触发器、别名和定时器。旧字段 `triggers` 仍可读取。 |
@@ -114,6 +116,40 @@ flutter run
 | `zjMappings` | object | ZJ 数字编号到统一事件的映射。每个区服可以自行定义编号、解析器、字段和弹窗动作。 |
 
 `endpoint` 也可以写在顶层，使用 `ip` 作为 `host` 的兼容字段。
+
+### ANSI 全自定义命令分组
+
+ANSI 区服可以只使用 `commands`，也可以使用 `commandGroups` 声明空分组、分组顺序和分组内命令。两种写法可以同时存在，命令使用自身的 `group` 字段归属分组。`commandGroups` 中的 `commands` 会自动补上所属分组。
+
+```json
+{
+  "commandGroups": [
+    {
+      "id": "combat-tools",
+      "label": "战斗工具",
+      "order": 10,
+      "collapsed": false,
+      "commands": [
+        { "id": "kill", "label": "攻击", "command": "kill $txt#" },
+        { "id": "flee", "label": "逃跑", "command": "escape" }
+      ]
+    },
+    {
+      "id": "empty-example",
+      "label": "自定义空分组",
+      "order": 20,
+      "visible": true
+    }
+  ],
+  "commands": [
+    { "id": "score", "label": "属性", "command": "score", "group": "角色信息", "action": "open_attributes" }
+  ]
+}
+```
+
+`label` 只是界面文案。用户可以在客户端的“管理”入口新增、重命名、删除、编辑、导入和导出分组。`$txt#` 会打开统一输入弹窗。`popup`、`task`、`interactive` 和 `localOnly` 继续使用同一条命令模型。
+
+底部命令栏的“偏好”入口会把当前区服预设命令的发送文本保存到本地 `commandOverrides`。键名优先使用 `{profileId}:{commandId}`，旧的单独 `commandId` 键也可以读取。覆盖只作用于当前本地客户端，不会修改区服 JSON。
 
 模板配置可以在 `metadata.endpointRequired` 写入 `true`。这类配置允许暂时不填写地址，连接前需要补全 `host` 和 `port`。
 
@@ -206,6 +242,83 @@ flutter run
 `action` 由客户端执行本地界面动作。支持 `open_attributes`、`open_inventory`、`open_chat`、`open_map` 和 `clear_terminal`。省略 `action` 时，命令只发送到区服。`directions.dx` 与 `directions.dy` 用于定义自定义地图方向的 GPS 坐标增量。
 
 `workbench.topActions`、区服 `commands`、服务端 `shortcuts`、弹窗 `actions` 和用户自定义命令都使用同一套 `action` 字段。配置了 `workbench.directions` 后，非终端模式的地图只显示配置中的方向。自定义出口可以直接写入九宫格下方。
+
+底部命令的分组由每条命令的 `group` 字段决定。框架不限制分组数量、名称和排序来源。ANSI 区服可以完全自行定义底部命令，不需要修改 Flutter 代码。
+
+命令包含 `$txt#` 时，点击按钮会自动打开输入弹窗。多个 `$txt#` 会按顺序生成多个输入框。需要自定义字段、下拉选项或弹窗按钮时，可以直接写入 `popup`。
+
+```json
+{
+  "id": "shop",
+  "label": "商店",
+  "group": "我的功能",
+  "command": "shop {{category}}",
+  "popup": {
+    "title": "商店操作",
+    "submitLabel": "打开商店",
+    "fields": [
+      {
+        "id": "category",
+        "label": "商品分类",
+        "kind": "choice",
+        "options": [
+          { "id": "1", "label": "武器" },
+          { "id": "2", "label": "护具" }
+        ]
+      }
+    ],
+    "actions": [
+      { "id": "next", "label": "下一页", "command": "shop next" },
+      { "id": "list", "label": "商品列表", "command": "list" }
+    ]
+  }
+}
+```
+
+任务命令可以写入 `task.start`、`task.stop` 和 `task.status`。按钮点击后打开同一个弹窗，启动、查看状态和停止动作都经过统一命令发送链路。
+
+```json
+{
+  "id": "auto-fishing",
+  "label": "自动钓鱼",
+  "group": "任务",
+  "command": "autodiaoyu 10",
+  "task": {
+    "start": "autodiaoyu 10",
+    "stop": "diaoyu stop",
+    "status": "autodiaoyu status",
+    "notice": "每日最多十次"
+  }
+}
+```
+
+`interactive` 可以让普通命令进入本地交互弹窗。弹窗内的 `actions` 仍然使用同一个命令模型，因此用户自定义的命令、服务端下发的命令和预设命令不会分成三套发送方式。
+
+需要只打开客户端功能中心的按钮可以设置 `localOnly: true`，再把 `action` 写成 `open_triggers`、`open_aliases`、`open_timers`、`open_robots`、`open_plugins` 或 `open_report`。这类按钮不会把内部命令发送给区服。
+
+ANSI 的交互入口按旧梦命令适配边界执行。`score`、`hp`、`equip`、`inventory`、`i` 和 `inv` 等已配置命令可以通过 `action` 打开属性或背包舞台。ANSI 回包由 `parsers` 写入统一快照，原文仍保留在终端正文。普通 ANSI 文本不会因为命中属性或背包正则而自动打开服务端弹窗。只有 `kind: "popup"` 的 ANSI 规则才会创建服务端弹窗。
+
+```json
+{
+  "commands": [
+    { "id": "status", "label": "属性", "command": "score", "action": "open_attributes" },
+    { "id": "inventory", "label": "背包", "command": "i", "action": "open_inventory" }
+  ],
+  "parsers": [
+    {
+      "id": "status",
+      "kind": "status",
+      "pattern": "(?m)气血[:：]\\s*(\\d+)\\s*/\\s*(\\d+)",
+      "fields": {
+        "hp": { "pattern": "气血[:：]\\s*(\\d+)", "group": 1 },
+        "hpMax": { "pattern": "气血[:：]\\s*\\d+\\s*/\\s*(\\d+)", "group": 1 }
+      }
+    }
+  ]
+}
+```
+
+这里的 `action` 控制本地属性或背包舞台。它不改变发往区服的命令。`kind: "status"` 和 `kind: "inventory"` 只更新工作台数据。需要 ANSI 自定义选择交互时，单独写 `kind: "popup"`，并在 `metadata.actions` 中提供按钮命令。
 
 ```json
 {

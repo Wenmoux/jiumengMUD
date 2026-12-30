@@ -30,6 +30,7 @@ enum MudFunctionSection {
   report,
   profiles,
   sessions,
+  variables,
 }
 
 enum MudSettingsSection { visual, workbench, controls, automation, network }
@@ -72,6 +73,8 @@ class MudUiSettings {
       MudCommand(id: 'quick_score', label: '状态', command: 'score', group: '快捷'),
     ],
     this.customCommands = const [],
+    this.customCommandGroups = const [],
+    this.commandOverrides = const {},
     this.blockedSenders = const [],
   });
 
@@ -108,6 +111,8 @@ class MudUiSettings {
   final MudLineEnding defaultLineEnding;
   final List<MudCommand> customShortcuts;
   final List<MudCommand> customCommands;
+  final List<MudCommandGroupDefinition> customCommandGroups;
+  final Map<String, String> commandOverrides;
   final List<String> blockedSenders;
 
   double get panelGap => switch (density) {
@@ -156,6 +161,8 @@ class MudUiSettings {
     MudLineEnding? defaultLineEnding,
     List<MudCommand>? customShortcuts,
     List<MudCommand>? customCommands,
+    List<MudCommandGroupDefinition>? customCommandGroups,
+    Map<String, String>? commandOverrides,
     List<String>? blockedSenders,
   }) {
     return MudUiSettings(
@@ -214,6 +221,8 @@ class MudUiSettings {
       defaultLineEnding: defaultLineEnding ?? this.defaultLineEnding,
       customShortcuts: customShortcuts ?? this.customShortcuts,
       customCommands: customCommands ?? this.customCommands,
+      customCommandGroups: customCommandGroups ?? this.customCommandGroups,
+      commandOverrides: commandOverrides ?? this.commandOverrides,
       blockedSenders: blockedSenders ?? this.blockedSenders,
     );
   }
@@ -252,6 +261,11 @@ class MudUiSettings {
     'defaultLineEnding': defaultLineEnding.name,
     'customShortcuts': [for (final c in customShortcuts) c.toJson()],
     'customCommands': [for (final c in customCommands) c.toJson()],
+    if (customCommandGroups.isNotEmpty)
+      'customCommandGroups': [
+        for (final group in customCommandGroups) group.toJson(),
+      ],
+    if (commandOverrides.isNotEmpty) 'commandOverrides': commandOverrides,
     'blockedSenders': blockedSenders,
   };
 
@@ -271,6 +285,25 @@ class MudUiSettings {
         for (final item in raw)
           if (item is Map) MudCommand.fromJson(Map<String, dynamic>.from(item)),
       ];
+    }
+
+    List<MudCommandGroupDefinition> parseGroups(Object? raw) {
+      if (raw is! List) return const [];
+      return [
+        for (final item in raw)
+          if (item is Map)
+            MudCommandGroupDefinition.fromJson(Map<String, dynamic>.from(item)),
+      ];
+    }
+
+    Map<String, String> parseOverrides(Object? raw) {
+      if (raw is! Map) return const {};
+      return {
+        for (final entry in raw.entries)
+          if ('${entry.key}'.trim().isNotEmpty &&
+              '${entry.value}'.trim().isNotEmpty)
+            '${entry.key}': '${entry.value}',
+      };
     }
 
     double numOr(Object? raw, double fallback) =>
@@ -361,6 +394,8 @@ class MudUiSettings {
         json['customCommands'],
         defaults.customCommands,
       ),
+      customCommandGroups: parseGroups(json['customCommandGroups']),
+      commandOverrides: parseOverrides(json['commandOverrides']),
       blockedSenders: json['blockedSenders'] is List
           ? [for (final s in json['blockedSenders'] as List) '$s']
           : const [],
@@ -424,6 +459,9 @@ class MudRoomEntity {
     this.status = '',
     this.isSelf = false,
     this.hostile = false,
+    this.hp,
+    this.hpMax,
+    this.fields = const {},
     this.actions = const [],
   });
 
@@ -433,6 +471,9 @@ class MudRoomEntity {
   final String status;
   final bool isSelf;
   final bool hostile;
+  final String? hp;
+  final String? hpMax;
+  final Map<String, String> fields;
   final List<MudCommand> actions;
 }
 
@@ -452,6 +493,22 @@ class MudRuntimeLogEntry {
   final String message;
   final DateTime timestamp;
   final bool isError;
+}
+
+class MudRuntimeVariable {
+  const MudRuntimeVariable({
+    required this.key,
+    required this.value,
+    this.type = 'text',
+    this.scope = 'session',
+    this.updatedAt,
+  });
+
+  final String key;
+  final String value;
+  final String type;
+  final String scope;
+  final DateTime? updatedAt;
 }
 
 class MudRobotStage {
@@ -691,6 +748,7 @@ class MudSessionRuntimeView {
     this.latencyMs,
     this.busyLabel = '',
     this.lastSendError,
+    this.variables = const [],
   });
 
   final List<String> commandHistory;
@@ -707,6 +765,7 @@ class MudSessionRuntimeView {
   final int? latencyMs;
   final String busyLabel;
   final String? lastSendError;
+  final List<MudRuntimeVariable> variables;
 
   int get activeTriggerCount => rules
       .where((r) => r.enabled && r.kind == MudAutomationKind.trigger)
@@ -726,6 +785,21 @@ List<MudRoomEntity> extractRoomEntities(
   MudServerProfile? profile,
 ) {
   final found = <String, MudRoomEntity>{};
+  for (final item in snapshot.roomEntities) {
+    found[item.id] = MudRoomEntity(
+      id: item.id,
+      name: item.name,
+      kind: item.kind,
+      status: item.status,
+      isSelf: item.isSelf,
+      hostile: item.hostile,
+      hp: item.hp,
+      hpMax: item.hpMax,
+      fields: item.fields,
+      actions: _defaultEntityActions(item.id, item.name),
+    );
+  }
+  if (found.isNotEmpty) return found.values.toList(growable: false);
   final objectEvents = snapshot.events.where(
     (event) =>
         event.data['entities'] is List ||
@@ -748,6 +822,12 @@ List<MudRoomEntity> extractRoomEntities(
             status: '${item['status'] ?? ''}',
             isSelf: item['isSelf'] == true,
             hostile: item['hostile'] == true,
+            hp: item['hp']?.toString(),
+            hpMax: item['hpMax']?.toString(),
+            fields: {
+              for (final entry in item.entries)
+                '${entry.key}': '${entry.value}',
+            },
             actions: _defaultEntityActions(id, name),
           );
         }

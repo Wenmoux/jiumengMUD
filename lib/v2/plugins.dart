@@ -17,6 +17,13 @@ import 'regex.dart';
 typedef MudPluginCommand = Future<void> Function(String command);
 typedef MudPluginBroadcast = void Function(String channel, Object? payload);
 typedef MudPluginEventEmitter = void Function(MudEvent event);
+typedef MudPluginValueWriter = void Function(
+  String key,
+  String value, {
+  String type,
+  String scope,
+});
+typedef MudPluginValueDeleter = void Function(String key);
 
 void _ignorePluginBroadcast(String channel, Object? payload) {}
 void _ignorePluginEvent(MudEvent event) {}
@@ -29,6 +36,8 @@ class MudPluginHost {
     required this.readValue,
     required this.readSnapshot,
     required this.notice,
+    this.writeValue,
+    this.deleteValue,
     this.broadcast = _ignorePluginBroadcast,
     this.emitEvent = _ignorePluginEvent,
     this.worldInfo = _emptyPluginWorldInfo,
@@ -38,6 +47,8 @@ class MudPluginHost {
   final String? Function(String key) readValue;
   final Map<String, Object?> Function() readSnapshot;
   final void Function(String message) notice;
+  final MudPluginValueWriter? writeValue;
+  final MudPluginValueDeleter? deleteValue;
   final MudPluginBroadcast broadcast;
   final MudPluginEventEmitter emitEvent;
   final Map<String, Object?> Function() worldInfo;
@@ -174,6 +185,23 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
       return 1;
     });
     state.setGlobal('mud_get');
+
+    state.pushDartFunction((lua) {
+      host.writeValue?.call(
+        lua.checkString(1) ?? '',
+        lua.checkString(2) ?? '',
+        type: lua.checkString(3) ?? 'text',
+        scope: lua.checkString(4) ?? 'session',
+      );
+      return 0;
+    });
+    state.setGlobal('mud_set');
+
+    state.pushDartFunction((lua) {
+      host.deleteValue?.call(lua.checkString(1) ?? '');
+      return 0;
+    });
+    state.setGlobal('mud_delete');
 
     state.pushDartFunction((lua) {
       _pushLuaValue(lua, host.readSnapshot());
@@ -669,6 +697,27 @@ class MudJavaScriptPluginRuntime implements MudPluginRuntime {
       }),
     );
     _registrations.add(
+      _runtime.registerFunction('mud_set', (arguments) {
+        host.writeValue?.call(
+          _argumentText(arguments, 0),
+          _argumentText(arguments, 1),
+          type: _argumentText(arguments, 2).isEmpty
+              ? 'text'
+              : _argumentText(arguments, 2),
+          scope: _argumentText(arguments, 3).isEmpty
+              ? 'session'
+              : _argumentText(arguments, 3),
+        );
+        return null;
+      }),
+    );
+    _registrations.add(
+      _runtime.registerFunction('mud_delete', (arguments) {
+        host.deleteValue?.call(_argumentText(arguments, 0));
+        return null;
+      }),
+    );
+    _registrations.add(
       _runtime.registerFunction('mud_config', (_) => definition.cfg),
     );
     _registrations.add(
@@ -936,6 +985,10 @@ class MudJavaScriptPluginRuntime implements MudPluginRuntime {
     sendNoEcho: function (command) { return mud_send(String(command)); },
     log: function (message) { return mud_log(String(message)); },
     get: function (key) { return mud_get(String(key)); },
+    set: function (key, value, type, scope) {
+      return mud_set(String(key), String(value), type == null ? 'text' : String(type), scope == null ? 'session' : String(scope));
+    },
+    delete: function (key) { return mud_delete(String(key)); },
     snapshot: function () { return mud_snapshot(); },
     timer: function (milliseconds, callback) {
       return mud_timer(Number(milliseconds), callback);

@@ -188,6 +188,61 @@ class MudEndpoint {
   };
 }
 
+/// A command-group declaration is optional metadata for the command deck.
+/// Commands still carry their own `group` value, so a profile can declare
+/// empty groups, ordering, visibility and presentation without coupling the
+/// parser or UI to a fixed category list.
+class MudCommandGroupDefinition {
+  const MudCommandGroupDefinition({
+    required this.id,
+    required this.label,
+    this.order = 0,
+    this.visible = true,
+    this.collapsed = false,
+    this.icon,
+    this.commands = const [],
+  });
+
+  final String id;
+  final String label;
+  final int order;
+  final bool visible;
+  final bool collapsed;
+  final String? icon;
+  final List<MudCommand> commands;
+
+  factory MudCommandGroupDefinition.fromJson(Map<String, dynamic> json) {
+    final label = _text(
+      json['label'],
+      _text(json['name'], _text(json['id'], '')),
+    ).trim();
+    final id = _text(json['id'], label).trim();
+    return MudCommandGroupDefinition(
+      id: id.isEmpty ? 'group' : id,
+      label: label.isEmpty ? id : label,
+      order: _integer(json['order']),
+      visible: _boolean(json['visible'], true),
+      collapsed: _boolean(json['collapsed']),
+      icon: _nullableText(json['icon']),
+      commands: [
+        for (final item in _objectList(json['commands'] ?? json['items']))
+          if (item is Map) MudCommand.fromJson(_objectMap(item)),
+      ],
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    if (order != 0) 'order': order,
+    if (!visible) 'visible': false,
+    if (collapsed) 'collapsed': true,
+    if (icon != null) 'icon': icon,
+    if (commands.isNotEmpty)
+      'commands': [for (final command in commands) command.toJson()],
+  };
+}
+
 class MudCommand {
   const MudCommand({
     required this.id,
@@ -198,6 +253,10 @@ class MudCommand {
     this.action,
     this.confirm = false,
     this.visible = true,
+    this.interactive = false,
+    this.localOnly = false,
+    this.popup,
+    this.task,
   });
 
   final String id;
@@ -208,6 +267,10 @@ class MudCommand {
   final String? action;
   final bool confirm;
   final bool visible;
+  final bool interactive;
+  final bool localOnly;
+  final MudCommandPopup? popup;
+  final MudCommandTask? task;
 
   factory MudCommand.fromJson(Map<String, dynamic> json) {
     final command = _text(json['command'], _text(json['send']));
@@ -215,8 +278,8 @@ class MudCommand {
     final action =
         _nullableText(json['action'] ?? json['uiAction']) ??
         switch (id.trim().toLowerCase()) {
-          'status' || 'score' || 'equip' => 'open_attributes',
-          'inventory' || 'i' || 'inv' => 'open_inventory',
+          'status' || 'hp' || 'score' || 'equip' => 'open_attributes',
+          'inventory' || 'i' || 'inv' || '_inv' => 'open_inventory',
           'map' => 'open_map',
           _ => null,
         };
@@ -229,6 +292,53 @@ class MudCommand {
       action: action,
       confirm: _boolean(json['confirm']),
       visible: _boolean(json['visible'], true),
+      interactive: _boolean(json['interactive']),
+      localOnly: _boolean(json['localOnly']),
+      popup: json['popup'] is Map
+          ? MudCommandPopup.fromJson(_objectMap(json['popup']))
+          : null,
+      task: json['task'] is Map
+          ? MudCommandTask.fromJson(_objectMap(json['task']))
+          : null,
+    );
+  }
+
+  bool get requiresInput => command.contains(r'$txt#');
+
+  bool get opensInteraction =>
+      interactive || popup != null || task != null || requiresInput;
+
+  MudCommand copyWith({
+    String? id,
+    String? label,
+    String? command,
+    String? group,
+    String? icon,
+    bool clearIcon = false,
+    String? action,
+    bool clearAction = false,
+    bool? confirm,
+    bool? visible,
+    bool? interactive,
+    bool? localOnly,
+    MudCommandPopup? popup,
+    bool clearPopup = false,
+    MudCommandTask? task,
+    bool clearTask = false,
+  }) {
+    return MudCommand(
+      id: id ?? this.id,
+      label: label ?? this.label,
+      command: command ?? this.command,
+      group: group ?? this.group,
+      icon: clearIcon ? null : (icon ?? this.icon),
+      action: clearAction ? null : (action ?? this.action),
+      confirm: confirm ?? this.confirm,
+      visible: visible ?? this.visible,
+      interactive: interactive ?? this.interactive,
+      localOnly: localOnly ?? this.localOnly,
+      popup: clearPopup ? null : (popup ?? this.popup),
+      task: clearTask ? null : (task ?? this.task),
     );
   }
 
@@ -241,6 +351,187 @@ class MudCommand {
     if (action != null) 'action': action,
     if (confirm) 'confirm': true,
     if (!visible) 'visible': false,
+    if (interactive) 'interactive': true,
+    if (localOnly) 'localOnly': true,
+    if (popup != null) 'popup': popup!.toJson(),
+    if (task != null) 'task': task!.toJson(),
+  };
+}
+
+class MudCommandPopup {
+  const MudCommandPopup({
+    this.title = '',
+    this.submitLabel = '执行',
+    this.submit = true,
+    this.notice = '',
+    this.fields = const [],
+    this.actions = const [],
+  });
+
+  final String title;
+  final String submitLabel;
+  final bool submit;
+  final String notice;
+  final List<MudCommandField> fields;
+  final List<MudCommand> actions;
+
+  factory MudCommandPopup.fromJson(Map<String, dynamic> json) {
+    return MudCommandPopup(
+      title: _text(json['title']),
+      submitLabel: _text(json['submitLabel'], '执行'),
+      submit: _boolean(json['submit'], true),
+      notice: _text(json['notice']),
+      fields: [
+        for (final item in _objectList(json['fields']))
+          if (item is Map) MudCommandField.fromJson(_objectMap(item)),
+      ],
+      actions: [
+        for (final item in _objectList(json['actions']))
+          if (item is Map) MudCommand.fromJson(_objectMap(item)),
+      ],
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    if (title.isNotEmpty) 'title': title,
+    if (submitLabel != '执行') 'submitLabel': submitLabel,
+    if (!submit) 'submit': false,
+    if (notice.isNotEmpty) 'notice': notice,
+    if (fields.isNotEmpty)
+      'fields': [for (final field in fields) field.toJson()],
+    if (actions.isNotEmpty)
+      'actions': [for (final action in actions) action.toJson()],
+  };
+}
+
+class MudCommandTask {
+  const MudCommandTask({
+    this.start,
+    this.stop,
+    this.status,
+    this.countCommand,
+    this.countMin = 1,
+    this.countMax = 999999999,
+    this.notice = '',
+  });
+
+  final String? start;
+  final String? stop;
+  final String? status;
+  final String? countCommand;
+  final int countMin;
+  final int countMax;
+  final String notice;
+
+  factory MudCommandTask.fromJson(Map<String, dynamic> json) {
+    final count = _objectMap(json['count']);
+    return MudCommandTask(
+      start: _nullableText(json['start']),
+      stop: _nullableText(json['stop']),
+      status: _nullableText(json['status']),
+      countCommand: _nullableText(json['countCommand'] ?? count['command']),
+      countMin: _boundedInt(json['countMin'] ?? count['min'], 1, 0, 999999999),
+      countMax: _boundedInt(
+        json['countMax'] ?? count['max'],
+        999999999,
+        0,
+        999999999,
+      ),
+      notice: _text(json['notice']),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    if (start != null) 'start': start,
+    if (stop != null) 'stop': stop,
+    if (status != null) 'status': status,
+    if (countCommand != null)
+      'count': {'command': countCommand, 'min': countMin, 'max': countMax},
+    if (notice.isNotEmpty) 'notice': notice,
+  };
+}
+
+class MudCommandField {
+  const MudCommandField({
+    required this.id,
+    required this.label,
+    this.kind = 'text',
+    this.required = true,
+    this.initialValue = '',
+    this.placeholder = '',
+    this.options = const [],
+    this.min,
+    this.max,
+    this.maxLength = 500,
+  });
+
+  final String id;
+  final String label;
+  final String kind;
+  final bool required;
+  final String initialValue;
+  final String placeholder;
+  final List<MudCommandOption> options;
+  final int? min;
+  final int? max;
+  final int maxLength;
+
+  factory MudCommandField.fromJson(Map<String, dynamic> json) {
+    return MudCommandField(
+      id: _text(json['id'], _text(json['key'], 'value')),
+      label: _text(json['label'], _text(json['name'], '输入')),
+      kind: _text(json['kind'], 'text'),
+      required: _boolean(json['required'], true),
+      initialValue: _text(json['initialValue'], _text(json['value'])),
+      placeholder: _text(json['placeholder']),
+      options: [
+        for (final item in _objectList(json['options']))
+          if (item is Map) MudCommandOption.fromJson(_objectMap(item)),
+      ],
+      min: json['min'] is num ? (json['min'] as num).toInt() : null,
+      max: json['max'] is num ? (json['max'] as num).toInt() : null,
+      maxLength: _boundedInt(json['maxLength'], 500, 1, 10000),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    if (kind != 'text') 'kind': kind,
+    if (!required) 'required': false,
+    if (initialValue.isNotEmpty) 'initialValue': initialValue,
+    if (placeholder.isNotEmpty) 'placeholder': placeholder,
+    if (options.isNotEmpty)
+      'options': [for (final item in options) item.toJson()],
+    if (min != null) 'min': min,
+    if (max != null) 'max': max,
+    if (maxLength != 500) 'maxLength': maxLength,
+  };
+}
+
+class MudCommandOption {
+  const MudCommandOption({
+    required this.id,
+    required this.label,
+    this.disabled = false,
+  });
+
+  final String id;
+  final String label;
+  final bool disabled;
+
+  factory MudCommandOption.fromJson(Map<String, dynamic> json) {
+    return MudCommandOption(
+      id: _text(json['id'], _text(json['value'], _text(json['label']))),
+      label: _text(json['label'], _text(json['name'], _text(json['value']))),
+      disabled: _boolean(json['disabled']),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'label': label,
+    if (disabled) 'disabled': true,
   };
 }
 
@@ -285,6 +576,8 @@ class MudParserRule {
     this.emptyPattern,
     this.replace = false,
     this.priority = 0,
+    this.presentation = 'native',
+    this.popup = const {},
   });
 
   final String id;
@@ -298,6 +591,8 @@ class MudParserRule {
   final String? emptyPattern;
   final bool replace;
   final int priority;
+  final String presentation;
+  final Map<String, Object?> popup;
 
   factory MudParserRule.fromJson(Map<String, dynamic> json) {
     final rawFields = _objectMap(json['fields']);
@@ -308,6 +603,10 @@ class MudParserRule {
         fields[entry.key] = MudFieldRule.fromJson(field);
       }
     }
+    final rawKind = mudEventKindFromJson(json['kind']);
+    final explicitPresentation = _text(
+      json['presentation'] ?? json['display'] ?? json['ui'],
+    ).trim().toLowerCase();
     return MudParserRule(
       id: _text(json['id'], _text(json['name'], 'rule')),
       kind: mudEventKindFromJson(json['kind']),
@@ -320,6 +619,10 @@ class MudParserRule {
       emptyPattern: _nullableText(json['emptyPattern']),
       replace: _boolean(json['replace']) || _text(json['identity']).isNotEmpty,
       priority: _integer(json['priority']),
+      presentation: explicitPresentation.isEmpty
+          ? (rawKind == MudEventKind.popup ? 'popup' : 'native')
+          : explicitPresentation,
+      popup: Map.unmodifiable(_objectMap(json['popup'])),
     );
   }
 }
@@ -831,6 +1134,8 @@ class MudServerProfile {
     this.transport = MudTransportKind.tcp,
     this.lineEnding = MudLineEnding.lf,
     this.commands = const [],
+    this.commandGroups = const [],
+    this.defaultCommandGroup = '常用指令',
     this.parsers = const [],
     this.panels = const [],
     this.automations = const [],
@@ -852,6 +1157,8 @@ class MudServerProfile {
   final MudTransportKind transport;
   final MudLineEnding lineEnding;
   final List<MudCommand> commands;
+  final List<MudCommandGroupDefinition> commandGroups;
+  final String defaultCommandGroup;
   final List<MudParserRule> parsers;
   final List<MudPanelDefinition> panels;
   final List<MudAutomationRule> automations;
@@ -887,6 +1194,8 @@ class MudServerProfile {
 
   factory MudServerProfile.fromJson(Map<String, dynamic> json) {
     final rawCommands = json['commands'] ?? json['bottomCommands'];
+    final rawCommandGroups =
+        json['commandGroups'] ?? json['commandCategories'] ?? json['groups'];
     final rawParsers = json['parsers'] ?? json['parserRules'];
     final rawPanels = json['panels'];
     final rawAutomations = json['automations'] ?? json['triggers'];
@@ -923,6 +1232,60 @@ class MudServerProfile {
         MudPanelDefinition.fromJson(entry.key, _objectMap(entry.value)),
     ]..sort((a, b) => a.order.compareTo(b.order));
 
+    final commandGroupMaps = <Map<String, dynamic>>[];
+    if (rawCommandGroups is List) {
+      for (final item in rawCommandGroups) {
+        if (item is Map) commandGroupMaps.add(_objectMap(item));
+      }
+    } else if (rawCommandGroups is Map) {
+      for (final entry in rawCommandGroups.entries) {
+        final id = '${entry.key}';
+        final value = entry.value;
+        if (value is Map) {
+          final map = _objectMap(value);
+          map.putIfAbsent('id', () => id);
+          map.putIfAbsent('label', () => id);
+          commandGroupMaps.add(map);
+        } else if (value is List) {
+          commandGroupMaps.add({'id': id, 'label': id, 'commands': value});
+        }
+      }
+    }
+    final commandGroups = [
+      for (final item in commandGroupMaps)
+        MudCommandGroupDefinition.fromJson(item),
+    ]..sort((a, b) => a.order.compareTo(b.order));
+
+    final commands = <MudCommand>[
+      for (final item in _objectList(rawCommands))
+        if (item is Map) MudCommand.fromJson(_objectMap(item)),
+    ];
+    final commandIds = {for (final command in commands) command.id};
+    for (final group in commandGroups) {
+      for (final command in group.commands) {
+        if (command.command.trim().isEmpty) continue;
+        if (!commandIds.add(command.id)) continue;
+        commands.add(
+          command.group == '常用'
+              ? MudCommand(
+                  id: command.id,
+                  label: command.label,
+                  command: command.command,
+                  group: group.label,
+                  icon: command.icon,
+                  action: command.action,
+                  confirm: command.confirm,
+                  visible: command.visible,
+                  interactive: command.interactive,
+                  localOnly: command.localOnly,
+                  popup: command.popup,
+                  task: command.task,
+                )
+              : command,
+        );
+      }
+    }
+
     return MudServerProfile(
       id: _text(json['id'], 'server'),
       name: _text(json['name'], _text(json['id'], '区服')),
@@ -933,10 +1296,12 @@ class MudServerProfile {
         json['transport'] ?? json['transportType'],
       ),
       lineEnding: mudLineEndingFromJson(json['lineEnding']),
-      commands: [
-        for (final item in _objectList(rawCommands))
-          if (item is Map) MudCommand.fromJson(_objectMap(item)),
-      ],
+      commands: List.unmodifiable(commands),
+      commandGroups: List.unmodifiable(commandGroups),
+      defaultCommandGroup: _text(
+        json['defaultCommandGroup'] ?? json['commandGroupFallback'],
+        '常用指令',
+      ).trim(),
       parsers: [
         for (final item in _objectList(rawParsers))
           if (item is Map) MudParserRule.fromJson(_objectMap(item)),

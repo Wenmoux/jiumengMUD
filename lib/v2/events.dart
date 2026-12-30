@@ -70,6 +70,8 @@ class MudPopup {
     this.confirmationOrders = const [],
     this.cancelCommand,
     this.quantity = false,
+    this.fields = const [],
+    this.options = const [],
   });
 
   final String id;
@@ -80,6 +82,70 @@ class MudPopup {
   final List<String> confirmationOrders;
   final String? cancelCommand;
   final bool quantity;
+  final List<MudPopupField> fields;
+  final List<MudPopupOption> options;
+}
+
+class MudPopupField {
+  const MudPopupField({
+    required this.id,
+    required this.label,
+    this.kind = 'text',
+    this.required = true,
+    this.initialValue = '',
+    this.options = const [],
+    this.min,
+    this.max,
+    this.maxLength = 500,
+  });
+
+  final String id;
+  final String label;
+  final String kind;
+  final bool required;
+  final String initialValue;
+  final List<MudPopupOption> options;
+  final int? min;
+  final int? max;
+  final int maxLength;
+}
+
+class MudPopupOption {
+  const MudPopupOption({
+    required this.id,
+    required this.label,
+    this.command,
+    this.disabled = false,
+  });
+
+  final String id;
+  final String label;
+  final String? command;
+  final bool disabled;
+}
+
+class MudRoomEntitySnapshot {
+  const MudRoomEntitySnapshot({
+    required this.id,
+    required this.name,
+    this.kind = '人物',
+    this.status = '',
+    this.isSelf = false,
+    this.hostile = false,
+    this.hp,
+    this.hpMax,
+    this.fields = const {},
+  });
+
+  final String id;
+  final String name;
+  final String kind;
+  final String status;
+  final bool isSelf;
+  final bool hostile;
+  final String? hp;
+  final String? hpMax;
+  final Map<String, String> fields;
 }
 
 class MudRoomSnapshot {
@@ -106,6 +172,8 @@ class MudSnapshot {
     this.terminalLines = const [],
     this.events = const [],
     this.room,
+    this.roomEntities = const [],
+    this.mapData,
     this.revision = 0,
   });
 
@@ -115,6 +183,7 @@ class MudSnapshot {
   static const maxEvents = 300;
   static const maxInventory = 5000;
   static const maxQuickCommands = 500;
+  static const maxRoomEntities = 500;
 
   final Map<String, String> attributes;
   final List<MudInventoryItem> inventory;
@@ -124,6 +193,8 @@ class MudSnapshot {
   final List<MudTerminalLine> terminalLines;
   final List<MudEvent> events;
   final MudRoomSnapshot? room;
+  final List<MudRoomEntitySnapshot> roomEntities;
+  final Map<String, Object?>? mapData;
   final int revision;
 
   MudSnapshot apply(
@@ -139,6 +210,10 @@ class MudSnapshot {
     List<MudTerminalLine>? nextLines;
     List<MudEvent>? nextEvents;
     MudRoomSnapshot? nextRoom = room;
+    List<MudRoomEntitySnapshot>? nextEntities;
+    Map<String, Object?>? nextMapData = mapData == null
+        ? null
+        : Map<String, Object?>.from(mapData!);
 
     Map<String, String> mutableAttributes() =>
         nextAttributes ??= Map<String, String>.from(attributes);
@@ -149,6 +224,8 @@ class MudSnapshot {
     List<MudPopup> mutablePopups() => nextPopups ??= List<MudPopup>.of(popups);
     List<MudCommand> mutableQuickCommands() =>
         nextQuickCommands ??= List<MudCommand>.of(quickCommands);
+    List<MudRoomEntitySnapshot> mutableEntities() =>
+        nextEntities ??= List<MudRoomEntitySnapshot>.of(roomEntities);
 
     for (final event in incomingEvents) {
       if (event.kind == MudEventKind.status ||
@@ -214,6 +291,8 @@ class MudSnapshot {
                 ? null
                 : '${event.data['cancelCommand']}',
             quantity: event.data['quantity'] == true,
+            fields: _popupFields(event.data['fields']),
+            options: _popupOptions(event.data['options']),
           ),
         );
       }
@@ -256,6 +335,79 @@ class MudSnapshot {
               : currentExits,
         );
       }
+      final rawEntities = event.data['entities'] ?? event.data['objects'];
+      if (rawEntities is List) {
+        final target = mutableEntities();
+        if (event.data['replaceObjects'] != false) target.clear();
+        for (final raw in rawEntities) {
+          if (raw is! Map) continue;
+          final name = '${raw['name'] ?? raw['label'] ?? ''}'.trim();
+          if (name.isEmpty) continue;
+          final id = '${raw['id'] ?? raw['key'] ?? name}'.trim();
+          final fields = <String, String>{
+            for (final item in raw.entries) '${item.key}': '${item.value}',
+          };
+          target.removeWhere((item) => item.id == id);
+          target.add(
+            MudRoomEntitySnapshot(
+              id: id,
+              name: name,
+              kind: '${raw['kind'] ?? raw['type'] ?? '人物'}',
+              status: '${raw['status'] ?? ''}',
+              isSelf: raw['isSelf'] == true,
+              hostile: raw['hostile'] == true,
+              hp: raw['hp']?.toString(),
+              hpMax: raw['hpMax']?.toString(),
+              fields: fields,
+            ),
+          );
+        }
+      }
+      final removedObject = '${event.data['removeObject'] ?? ''}'.trim();
+      if (removedObject.isNotEmpty) {
+        mutableEntities().removeWhere(
+          (item) =>
+              item.id.toLowerCase() == removedObject.toLowerCase() ||
+              item.name == removedObject,
+        );
+      }
+      final rawObjectHp = event.data['objectHp'];
+      if (rawObjectHp is Map) {
+        final id = '${rawObjectHp['id'] ?? rawObjectHp['key'] ?? ''}'.trim();
+        final name = '${rawObjectHp['name'] ?? ''}'.trim();
+        final hp = '${rawObjectHp['hp'] ?? ''}'.trim();
+        final hpMax = '${rawObjectHp['hpMax'] ?? ''}'.trim();
+        final target = mutableEntities();
+        final index = target.indexWhere(
+          (item) =>
+              (id.isNotEmpty && item.id == id) ||
+              (name.isNotEmpty && item.name == name),
+        );
+        if (index >= 0) {
+          final old = target[index];
+          target[index] = MudRoomEntitySnapshot(
+            id: old.id,
+            name: old.name,
+            kind: old.kind,
+            status: old.status,
+            isSelf: old.isSelf,
+            hostile: old.hostile,
+            hp: hp.isEmpty ? old.hp : hp,
+            hpMax: hpMax.isEmpty ? old.hpMax : hpMax,
+            fields: {
+              ...old.fields,
+              if (hp.isNotEmpty) 'hp': hp,
+              if (hpMax.isNotEmpty) 'hpMax': hpMax,
+            },
+          );
+        }
+      }
+      final rawMap = event.data['mapData'] ?? event.data['map'];
+      if (rawMap is Map) {
+        nextMapData = Map<String, Object?>.from(
+          rawMap.map((key, value) => MapEntry('$key', value)),
+        );
+      }
     }
 
     if (lines.isNotEmpty) {
@@ -282,6 +434,10 @@ class MudSnapshot {
       terminalLines: nextLines == null ? terminalLines : nextLines,
       events: nextEvents == null ? events : nextEvents,
       room: nextRoom,
+      roomEntities: nextEntities == null
+          ? roomEntities
+          : _boundedList(nextEntities!, maxRoomEntities),
+      mapData: nextMapData,
       revision: revision + 1,
     );
   }
@@ -301,9 +457,46 @@ class MudSnapshot {
         MudEvent(kind: MudEventKind.text, source: 'local', text: text),
       ], maxEvents),
       room: room,
+      roomEntities: roomEntities,
+      mapData: mapData,
       revision: revision + 1,
     );
   }
+}
+
+List<MudPopupField> _popupFields(Object? value) {
+  if (value is! List) return const [];
+  return [
+    for (final raw in value)
+      if (raw is Map)
+        MudPopupField(
+          id: '${raw['id'] ?? raw['key'] ?? 'field'}',
+          label: '${raw['label'] ?? raw['name'] ?? raw['id'] ?? '输入'}',
+          kind: '${raw['kind'] ?? 'text'}',
+          required: raw['required'] != false,
+          initialValue: '${raw['initialValue'] ?? raw['value'] ?? ''}',
+          min: raw['min'] is num ? (raw['min'] as num).toInt() : null,
+          max: raw['max'] is num ? (raw['max'] as num).toInt() : null,
+          maxLength: raw['maxLength'] is num
+              ? (raw['maxLength'] as num).toInt()
+              : 500,
+          options: _popupOptions(raw['options']),
+        ),
+  ];
+}
+
+List<MudPopupOption> _popupOptions(Object? value) {
+  if (value is! List) return const [];
+  return [
+    for (final raw in value)
+      if (raw is Map)
+        MudPopupOption(
+          id: '${raw['id'] ?? raw['value'] ?? raw['label'] ?? ''}',
+          label: '${raw['label'] ?? raw['name'] ?? raw['value'] ?? ''}',
+          command: raw['command'] == null ? null : '${raw['command']}',
+          disabled: raw['disabled'] == true,
+        ),
+  ];
 }
 
 List<T> _appendBounded<T>(List<T> current, Iterable<T> additions, int max) {

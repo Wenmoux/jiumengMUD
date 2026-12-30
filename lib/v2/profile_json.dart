@@ -9,6 +9,12 @@ Map<String, Object?> encodeMudServerProfile(MudServerProfile profile) => {
   'lineEnding': profile.lineEnding.name,
   'endpoint': profile.endpoint.toJson(),
   'commands': [for (final command in profile.commands) command.toJson()],
+  if (profile.defaultCommandGroup != '常用指令')
+    'defaultCommandGroup': profile.defaultCommandGroup,
+  if (profile.commandGroups.isNotEmpty)
+    'commandGroups': [
+      for (final group in profile.commandGroups) group.toJson(),
+    ],
   'parsers': [for (final parser in profile.parsers) _encodeParser(parser)],
   'panels': [for (final panel in profile.panels) _encodePanel(panel)],
   'automations': [
@@ -42,6 +48,8 @@ Map<String, Object?> _encodeParser(MudParserRule rule) => {
   if (rule.emptyPattern != null) 'emptyPattern': rule.emptyPattern,
   'replace': rule.replace,
   'priority': rule.priority,
+  if (rule.presentation != 'native') 'presentation': rule.presentation,
+  if (rule.popup.isNotEmpty) 'popup': rule.popup,
 };
 
 Map<String, Object?> _encodeFieldRule(MudFieldRule rule) => {
