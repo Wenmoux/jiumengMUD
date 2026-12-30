@@ -1,0 +1,483 @@
+/*
+ * [INPUT]: 已解码的 ANSI 文本帧、用户 JSON 规则产生的事件与会话命令。
+ * [OUTPUT]: 房间、属性、背包和聊天的跨帧统一事件。
+ * [POS]: ANSI 协议运行时状态层。它补足 JSON 正则无法表达的连续采集状态。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+import 'events.dart';
+import 'protocol.dart';
+import 'terminal.dart';
+
+class MudAnsiRuntimeParser {
+  final _room = _AnsiRoomState();
+  final _status = _AnsiStatusState();
+  final _inventory = _AnsiInventoryState();
+
+  void beginCommand(String command) {
+    final value = command.trim().toLowerCase();
+    _status.begin(value);
+    _inventory.begin(value);
+  }
+
+  List<MudEvent> parse(
+    String text, {
+    required List<MudEvent> configuredEvents,
+    DateTime? receivedAt,
+  }) {
+    if (text.isEmpty) return configuredEvents;
+    final clean = MudAnsiTerminal.stripAnsi(text)
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n');
+    final runtime = <MudEvent>[];
+    final roomEvents = <MudEvent>[];
+    final statusFields = <String, String>{};
+    final inventoryEvents = <MudEvent>[];
+    final chatEvents = <MudEvent>[];
+
+    for (final rawLine in clean.split('\n')) {
+      final line = rawLine.trimRight();
+      final roomOutput = _room.observe(line);
+      if (roomOutput != null) {
+        roomEvents.add(
+          MudEvent(
+            kind: MudEventKind.room,
+            source: 'ansi-runtime-room',
+            text: line,
+            fields: {
+              if (roomOutput.name != null) 'name': roomOutput.name!,
+              if (roomOutput.description != null)
+                'description': roomOutput.description!,
+              if (roomOutput.id != null) 'id': roomOutput.id!,
+            },
+            data: {
+              if (roomOutput.exits != null) 'exits': roomOutput.exits!,
+              if (roomOutput.entities != null) 'entities': roomOutput.entities!,
+              if (roomOutput.replaceObjects) 'replaceObjects': true,
+            },
+            receivedAt: receivedAt,
+          ),
+        );
+      }
+
+      final values = _status.observe(line);
+      if (values.isNotEmpty) statusFields.addAll(values);
+
+      final item = _inventory.observe(line);
+      if (item != null) inventoryEvents.add(item);
+
+      final chat = _parseChat(line, receivedAt);
+      if (chat != null) chatEvents.add(chat);
+    }
+
+    if (roomEvents.isNotEmpty) {
+      runtime.addAll(roomEvents);
+      configuredEvents = configuredEvents
+          .where((event) => event.kind != MudEventKind.room)
+          .toList(growable: false);
+    }
+    if (statusFields.isNotEmpty) {
+      runtime.add(
+        MudEvent(
+          kind: MudEventKind.status,
+          source: 'ansi-runtime-status',
+          text: text,
+          fields: statusFields,
+          receivedAt: receivedAt,
+        ),
+      );
+      configuredEvents = configuredEvents
+          .where(
+            (event) =>
+                event.kind != MudEventKind.status &&
+                event.kind != MudEventKind.attribute,
+          )
+          .toList(growable: false);
+    }
+    if (inventoryEvents.isNotEmpty) {
+      runtime.addAll(inventoryEvents);
+      configuredEvents = configuredEvents
+          .where((event) => event.kind != MudEventKind.inventory)
+          .toList(growable: false);
+    }
+    if (chatEvents.isNotEmpty &&
+        !configuredEvents.any((event) => event.kind == MudEventKind.chat)) {
+      runtime.addAll(chatEvents);
+    }
+    return [...configuredEvents, ...runtime];
+  }
+
+  void clear() {
+    _room.clear();
+    _status.clear();
+    _inventory.clear();
+  }
+}
+
+class _AnsiRoomOutput {
+  const _AnsiRoomOutput({
+    this.id,
+    this.name,
+    this.description,
+    this.exits,
+    this.entities,
+    this.replaceObjects = false,
+  });
+
+  final String? id;
+  final String? name;
+  final String? description;
+  final List<String>? exits;
+  final List<Map<String, Object?>>? entities;
+  final bool replaceObjects;
+}
+
+class _AnsiRoomState {
+  static final _heading = RegExp(
+    r'^[〖【\[「『]([^〗】\]」』\r\n]{1,80})[〗】\]」』]\s*$',
+  );
+  static final _regionHeading = RegExp(
+    r'^([\u3400-\u9fffA-Za-z0-9·]{1,80})\s+-\s*[(（]([\u3400-\u9fffA-Za-z0-9·]{1,80})[)）]\s*$',
+  );
+  static final _pkuxkxHeading = RegExp(
+    r'^[★☆∞㊣\s]*([^\[\]\r\n]{1,80}?)\s+-\s*(?:\[[^\[\]\r\n]{1,36}\]\s*)+[★☆∞㊣\s]*$',
+  );
+  static final _exit = RegExp(
+    r'^(?:(?:这里(?:明显|唯一)的(?:出口|出路|方向)(?:是|有))|(?:唯一|明显的\s*)?[〖【\[「『]\s*出口\s*[〗】\]」』]\s*[:：])\s*(.+?)\s*[。. ]*$',
+  );
+  static final _object = RegExp(
+    r'^(.+?)\s*[(（]([A-Za-z][A-Za-z0-9 _-]{0,79})[)）](\s*[(（][Ll][Vv]\.?\s*\d{1,9}[)）])?(?:\s*[\[【][^\r\n]*[\]】])?\s*$',
+  );
+  static final _noExit = RegExp(r'^这里没有(?:任何)?明显的(?:出口|出路)。?$');
+
+  String _name(String line) {
+    final direct = _heading.firstMatch(line)?.group(1)?.trim();
+    if (direct != null && direct != '输入时暂存讯息') return direct;
+    return _regionHeading.firstMatch(line)?.group(1)?.trim() ??
+        _pkuxkxHeading.firstMatch(line)?.group(1)?.trim() ??
+        '';
+  }
+
+  bool collecting = false;
+  bool exitsKnown = false;
+  String roomName = '';
+  final description = <String>[];
+  final entities = <Map<String, Object?>>[];
+  final occurrences = <String, int>{};
+
+  _AnsiRoomOutput? observe(String raw) {
+    final isPrompt = raw.trim() == '>';
+    final line = raw.replaceFirst(RegExp(r'^>\s*'), '').trim();
+    if (isPrompt) {
+      collecting = false;
+      return null;
+    }
+    if (line.isEmpty) return null;
+    final name = _name(line);
+    if (name.isNotEmpty) {
+      roomName = name;
+      collecting = true;
+      exitsKnown = false;
+      description.clear();
+      entities.clear();
+      occurrences.clear();
+      return _AnsiRoomOutput(
+        id: name,
+        name: name,
+        description: '',
+        exits: const [],
+        entities: const [],
+        replaceObjects: true,
+      );
+    }
+    if (_noExit.hasMatch(line)) {
+      exitsKnown = true;
+      return _AnsiRoomOutput(
+        id: roomName,
+        name: roomName,
+        description: description.join('\n').trim(),
+        exits: const [],
+      );
+    }
+    final exitMatch = _exit.firstMatch(line);
+    if (exitMatch != null) {
+      exitsKnown = true;
+      final exits = _splitExitText(exitMatch.group(1)!);
+      return _AnsiRoomOutput(
+        id: roomName,
+        name: roomName,
+        description: description.join('\n').trim(),
+        exits: exits,
+      );
+    }
+    if (collecting && !exitsKnown) {
+      if (description.length < 120) description.add(raw);
+      return _AnsiRoomOutput(
+        id: roomName,
+        description: description.join('\n').trim(),
+      );
+    }
+    if (collecting && exitsKnown && entities.length < 500) {
+      final match = _object.firstMatch(line);
+      if (match != null) {
+        final baseId = match.group(2)!.trim().toLowerCase();
+        final occurrence = (occurrences[baseId] ?? 0) + 1;
+        occurrences[baseId] = occurrence;
+        final id = occurrence == 1 ? baseId : '$baseId $occurrence';
+        final isPerson = match.group(3) != null;
+        final entity = <String, Object?>{
+          'id': id,
+          'name': match.group(1)!.trim(),
+          'kind': isPerson ? '人物' : '物件',
+          'actions': [
+            {
+              'id': 'look_$id',
+              'label': '查看',
+              'command': 'look $id',
+            },
+          ],
+        };
+        entities.add(entity);
+        return _AnsiRoomOutput(
+          id: roomName,
+          entities: [entity],
+        );
+      }
+    }
+    return null;
+  }
+
+  List<String> _splitExitText(String value) {
+    return value
+        .replaceFirst(RegExp(r'[。.]\s*$'), '')
+        .split(RegExp(r'[、,，/|]|\s+(?:和|以及|and)\s+'))
+        .map((item) => item.trim())
+        .where((item) => item.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  void clear() {
+    collecting = false;
+    exitsKnown = false;
+    roomName = '';
+    description.clear();
+    entities.clear();
+    occurrences.clear();
+  }
+}
+
+class _AnsiStatusState {
+  static const _labels =
+      '中文姓名|中文名|姓名|名字|昵称|角色名|玩家名|等级|级别|称号|头衔|气血|体力|内力|精神|心神|精力|法力|潜能|战斗经验|经验|武学|修为|道行|修炼|食物|饮水|福缘|根骨|悟性|身法|臂力|杀气|资历|玄关';
+  static final _field = RegExp(
+    '(?:^|[\\s┃║│｜])(?:[〖【\\[]\\s*)?($_labels)(?:\\s*[〗】\\]]\\s*)?(?:[:：]\\s*|\\s+)([^\\r\\n┃║│｜]+)',
+  );
+  static final _number = RegExp(
+    r'^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s*/\s*[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)?',
+  );
+
+  bool reading = false;
+
+  void begin(String command) {
+    reading = command == 'hp' || command == 'score';
+  }
+
+  Map<String, String> observe(String raw) {
+    if (!reading) return const {};
+    final line = raw.trim();
+    if (line == '>') {
+      reading = false;
+      return const {};
+    }
+    final result = <String, String>{};
+    for (final match in _field.allMatches(line)) {
+      var name = (match.group(1) ?? '').replaceAll(RegExp(r'\s'), '');
+      var value = (match.group(2) ?? '').trim();
+      if (const {'中文姓名', '中文名', '姓名', '名字', '昵称', '角色名', '玩家名'}
+          .contains(name)) {
+        value = value.replaceFirst(RegExp(r'^\['), '').split(']').first;
+        name = '姓名';
+      } else if (const {'道行', '修为', '称号', '头衔', '等级', '级别'}
+          .contains(name)) {
+        value = value.split(RegExp(r'\s{2,}|[〖【]')).first.trim();
+      } else {
+        final number = _number.firstMatch(value);
+        if (number == null) continue;
+        value = number.group(0)!;
+      }
+      name = switch (name) {
+        '武学' || '战斗经验' => '经验',
+        '心神' => '精神',
+        '体力' => '气血',
+        '级别' => '等级',
+        '头衔' => '称号',
+        '修炼' => '修为',
+        _ => name,
+      };
+      if (value.isNotEmpty) {
+        result[name] = value;
+      }
+    }
+    return result;
+  }
+
+  void clear() {
+    reading = false;
+  }
+}
+
+class _AnsiInventoryState {
+  static final _heading = RegExp(
+    r'^\s*(?:你的)?(?:行囊|背包|随身物品|物品栏)\s*(?:[：:]|$)',
+  );
+  static final _row = RegExp(
+    r'^\s*(?:\d+[.、)]\s*)?([^()（）\r\n]{1,100}?)\s*[（(]([A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+){0,7})[）)](?:\s*[（(][^()（）\r\n]{0,40}[）)])*(?:\s*[×xX]\s*([1-9]\d{0,8}))?\s*$',
+  );
+  static final _border = RegExp(r'^[\s─━═┄┈┉┅≡=+\-|丨┃║│┌┐└┘├┤┼·]*$');
+  static final _chineseAmount = RegExp(
+    r'^\s*([零〇一二两三四五六七八九十百千万亿]+|\d+)\s*[两文锭枚颗粒瓶块个张份包只件碗串朵根本把袋盒条壶付副匹支滴丸片枝]\s*(?=\S)',
+  );
+  bool capturing = false;
+  bool emittedItem = false;
+  final occurrences = <String, int>{};
+
+  void begin(String command) {
+    if (command == 'inventory' ||
+        command == 'i' ||
+        command == 'inv' ||
+        command == 'bag' ||
+        command == 'beibao') {
+      capturing = true;
+      emittedItem = false;
+      occurrences.clear();
+    }
+  }
+
+  MudEvent? observe(String raw) {
+    final line = raw.trimRight();
+    if (_heading.hasMatch(line)) {
+      capturing = true;
+      emittedItem = false;
+      occurrences.clear();
+      return MudEvent(
+        kind: MudEventKind.inventory,
+        source: 'ansi-runtime-inventory',
+        text: line,
+        data: const {'empty': true},
+      );
+    }
+    if (!capturing) return null;
+    if (line.trim() == '>' || line.trim().isEmpty) {
+      if (line.trim() == '>') capturing = false;
+      return null;
+    }
+    if (_border.hasMatch(line.trim())) return null;
+    final match = _row.firstMatch(line);
+    if (match == null) return null;
+    final rawName = match.group(1)!.trim();
+    final amount = _chineseAmount.firstMatch(rawName);
+    final name = amount == null
+        ? rawName
+        : rawName.substring(amount.end).trim();
+    final baseId = match.group(2)!.trim().toLowerCase();
+    final occurrence = (occurrences[baseId] ?? 0) + 1;
+    occurrences[baseId] = occurrence;
+    final id = occurrence == 1 ? baseId : '$baseId $occurrence';
+    final count = int.tryParse(match.group(3) ?? '') ??
+        (amount == null ? 1 : _chineseNumber(amount.group(1)!));
+    final event = MudEvent(
+      kind: MudEventKind.inventory,
+      source: 'ansi-runtime-inventory',
+      text: name,
+      fields: {
+        'id': id,
+        'name': name,
+        'count': '$count',
+        'category': '随身物品',
+      },
+      data: {
+        'replace': !emittedItem,
+        'actions': [
+          for (final item in const [
+            ('查看', 'look'),
+            ('装备', 'wear'),
+            ('持握', 'wield'),
+            ('使用', 'use'),
+            ('吃', 'eat'),
+            ('喝', 'drink'),
+            ('脱下', 'remove'),
+            ('收起', 'unwield'),
+            ('丢弃', 'drop'),
+          ])
+            {'id': '${item.$2}_$id', 'label': item.$1, 'command': '${item.$2} $id'},
+        ],
+      },
+    );
+    emittedItem = true;
+    return event;
+  }
+
+  void clear() {
+    capturing = false;
+    emittedItem = false;
+    occurrences.clear();
+  }
+
+  int _chineseNumber(String source) {
+    final digits = <String, int>{
+      '零': 0,
+      '〇': 0,
+      '一': 1,
+      '二': 2,
+      '两': 2,
+      '三': 3,
+      '四': 4,
+      '五': 5,
+      '六': 6,
+      '七': 7,
+      '八': 8,
+      '九': 9,
+    };
+    final units = <String, int>{'十': 10, '百': 100, '千': 1000, '万': 10000, '亿': 100000000};
+    var total = 0;
+    var section = 0;
+    var number = 0;
+    for (final character in source.split('')) {
+      final digit = digits[character];
+      if (digit != null) {
+        number = digit;
+        continue;
+      }
+      final unit = units[character];
+      if (unit == null) continue;
+      if (unit < 10000) {
+        section += (number == 0 ? 1 : number) * unit;
+      } else {
+        total += (section + number) * unit;
+        section = 0;
+      }
+      number = 0;
+    }
+    return total + section + number;
+  }
+}
+
+MudEvent? _parseChat(String raw, DateTime? receivedAt) {
+  final match = RegExp(r'^\s*>?\s*\[([^\]\r\n]{1,40})\]\s+(.+?)\s*$')
+      .firstMatch(raw);
+  if (match == null) return null;
+  final channel = match.group(1)!.trim();
+  final body = match.group(2)!.trim();
+  final senderMatch = RegExp(r'^([^:：\s]{1,40})\s*[:：]\s*(.*)$')
+      .firstMatch(body);
+  return MudEvent(
+    kind: MudEventKind.chat,
+    source: 'ansi-runtime-chat',
+    text: body,
+    fields: {
+      'channel': channel,
+      'text': senderMatch?.group(2)?.trim() ?? body,
+      if (senderMatch != null) 'sender': senderMatch.group(1)!.trim(),
+    },
+    receivedAt: receivedAt,
+  );
+}

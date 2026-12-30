@@ -1451,6 +1451,25 @@ class _MudGpsMapViewState extends State<_MudGpsMapView> {
     _transformCtrl.value = Matrix4.diagonal3Values(clamped, clamped, 1.0);
   }
 
+  Future<void> _importMap() async {
+    final file = await openFile(
+      acceptedTypeGroups: [
+        const XTypeGroup(label: 'GPS V4 地图', extensions: ['json', 'map']),
+      ],
+    );
+    if (file == null || !mounted) return;
+    final error = await widget.actions.onImportGpsMap?.call(
+      await file.readAsString(),
+    );
+    if (!mounted || error == null) return;
+    await showMudErrorDialog(
+      context,
+      palette: widget.palette,
+      title: '导入 GPS 地图失败',
+      message: error,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final dark = widget.palette.isDark;
@@ -1549,6 +1568,7 @@ class _MudGpsMapViewState extends State<_MudGpsMapView> {
                   widget.actions.onGpsLocate?.call();
                   widget.onCommand?.call('look');
                 }),
+                _songToolBtn(mp, Icons.file_open, '导入地图', _importMap),
                 if (widget.gps.navigating)
                   _songToolBtn(
                     mp,

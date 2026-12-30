@@ -18,6 +18,7 @@ import 'chronicle.dart';
 import 'diagnostics.dart';
 import 'events.dart';
 import 'gps_v4.dart';
+import 'gps_store.dart';
 import 'plugins.dart';
 import 'profile_store.dart';
 import 'profile_json.dart';
@@ -165,9 +166,12 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     try {
       final builtIns = await _catalog.loadBuiltIns();
       final saved = await loadMudUserProfiles();
+      final hydratedSaved = [
+        for (final profile in saved) _hydrateSavedProfile(profile, builtIns),
+      ];
       final merged = <String, MudServerProfile>{
         for (final profile in builtIns) profile.id: profile,
-        for (final profile in saved) profile.id: profile,
+        for (final profile in hydratedSaved) profile.id: profile,
       };
       final profiles = merged.values.toList(growable: false);
       if (!mounted) return;
@@ -183,6 +187,56 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       });
       _createStartupError('$error');
     }
+  }
+
+  MudServerProfile _hydrateSavedProfile(
+    MudServerProfile saved,
+    List<MudServerProfile> builtIns,
+  ) {
+    if (saved.metadata['custom'] != true) return saved;
+    final host = saved.endpoint.host.trim().toLowerCase();
+    final base = builtIns.cast<MudServerProfile?>().firstWhere(
+      (profile) =>
+          profile != null &&
+          profile.id != saved.id &&
+          profile.endpoint.host.trim().toLowerCase() == host &&
+          profile.endpoint.port == saved.endpoint.port,
+      orElse: () => null,
+    );
+    if (base == null || (saved.parsers.isNotEmpty && saved.panels.isNotEmpty)) {
+      return saved;
+    }
+
+    final savedJson = encodeMudServerProfile(saved);
+    final source = Map<String, dynamic>.from(encodeMudServerProfile(base));
+    source['id'] = saved.id;
+    source['name'] = saved.name;
+    source['protocol'] = saved.protocol.name;
+    source['encoding'] = saved.encoding.name;
+    source['transport'] = saved.transport.name;
+    source['lineEnding'] = saved.lineEnding.name;
+    source['endpoint'] = saved.endpoint.toJson();
+    source['metadata'] = <String, Object?>{
+      ...base.metadata,
+      ...saved.metadata,
+      'adapterInheritedFrom': base.id,
+    };
+    if (saved.commands.isNotEmpty) source['commands'] = savedJson['commands'];
+    if (saved.commandGroups.isNotEmpty) {
+      source['commandGroups'] = savedJson['commandGroups'];
+    }
+    if (saved.parsers.isNotEmpty) source['parsers'] = savedJson['parsers'];
+    if (saved.panels.isNotEmpty) source['panels'] = savedJson['panels'];
+    if (saved.automations.isNotEmpty) {
+      source['automations'] = savedJson['automations'];
+    }
+    if (saved.plugins.isNotEmpty) source['plugins'] = savedJson['plugins'];
+    if (saved.workbench.topActions.isNotEmpty ||
+        saved.workbench.chatChannels.isNotEmpty ||
+        saved.workbench.directions.isNotEmpty) {
+      source['workbench'] = savedJson['workbench'];
+    }
+    return MudServerProfile.fromJson(source);
   }
 
   Future<List<MudServerProfile>> _loginAccount(
@@ -446,19 +500,29 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       try {
         final asset = '${profile.metadata['gpsV4Asset'] ?? ''}'.trim();
         final inline = profile.metadata['gpsV4'];
-        final source = asset.isNotEmpty
+        var source = asset.isNotEmpty
             ? await rootBundle.loadString(asset)
             : inline is Map
             ? jsonEncode(inline)
             : inline is String
             ? inline
             : '';
+        if (source.trim().isEmpty) {
+          final worldKey =
+              '${profile.metadata['worldKey'] ?? '${profile.endpoint.host}:${profile.endpoint.port}:${profile.protocol.name}:${profile.encoding.name}'}';
+          source = await loadMudGpsMapSource(worldKey) ?? '';
+        }
         if (source.trim().isEmpty) return null;
-        return MudV4GpsMap.decode(source);
+        final map = MudV4GpsMap.decode(source);
+        return map.worldKey == _gpsWorldKey(profile) ? map : null;
       } on Object {
         return null;
       }
     });
+  }
+
+  String _gpsWorldKey(MudServerProfile profile) {
+    return '${profile.metadata['worldKey'] ?? '${profile.endpoint.host}:${profile.endpoint.port}:${profile.protocol.name}:${profile.encoding.name}'}';
   }
 
   String _newSessionId(String profileId) {
@@ -1693,6 +1757,24 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         _queueRefresh(entry);
       },
       onGpsLocate: () => unawaited(_dispatchCommand('look')),
+      onImportGpsMap: (source) async {
+        final entry = _activeSession;
+        if (entry == null) return '请先连接区服，再导入对应地图。';
+        try {
+          final map = MudV4GpsMap.decode(source);
+          final worldKey = _gpsWorldKey(entry.profile);
+          if (map.worldKey != worldKey) {
+            return '地图世界编号不匹配。当前区服需要 $worldKey，文件声明为 ${map.worldKey}。';
+          }
+          await saveMudGpsMapSource(worldKey, source);
+          _gpsV4MapCache.remove(entry.profile.id);
+          entry.tracker.setV4Map(map);
+          _queueRefresh(entry);
+          return null;
+        } on Object catch (error) {
+          return 'GPS V4 地图无效：$error';
+        }
+      },
       onGpsNavigate: (roomId) => _activeSession?.tracker.navigateToRoom(roomId),
       onGpsStop: () => _activeSession?.tracker.stopNavigation(),
       onStartRemote: () async {

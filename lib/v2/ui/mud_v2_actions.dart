@@ -63,6 +63,7 @@ class MudWorkspaceActions {
     this.onSaveVariable,
     this.onDeleteVariable,
     this.onGpsLocate,
+    this.onImportGpsMap,
     this.onGpsNavigate,
     this.onGpsStop,
     this.onStartRemote,
@@ -111,6 +112,7 @@ class MudWorkspaceActions {
   final ValueChanged<MudRuntimeVariable>? onSaveVariable;
   final ValueChanged<String>? onDeleteVariable;
   final VoidCallback? onGpsLocate;
+  final Future<String?> Function(String source)? onImportGpsMap;
   final ValueChanged<String>? onGpsNavigate;
   final VoidCallback? onGpsStop;
   final Future<MudRemoteAccessInfo?> Function()? onStartRemote;

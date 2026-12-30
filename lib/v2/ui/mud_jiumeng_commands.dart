@@ -133,7 +133,7 @@ class _NativeCommandDeckState extends State<_NativeCommandDeck> {
         : (groupKeys.isEmpty ? null : groupKeys.first);
     final visible = (selectedGroup == null ? commands : groups[selectedGroup]!)
         .toList(growable: false);
-    const pageSize = 10;
+    const pageSize = 12;
     final pageCount = visible.isEmpty
         ? 1
         : ((visible.length - 1) ~/ pageSize) + 1;
@@ -200,11 +200,11 @@ class _NativeCommandDeckState extends State<_NativeCommandDeck> {
                       )
                     : LayoutBuilder(
                         builder: (context, bounds) {
-                          final cols = bounds.maxWidth >= 420
-                              ? 5
+                          final cols = bounds.maxWidth >= 390
+                              ? 6
                               : bounds.maxWidth >= 290
-                              ? 4
-                              : 3;
+                              ? 5
+                              : 4;
                           final tileHeight = ((bounds.maxHeight - 4) / 2).clamp(
                             34.0,
                             44.0,

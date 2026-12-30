@@ -545,7 +545,13 @@ class _MudWireTextFramer {
     MudServerProfile profile,
     DateTime receivedAt,
   ) {
-    final match = RegExp(r'^\x1b(\d{3})([\s\S]*)$').firstMatch(text);
+    var normalized = text;
+    if (protocol == MudProtocol.zj &&
+        RegExp(r'^\s*012(?=\$[\d,]+#)').hasMatch(normalized)) {
+      final leading = normalized.indexOf('012');
+      normalized = '\x1b012${normalized.substring(leading + 3)}';
+    }
+    final match = RegExp(r'^\x1b(\d{3})([\s\S]*)$').firstMatch(normalized);
     if (match == null || protocol == MudProtocol.ansi) {
       return _textFrame(text, receivedAt);
     }

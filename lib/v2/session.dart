@@ -5,6 +5,7 @@ import 'decoder.dart';
 import 'diagnostics.dart';
 import 'events.dart';
 import 'command_expander.dart';
+import 'ansi_runtime_parser.dart';
 import 'parser.dart';
 import 'protocol.dart';
 import 'terminal.dart';
@@ -17,12 +18,14 @@ class MudSessionEngine {
   MudSessionEngine(this.profile)
     : _decoder = decoderFor(profile.encoding),
       _parser = MudParser(profile.parsers),
+      _ansiRuntime = MudAnsiRuntimeParser(),
       _terminal = MudAnsiTerminal(),
       _wire = MudWireParser(profile);
 
   final MudServerProfile profile;
   MudTextDecoder _decoder;
   final MudParser _parser;
+  final MudAnsiRuntimeParser _ansiRuntime;
   final MudAnsiTerminal _terminal;
   final MudWireParser _wire;
   final _frames = StreamController<MudFrame>.broadcast();
@@ -121,6 +124,9 @@ class MudSessionEngine {
   }
 
   Future<void> _sendSingleCommand(String command) {
+    if (profile.protocol == MudProtocol.ansi) {
+      _ansiRuntime.beginCommand(command);
+    }
     return _sendBytes(encodeCommand(command));
   }
 
@@ -215,6 +221,7 @@ class MudSessionEngine {
     await _incoming?.cancel();
     _incoming = null;
     _finishPendingInput();
+    _ansiRuntime.clear();
     await _transport?.close();
     _transport = null;
     _setPhase(MudSessionPhase.closed);
@@ -277,7 +284,14 @@ class MudSessionEngine {
       final parseResult = isText
           ? _parser.parseWithTrace(cleanText, receivedAt: receivedAt)
           : null;
-      final events = parseResult?.events ?? wireFrame.events;
+      var events = parseResult?.events ?? wireFrame.events;
+      if (isText && profile.protocol == MudProtocol.ansi) {
+        events = _ansiRuntime.parse(
+          cleanText,
+          configuredEvents: events,
+          receivedAt: receivedAt,
+        );
+      }
       final pendingChanged =
           previousPending?.text != nextPending?.text ||
           previousPending?.raw != nextPending?.raw;

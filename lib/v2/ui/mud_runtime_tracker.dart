@@ -105,6 +105,14 @@ class MudSessionRuntimeTracker {
 
   MudSessionRuntimeView get view => _viewCache ??= _buildView();
 
+  void setV4Map(MudV4GpsMap map) {
+    _v4Map = map;
+    _v4NodesInstalled = false;
+    _installV4Nodes();
+    _viewCache = null;
+    onUpdated?.call();
+  }
+
   MudSessionRuntimeView _buildView() => MudSessionRuntimeView(
     commandHistory: UnmodifiableListView(_commandHistory),
     rules: UnmodifiableListView(_rules),
