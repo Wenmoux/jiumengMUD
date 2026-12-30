@@ -3,6 +3,13 @@ import 'dart:collection';
 import 'protocol.dart';
 import 'terminal.dart';
 
+/*
+ * [INPUT]: 协议事件、终端行和会话快照更新。
+ * [OUTPUT]: 统一的 MUD 事件模型与有界快照集合。
+ * [POS]: 连接解析层与界面投影层之间的不可变状态边界。
+ * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+ */
+
 class MudEvent {
   const MudEvent({
     required this.kind,
@@ -225,10 +232,10 @@ class MudSnapshot {
     }
 
     if (lines.isNotEmpty) {
-      nextLines = _tail([...terminalLines, ...lines], maxTerminalLines);
+      nextLines = _appendBounded(terminalLines, lines, maxTerminalLines);
     }
     if (incomingEvents.isNotEmpty) {
-      nextEvents = _tail([...events, ...incomingEvents], maxEvents);
+      nextEvents = _appendBounded(events, incomingEvents, maxEvents);
     }
 
     return MudSnapshot(
@@ -237,20 +244,16 @@ class MudSnapshot {
           : UnmodifiableMapView(nextAttributes!),
       inventory: nextInventory == null
           ? inventory
-          : List.unmodifiable(_tail(nextInventory!, maxInventory)),
-      chats: nextChats == null
-          ? chats
-          : List.unmodifiable(_tail(nextChats!, maxChats)),
+          : _boundedList(nextInventory!, maxInventory),
+      chats: nextChats == null ? chats : _boundedList(nextChats!, maxChats),
       popups: nextPopups == null
           ? popups
-          : List.unmodifiable(_tail(nextPopups!, maxPopups)),
+          : _boundedList(nextPopups!, maxPopups),
       quickCommands: nextQuickCommands == null
           ? quickCommands
-          : List.unmodifiable(_tail(nextQuickCommands!, maxQuickCommands)),
-      terminalLines: nextLines == null
-          ? terminalLines
-          : List.unmodifiable(nextLines),
-      events: nextEvents == null ? events : List.unmodifiable(nextEvents),
+          : _boundedList(nextQuickCommands!, maxQuickCommands),
+      terminalLines: nextLines == null ? terminalLines : nextLines,
+      events: nextEvents == null ? events : nextEvents,
       room: nextRoom,
       revision: revision + 1,
     );
@@ -264,27 +267,121 @@ class MudSnapshot {
       chats: chats,
       popups: popups,
       quickCommands: quickCommands,
-      terminalLines: List.unmodifiable(
-        _tail([
-          ...terminalLines,
-          MudTerminalLine(text: text),
-        ], maxTerminalLines),
-      ),
-      events: List.unmodifiable(
-        _tail([
-          ...events,
-          MudEvent(kind: MudEventKind.text, source: 'local', text: text),
-        ], maxEvents),
-      ),
+      terminalLines: _appendBounded(terminalLines, [
+        MudTerminalLine(text: text),
+      ], maxTerminalLines),
+      events: _appendBounded(events, [
+        MudEvent(kind: MudEventKind.text, source: 'local', text: text),
+      ], maxEvents),
       room: room,
       revision: revision + 1,
     );
   }
+}
 
-  static List<T> _tail<T>(List<T> values, int max) {
-    if (values.length <= max) return values;
-    return values.sublist(values.length - max);
+List<T> _appendBounded<T>(List<T> current, Iterable<T> additions, int max) {
+  if (max <= 0) return const [];
+  if (additions.isEmpty) return current;
+  final bounded = current is _PersistentBoundedList<T>
+      ? current
+      : _PersistentBoundedList.from(current, max);
+  return bounded.append(additions, max);
+}
+
+List<T> _boundedList<T>(Iterable<T> values, int max) {
+  if (max <= 0) return const [];
+  return _PersistentBoundedList.from(values, max);
+}
+
+class _PersistentBoundedList<T> extends ListBase<T> {
+  _PersistentBoundedList._(this._chunks, this._length);
+
+  static const _chunkSize = 64;
+
+  factory _PersistentBoundedList.from(Iterable<T> values, int max) {
+    final chunks = <List<T>>[];
+    var chunk = <T>[];
+    for (final value in values) {
+      if (chunk.length == _chunkSize) {
+        chunks.add(List.unmodifiable(chunk));
+        chunk = <T>[];
+      }
+      chunk.add(value);
+    }
+    if (chunk.isNotEmpty) chunks.add(List.unmodifiable(chunk));
+    final result = _PersistentBoundedList<T>._(
+      List.unmodifiable(chunks),
+      chunks.fold<int>(0, (sum, item) => sum + item.length),
+    );
+    return result._trim(max);
   }
+
+  final List<List<T>> _chunks;
+  final int _length;
+
+  @override
+  int get length => _length;
+
+  @override
+  T operator [](int index) {
+    if (index < 0 || index >= _length) {
+      throw RangeError.index(index, this);
+    }
+    var offset = index;
+    for (final chunk in _chunks) {
+      if (offset < chunk.length) return chunk[offset];
+      offset -= chunk.length;
+    }
+    throw RangeError.index(index, this);
+  }
+
+  @override
+  void operator []=(int index, T value) => _immutable();
+
+  @override
+  set length(int value) => _immutable();
+
+  @override
+  Iterator<T> get iterator => _chunks.expand<T>((chunk) => chunk).iterator;
+
+  _PersistentBoundedList<T> append(Iterable<T> additions, int max) {
+    final chunks = <List<T>>[..._chunks];
+    var tail = chunks.isEmpty ? <T>[] : List<T>.from(chunks.removeLast());
+    var length = _length;
+    for (final value in additions) {
+      if (tail.length == _chunkSize) {
+        chunks.add(List.unmodifiable(tail));
+        tail = <T>[];
+      }
+      tail.add(value);
+      length++;
+    }
+    if (tail.isNotEmpty) chunks.add(List.unmodifiable(tail));
+    return _PersistentBoundedList<T>._(
+      List.unmodifiable(chunks),
+      length,
+    )._trim(max);
+  }
+
+  _PersistentBoundedList<T> _trim(int max) {
+    if (_length <= max) return this;
+    final chunks = <List<T>>[..._chunks];
+    var length = _length;
+    while (length > max && chunks.isNotEmpty) {
+      final excess = length - max;
+      final first = chunks.first;
+      if (first.length <= excess) {
+        chunks.removeAt(0);
+        length -= first.length;
+      } else {
+        chunks[0] = List.unmodifiable(first.sublist(excess));
+        length -= excess;
+      }
+    }
+    return _PersistentBoundedList<T>._(List.unmodifiable(chunks), length);
+  }
+
+  Never _immutable() => throw UnsupportedError('快照集合不可变');
 }
 
 class MudFrame {
