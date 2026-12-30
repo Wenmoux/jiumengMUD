@@ -1752,6 +1752,10 @@ class _MudRemoteAccessView extends StatelessWidget {
                   palette,
                   mono: true,
                 ),
+                if (info.tunnelError != null) ...[
+                  const SizedBox(height: 4),
+                  _kvLine('隧道状态', info.tunnelError!, palette),
+                ],
                 const SizedBox(height: 4),
                 _kvLine('访问令牌状态', '有效（${info.token.length} 位随机令牌）', palette),
               ],

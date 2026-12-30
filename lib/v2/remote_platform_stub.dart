@@ -13,6 +13,9 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
   MudRemoteAccessInfo? get info => null;
 
   @override
+  Stream<MudRemoteAccessInfo?> get changes => const Stream.empty();
+
+  @override
   List<MudRemoteClientInfo> get clients => const [];
 
   @override

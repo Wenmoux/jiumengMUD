@@ -34,6 +34,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
   HttpServer? _server;
   Process? _cloudflared;
   final _cloudflaredOutput = <StreamSubscription<String>>[];
+  final _changes = StreamController<MudRemoteAccessInfo?>.broadcast();
   MudRemoteAccessInfo? _info;
   var _clientSeq = 0;
 
@@ -42,6 +43,9 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
 
   @override
   MudRemoteAccessInfo? get info => _info;
+
+  @override
+  Stream<MudRemoteAccessInfo?> get changes => _changes.stream;
 
   @override
   List<MudRemoteClientInfo> get clients =>
@@ -58,6 +62,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
     _server = server;
     final token = _makeToken();
     _info = MudRemoteAccessInfo(localPort: server.port, token: token);
+    _changes.add(_info);
     server.listen(_handleRequest, onError: (_) {});
     await _tryStartCloudflared(server.port, token);
     await _waitForPublicUrl();
@@ -73,7 +78,9 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       localPort: current.localPort,
       token: _makeToken(),
       publicUrl: current.publicUrl,
+      tunnelError: current.tunnelError,
     );
+    _changes.add(_info);
     return _info;
   }
 
@@ -102,6 +109,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
     await _server?.close(force: true);
     _server = null;
     _info = null;
+    _changes.add(null);
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
@@ -542,6 +550,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           token: token,
           publicUrl: match.group(0),
         );
+        _changes.add(_info);
       }
 
       _cloudflaredOutput.add(
@@ -556,8 +565,31 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
             .transform(const LineSplitter())
             .listen(readLine),
       );
+      unawaited(
+        process.exitCode.then((code) {
+          if (_server == null || _cloudflared != process || _info == null) {
+            return;
+          }
+          if (_info!.publicUrl != null) return;
+          _info = MudRemoteAccessInfo(
+            localPort: port,
+            token: token,
+            tunnelError: 'cloudflared 已退出（代码 $code）',
+          );
+          _changes.add(_info);
+        }),
+      );
     } on Object {
       _cloudflared = null;
+      _info = _info == null
+          ? null
+          : MudRemoteAccessInfo(
+              localPort: _info!.localPort,
+              token: _info!.token,
+              publicUrl: _info!.publicUrl,
+              tunnelError: '无法启动 cloudflared，请检查安装和 PATH',
+            );
+      _changes.add(_info);
     }
   }
 

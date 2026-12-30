@@ -82,6 +82,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   late final MudUpdateService _updateService;
   List<MudServerProfile> _profiles = const [];
   final _sessions = <String, _MudSessionEntry>{};
+  StreamSubscription<MudRemoteAccessInfo?>? _remoteChanges;
   String? _activeSessionId;
   var _sessionSequence = 0;
   MudUiSettings _settings = const MudUiSettings();
@@ -105,6 +106,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       commandHandler: _dispatchRemoteCommand,
     );
     _updateService = createMudUpdateService();
+    _remoteChanges = _remote.changes.listen((_) {
+      if (mounted) _workspaceRevision.value++;
+    });
     unawaited(_bootstrap());
   }
 
@@ -112,6 +116,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   void dispose() {
     _inactiveRefreshTimer?.cancel();
     _workspaceRevision.dispose();
+    unawaited(_remoteChanges?.cancel());
     for (final session in _sessions.values) {
       unawaited(session.disposeRuntime());
     }

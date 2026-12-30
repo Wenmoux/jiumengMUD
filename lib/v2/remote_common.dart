@@ -3,11 +3,13 @@ class MudRemoteAccessInfo {
     required this.localPort,
     required this.token,
     this.publicUrl,
+    this.tunnelError,
   });
 
   final int localPort;
   final String token;
   final String? publicUrl;
+  final String? tunnelError;
 
   String get localUrl => 'http://127.0.0.1:$localPort/?token=$token';
 
@@ -35,6 +37,8 @@ abstract interface class MudRemoteAccessService {
   bool get isRunning;
 
   MudRemoteAccessInfo? get info;
+
+  Stream<MudRemoteAccessInfo?> get changes;
 
   List<MudRemoteClientInfo> get clients;
 
