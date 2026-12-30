@@ -119,18 +119,25 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       await request.response.close();
       return;
     }
-    if (request.uri.path == '/health') {
-      request.response.headers.contentType = ContentType.json;
+    final path = request.uri.path;
+    final authorized = request.uri.queryParameters['token'] == current.token;
+    if (path == '/health') {
+      if (!authorized) {
+        await _rejectUnauthorized(request);
+        return;
+      }
+      request.response.headers
+        ..contentType = ContentType.json
+        ..set(HttpHeaders.cacheControlHeader, 'no-store');
       request.response.write(
         jsonEncode({'ok': true, 'clients': _clients.length}),
       );
       await request.response.close();
       return;
     }
-    if (request.uri.path == '/ws') {
-      if (request.uri.queryParameters['token'] != current.token) {
-        request.response.statusCode = HttpStatus.unauthorized;
-        await request.response.close();
+    if (path == '/ws') {
+      if (!authorized) {
+        await _rejectUnauthorized(request);
         return;
       }
       final remoteAddr =
@@ -139,8 +146,25 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       unawaited(_handleSocket(socket, remoteAddr));
       return;
     }
-    request.response.headers.contentType = ContentType.html;
-    request.response.write(_html(current.token));
+    if (path == '/' || path == '/index.html') {
+      if (!authorized) {
+        await _rejectUnauthorized(request);
+        return;
+      }
+      request.response.headers
+        ..contentType = ContentType.html
+        ..set(HttpHeaders.cacheControlHeader, 'no-store');
+      request.response.write(_html(current.token));
+      await request.response.close();
+      return;
+    }
+    request.response.statusCode = HttpStatus.notFound;
+    await request.response.close();
+  }
+
+  Future<void> _rejectUnauthorized(HttpRequest request) async {
+    request.response.statusCode = HttpStatus.unauthorized;
+    request.response.headers.set(HttpHeaders.cacheControlHeader, 'no-store');
     await request.response.close();
   }
 
