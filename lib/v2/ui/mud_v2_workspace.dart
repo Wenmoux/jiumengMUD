@@ -4,6 +4,7 @@
  * [POS]: V2 界面框架组合根；主题、工作台、终端、子页面与设置中心均共享同一套快照与设计令牌。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -100,14 +101,37 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
   _StagePanelRequest? _stagePanel;
   bool _stageExpanded = false;
   bool _folioOpen = false;
+  final _functionCenterRevision = ValueNotifier<int>(0);
+  Timer? _functionCenterRefreshTimer;
+
+  @override
+  void dispose() {
+    _functionCenterRefreshTimer?.cancel();
+    _functionCenterRevision.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant MudV2Workspace oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.runtime != widget.runtime ||
+        oldWidget.snapshot != widget.snapshot ||
+        oldWidget.diagnostics != widget.diagnostics ||
+        oldWidget.sessions != widget.sessions) {
+      _scheduleFunctionCenterRefresh();
+    }
     if (oldWidget.mode != widget.mode && _stagePanel != null) {
       _stagePanel = null;
       _stageExpanded = false;
     }
+  }
+
+  void _scheduleFunctionCenterRefresh() {
+    if (_functionCenterRefreshTimer != null) return;
+    _functionCenterRefreshTimer = Timer(const Duration(milliseconds: 200), () {
+      _functionCenterRefreshTimer = null;
+      if (mounted) _functionCenterRevision.value++;
+    });
   }
 
   void _openFolio() {
@@ -193,17 +217,20 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
   ) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (ctx) => _MudFunctionCenterPage(
-          initialSection: initialSection,
-          palette: palette,
-          snapshot: widget.snapshot,
-          profile: widget.profile,
-          profiles: widget.profiles,
-          sessions: widget.sessions,
-          runtime: widget.runtime,
-          diagnostics: widget.diagnostics,
-          actions: widget.actions,
-          onCommand: widget.onCommand,
+        builder: (ctx) => ValueListenableBuilder<int>(
+          valueListenable: _functionCenterRevision,
+          builder: (ctx, _, _) => _MudFunctionCenterPage(
+            initialSection: initialSection,
+            palette: palette,
+            snapshot: widget.snapshot,
+            profile: widget.profile,
+            profiles: widget.profiles,
+            sessions: widget.sessions,
+            runtime: widget.runtime,
+            diagnostics: widget.diagnostics,
+            actions: widget.actions,
+            onCommand: widget.onCommand,
+          ),
         ),
       ),
     );
