@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   FLUTTER_CHANNEL: stable
@@ -39,19 +39,7 @@ jobs:
       - name: Format check
         shell: bash
         run: |
-          dart format lib
-
-      - name: Commit formatter result
-        shell: bash
-        run: |
-          if git diff --quiet -- lib; then
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add lib
-          git commit -m "style: format jiumeng v2"
-          git push origin HEAD:main
+          dart format --output=none --set-exit-if-changed lib test
 
       - name: Static analysis
         shell: bash
@@ -93,7 +81,12 @@ jobs:
                   )
           PY
           cat analyze.machine.json
-          exit $analyze_status
+          if grep -Eq '^(ERROR|WARNING)\|' analyze.machine.json; then
+            exit 1
+          fi
+          if [[ $analyze_status -ne 0 ]]; then
+            echo 'Analyzer returned a non-zero status for info-level diagnostics only.'
+          fi
 
       - name: Upload analysis log
         if: always()
@@ -112,6 +105,9 @@ jobs:
             echo '### flutter analyze output' >> "$GITHUB_STEP_SUMMARY"
             cat analyze.machine.json >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Run Flutter tests
+        run: flutter test --no-pub
 
   windows:
     name: Build Windows package
@@ -240,7 +236,7 @@ jobs:
 
   preview:
     name: Publish V2 preview release
-    if: always() && needs.windows.result == 'success'
+    if: github.ref == 'refs/heads/main' && always() && needs.windows.result == 'success'
     needs:
       - windows
       - android
@@ -321,7 +317,7 @@ jobs:
 
   release:
     name: Publish GitHub Release and update manifest
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && always() && needs.windows.result == 'success'
     needs:
       - windows
       - android

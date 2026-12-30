@@ -492,7 +492,7 @@ class MudProtocolEventMapper {
           fields: eventFields,
           data: {
             ...definition.metadata,
-            'replace': events.isEmpty || definition.replace,
+            'replace': definition.replace && events.isEmpty,
           },
           receivedAt: receivedAt,
         ),

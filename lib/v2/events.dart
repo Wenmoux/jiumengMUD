@@ -153,6 +153,11 @@ class MudSnapshot {
         );
       }
       if (event.kind == MudEventKind.inventory) {
+        final target = mutableInventory();
+        if (event.data['empty'] == true) {
+          target.clear();
+          continue;
+        }
         final item = MudInventoryItem(
           id: event.fields['id'] ?? event.fields['name'] ?? event.text,
           name: event.fields['name'] ?? event.text,
@@ -163,7 +168,6 @@ class MudSnapshot {
           location: event.fields['location'] ?? 'inventory',
           fields: UnmodifiableMapView(Map<String, String>.from(event.fields)),
         );
-        final target = mutableInventory();
         if (event.data['replace'] == true) target.clear();
         target.removeWhere((current) => current.id == item.id);
         target.add(item);
@@ -191,6 +195,11 @@ class MudSnapshot {
       }
       if (event.kind == MudEventKind.shortcuts) {
         final rawItems = event.data['items'];
+        final target = mutableQuickCommands();
+        if (event.data['empty'] == true) {
+          target.clear();
+          continue;
+        }
         final commands = <MudCommand>[];
         if (rawItems is List) {
           for (final item in rawItems) {
@@ -198,7 +207,6 @@ class MudSnapshot {
             commands.add(MudCommand.fromJson(Map<String, dynamic>.from(item)));
           }
         }
-        final target = mutableQuickCommands();
         if (event.data['replace'] == true) target.clear();
         target.addAll(commands);
       }

@@ -21,6 +21,7 @@ class _ConnectedClient {
   final WebSocket socket;
   String? selectedSessionId;
   int selectedRevision = 0;
+  bool closed = false;
 }
 
 class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
@@ -155,23 +156,23 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
         if (client.selectedRevision > 0 &&
             frame.snapshot.revision > client.selectedRevision + 1) {
           client.selectedRevision = engine.snapshot.revision;
-          socket.add(jsonEncode(_snapshotJson(update.id, engine)));
+          _sendJson(client, _snapshotJson(update.id, engine));
           return;
         }
         client.selectedRevision = frame.snapshot.revision;
-        socket.add(jsonEncode(_frameJson(update.id, frame, engine)));
+        _sendJson(client, _frameJson(update.id, frame, engine));
       } else if (update.phase != null || update.sessionChanged) {
-        socket.add(jsonEncode(_sessionListJson()));
+        _sendJson(client, _sessionListJson());
       }
     });
-    socket.add(jsonEncode(_sessionListJson()));
+    _sendJson(client, _sessionListJson());
     if (registry.ids.isNotEmpty) {
       final id = registry.ids.first;
       final session = registry[id];
       if (session != null) {
         client.selectedSessionId = id;
         client.selectedRevision = session.snapshot.revision;
-        socket.add(jsonEncode(_snapshotJson(id, session)));
+        _sendJson(client, _snapshotJson(id, session));
       }
     }
     try {
@@ -185,7 +186,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           if (session != null) {
             client.selectedSessionId = id;
             client.selectedRevision = session.snapshot.revision;
-            socket.add(jsonEncode(_snapshotJson(id, session)));
+            _sendJson(client, _snapshotJson(id, session));
           }
           continue;
         }
@@ -202,13 +203,25 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
             await session.sendCommand(command);
           }
         } catch (error) {
-          socket.add(jsonEncode({'type': 'error', 'message': '$error'}));
+          _sendJson(client, {'type': 'error', 'message': '$error'});
         }
       }
     } finally {
+      client.closed = true;
       _clients.remove(clientId);
       await updates.cancel();
       await socket.close();
+    }
+  }
+
+  void _sendJson(_ConnectedClient client, Map<String, Object?> payload) {
+    if (client.closed) return;
+    try {
+      client.socket.add(jsonEncode(payload));
+    } on StateError {
+      client.closed = true;
+    } on WebSocketException {
+      client.closed = true;
     }
   }
 
