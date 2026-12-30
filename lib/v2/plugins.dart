@@ -680,8 +680,14 @@ class MudJavaScriptPluginRuntime implements MudPluginRuntime {
 class MudPluginManager {
   MudPluginManager({required this.host});
 
+  static const _maxQueuedFrames = 64;
+  static const _maxCoalescedTextLength = 64 * 1024;
+
   final MudPluginHost host;
   final _runtimes = <String, MudPluginRuntime>{};
+  final _pendingFrames = <String, List<MudFrame>>{};
+  final _frameDrains = <String, Future<void>>{};
+  final _droppedFrameCounts = <String, int>{};
 
   Iterable<String> get loadedIds => _runtimes.keys;
 
@@ -689,9 +695,11 @@ class MudPluginManager {
     MudPluginDefinition definition, {
     required String source,
   }) async {
-    if (!definition.enabled) return;
-    final previous = _runtimes.remove(definition.id);
-    if (previous != null) await previous.dispose();
+    if (!definition.enabled) {
+      await unload(definition.id);
+      return;
+    }
+    await unload(definition.id);
     final runtime = switch (definition.language) {
       MudScriptLanguage.lua => MudLuaPluginRuntime(
         definition: definition,
@@ -705,16 +713,19 @@ class MudPluginManager {
     try {
       await runtime.load(source);
       _runtimes[definition.id] = runtime;
+      _pendingFrames[definition.id] = [];
     } catch (_) {
       await runtime.dispose();
       rethrow;
     }
   }
 
-  Future<void> onFrame(MudFrame frame) async {
-    await Future.wait([
-      for (final runtime in _runtimes.values) _runFrame(runtime, frame),
-    ]);
+  Future<void> onFrame(MudFrame frame) {
+    final drains = <Future<void>>[];
+    for (final entry in _runtimes.entries.toList(growable: false)) {
+      drains.add(_enqueueFrame(entry.key, entry.value, frame));
+    }
+    return Future.wait(drains).then<void>((_) {});
   }
 
   Future<bool> interceptCommand(String command) async {
@@ -730,14 +741,89 @@ class MudPluginManager {
 
   Future<void> unload(String id) async {
     final runtime = _runtimes.remove(id);
+    final queue = _pendingFrames[id];
+    queue?.clear();
+    final drain = _frameDrains[id];
+    if (drain != null) await drain;
+    _pendingFrames.remove(id);
+    _droppedFrameCounts.remove(id);
     if (runtime != null) await runtime.dispose();
   }
 
   Future<void> clear() async {
-    final runtimes = _runtimes.values.toList(growable: false);
-    _runtimes.clear();
-    for (final runtime in runtimes) {
-      await runtime.dispose();
+    for (final id in _runtimes.keys.toList(growable: false)) {
+      await unload(id);
+    }
+  }
+
+  Future<void> _enqueueFrame(
+    String id,
+    MudPluginRuntime runtime,
+    MudFrame frame,
+  ) {
+    final queue = _pendingFrames.putIfAbsent(id, () => []);
+    if (_canCoalesce(queue, frame)) {
+      queue[queue.length - 1] = _mergeFrames(queue.last, frame);
+    } else {
+      if (queue.length >= _maxQueuedFrames) {
+        final staleIndex = queue.indexWhere((item) => item.events.isEmpty);
+        if (staleIndex < 0) {
+          _noticeDroppedFrames(id, runtime, structured: true);
+          return _frameDrains[id] ?? Future.value();
+        }
+        queue.removeAt(staleIndex);
+        _noticeDroppedFrames(id, runtime);
+      }
+      queue.add(frame);
+    }
+    return _frameDrains[id] ??= _drainFrames(id, runtime, queue);
+  }
+
+  bool _canCoalesce(List<MudFrame> queue, MudFrame frame) {
+    if (queue.isEmpty || frame.events.isNotEmpty) return false;
+    final previous = queue.last;
+    return previous.events.isEmpty &&
+        previous.cleanText.length + frame.cleanText.length <=
+            _maxCoalescedTextLength;
+  }
+
+  MudFrame _mergeFrames(MudFrame previous, MudFrame next) {
+    return MudFrame(
+      text: '${previous.text}${next.text}',
+      cleanText: '${previous.cleanText}${next.cleanText}',
+      events: const [],
+      lines: [...previous.lines, ...next.lines],
+      snapshot: next.snapshot,
+      receivedAt: next.receivedAt,
+    );
+  }
+
+  Future<void> _drainFrames(
+    String id,
+    MudPluginRuntime runtime,
+    List<MudFrame> queue,
+  ) async {
+    try {
+      while (queue.isNotEmpty) {
+        final frame = queue.removeAt(0);
+        await _runFrame(runtime, frame);
+      }
+    } finally {
+      _frameDrains.remove(id);
+      if (identical(_pendingFrames[id], queue)) _pendingFrames.remove(id);
+    }
+  }
+
+  void _noticeDroppedFrames(
+    String id,
+    MudPluginRuntime runtime, {
+    bool structured = false,
+  }) {
+    final count = (_droppedFrameCounts[id] ?? 0) + 1;
+    _droppedFrameCounts[id] = count;
+    if (count == 1) {
+      final detail = structured ? '跳过当前结构化帧' : '淘汰过期纯文本帧';
+      host.notice('插件 ${runtime.definition.name} 处理过慢，$detail');
     }
   }
 
