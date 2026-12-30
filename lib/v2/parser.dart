@@ -178,9 +178,10 @@ class MudParser {
       final syntaxGroup = int.tryParse('${section['syntaxGroup'] ?? 1}') ?? 1;
       final labelGroup = int.tryParse('${section['labelGroup'] ?? 2}') ?? 2;
       final allowed = {
-        for (final item in section['allowedCommands'] is List
-            ? section['allowedCommands'] as List
-            : const [])
+        for (final item
+            in section['allowedCommands'] is List
+                ? section['allowedCommands'] as List
+                : const [])
           '$item'.trim().toLowerCase(),
       };
       final definitions = section['commandDeclarations'] is Map
@@ -194,7 +195,8 @@ class MudParser {
             (allowed.isNotEmpty && !allowed.contains(syntax.toLowerCase()))) {
           continue;
         }
-        final rawDefinitions = definitions[syntax] ?? definitions[syntax.toLowerCase()];
+        final rawDefinitions =
+            definitions[syntax] ?? definitions[syntax.toLowerCase()];
         final items = rawDefinitions is List ? rawDefinitions : const [];
         final definition = items.isNotEmpty && items.first is Map
             ? items.first as Map
@@ -308,6 +310,19 @@ MudEventKind _presentationKind(MudParserRule rule) {
 
 Map<String, Object?> _ruleData(MudParserRule rule, Map<String, String> fields) {
   final data = <String, Object?>{...rule.metadata, 'replace': rule.replace};
+  if (rule.kind == MudEventKind.room && fields['exits'] != null) {
+    final separator =
+        '${rule.metadata['exitSeparator'] ?? r'\s*(?:、|，|,|/|\||\s+和\s+|\s+以及\s+)\s*'}';
+    try {
+      data['exits'] = fields['exits']!
+          .split(RegExp(separator))
+          .map((item) => item.trim())
+          .where((item) => item.isNotEmpty)
+          .toList(growable: false);
+    } on FormatException {
+      data['exits'] = [fields['exits']!.trim()];
+    }
+  }
   if (rule.presentation != 'native') data['presentation'] = rule.presentation;
   if (_presentationKind(rule) != MudEventKind.popup) return data;
 

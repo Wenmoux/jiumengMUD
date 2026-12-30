@@ -1,266 +1,4321 @@
 {
+  "schemaVersion": 2,
   "id": "fengyun-v2",
-  "name": "风云",
+  "name": "风云2026",
   "protocol": "ansi",
   "transport": "tcp",
   "encoding": "utf8",
   "lineEnding": "crlf",
-  "endpoint": { "host": "", "port": 0, "tls": false },
+  "endpoint": {
+    "host": "fengyun2026.top",
+    "port": 6666,
+    "tls": false
+  },
   "viewMode": "jiumeng",
   "terminalTheme": "jiumeng",
   "metadata": {
-    "endpointRequired": true,
-    "description": "填写风云区服地址后使用"
+    "worldKey": "fengyun2026.top:ansi:utf8",
+    "gpsV4ImportKey": "fengyun2026.top:ansi:utf8",
+    "description": "风云2026 UTF-8 ANSI 适配，规则来自旧梦当前 ANSI 配置与通用观察器",
+    "supportsAnsiStatus": true,
+    "supportsAnsiInventory": true,
+    "supportsAnsiChat": true,
+    "supportsAnsiRoom": true,
+    "profileRole": "user-editable-ansi-profile",
+    "parserEngine": "generic-ansi-json-rules",
+    "legacyCommandGroupCount": 31,
+    "legacyCommandCount": 260,
+    "legacyInternalNavigationCount": 27,
+    "legacyFilters": {
+      "rewards": true,
+      "questions": false,
+      "battle": true,
+      "selfNames": ""
+    },
+    "legacyInternalNavigation": [
+      {
+        "group": "常用",
+        "label": "属性加点",
+        "command": "_ansi_group attributes"
+      },
+      {
+        "group": "常用",
+        "label": "腾云驾雾",
+        "command": "_ansi_group flight"
+      },
+      {
+        "group": "常用",
+        "label": "自动任务",
+        "command": "_ansi_group tasks"
+      },
+      {
+        "group": "战斗",
+        "label": "激发",
+        "command": "_ansi_group enable"
+      },
+      {
+        "group": "战斗",
+        "label": "计时",
+        "command": "_ansi_group timer"
+      },
+      {
+        "group": "我的",
+        "label": "洞天",
+        "command": "_ansi_group xianlv-dongtian"
+      },
+      {
+        "group": "我的",
+        "label": "加点",
+        "command": "_ansi_group attributes"
+      },
+      {
+        "group": "自动任务",
+        "label": "自动九谜",
+        "command": "_ansi_group task-01"
+      },
+      {
+        "group": "自动任务",
+        "label": "自动钓鱼",
+        "command": "_ansi_group task-02"
+      },
+      {
+        "group": "自动任务",
+        "label": "自动寻宝",
+        "command": "_ansi_group task-03"
+      },
+      {
+        "group": "自动任务",
+        "label": "自动守城",
+        "command": "_ansi_group task-04"
+      },
+      {
+        "group": "自动任务",
+        "label": "自动灭妖",
+        "command": "_ansi_group task-05"
+      },
+      {
+        "group": "自动任务",
+        "label": "十劫难",
+        "command": "_ansi_group task-06"
+      },
+      {
+        "group": "自动任务",
+        "label": "自动如来",
+        "command": "_ansi_group task-07"
+      },
+      {
+        "group": "自动任务",
+        "label": "自动李靖",
+        "command": "_ansi_group task-08"
+      },
+      {
+        "group": "自动任务",
+        "label": "自动搭救",
+        "command": "_ansi_group task-09"
+      },
+      {
+        "group": "自动任务",
+        "label": "自动取经",
+        "command": "_ansi_group task-10"
+      },
+      {
+        "group": "自动任务",
+        "label": "自动大闹天宫",
+        "command": "_ansi_group task-11"
+      },
+      {
+        "group": "自动任务",
+        "label": "自动运镖",
+        "command": "_ansi_group task-12"
+      },
+      {
+        "group": "自动任务",
+        "label": "离线运镖",
+        "command": "_ansi_group task-13"
+      },
+      {
+        "group": "自动任务",
+        "label": "离线守城",
+        "command": "_ansi_group task-14"
+      },
+      {
+        "group": "自动任务",
+        "label": "离线搭救",
+        "command": "_ansi_group task-15"
+      },
+      {
+        "group": "自动任务",
+        "label": "离线李靖",
+        "command": "_ansi_group task-16"
+      },
+      {
+        "group": "自动任务",
+        "label": "离线灭妖",
+        "command": "_ansi_group task-17"
+      },
+      {
+        "group": "自动任务",
+        "label": "离线如来",
+        "command": "_ansi_group task-18"
+      },
+      {
+        "group": "自动任务",
+        "label": "离线十劫难",
+        "command": "_ansi_group task-19"
+      },
+      {
+        "group": "自动任务",
+        "label": "自动修道",
+        "command": "_ansi_group task-20"
+      }
+    ],
+    "commandGroupSource": "旧梦当前 config.ini 的 ANSI 自定义分组",
+    "sensitiveDataCopied": false,
+    "accountDataCopied": false,
+    "protocolAdaptation": "ANSI 规则属于 JSON 数据，客户端解析器保持通用。",
+    "commandGroupCommandCount": 392,
+    "miniMap": {
+      "kind": "room-exit-compass",
+      "source": "room.exits",
+      "independentOfGps": true,
+      "layout": "3x3-plus-vertical-and-custom-exits",
+      "defaultCenter": "未定位",
+      "directionAliases": {
+        "north": [
+          "n",
+          "north",
+          "北"
+        ],
+        "south": [
+          "s",
+          "south",
+          "南"
+        ],
+        "east": [
+          "e",
+          "east",
+          "东"
+        ],
+        "west": [
+          "w",
+          "west",
+          "西"
+        ],
+        "northeast": [
+          "ne",
+          "northeast",
+          "东北"
+        ],
+        "northwest": [
+          "nw",
+          "northwest",
+          "西北"
+        ],
+        "southeast": [
+          "se",
+          "southeast",
+          "东南"
+        ],
+        "southwest": [
+          "sw",
+          "southwest",
+          "西南"
+        ],
+        "up": [
+          "u",
+          "up",
+          "上"
+        ],
+        "down": [
+          "d",
+          "down",
+          "下"
+        ],
+        "in": [
+          "in",
+          "enter",
+          "入"
+        ],
+        "out": [
+          "out",
+          "leave",
+          "出"
+        ]
+      }
+    },
+    "gpsImport": {
+      "mode": "user-import",
+      "worldKey": "fengyun2026.top:ansi:utf8",
+      "bundled": false,
+      "requiredForMiniMap": false
+    }
   },
   "commands": [
-    { "id": "status", "label": "状态", "command": "score", "group": "查询" },
-    { "id": "inventory", "label": "背包", "command": "i", "group": "查询" },
-    { "id": "skills", "label": "技能", "command": "skills", "group": "查询" },
-    { "id": "room", "label": "环境", "command": "look", "group": "查询" }
-  ],
-  "panels": {
-    "status": {
-      "title": "人物属性",
-      "kind": "fields",
-      "fields": [
-        { "key": "气血", "label": "气血" },
-        { "key": "内力", "label": "内力" },
-        { "key": "经验", "label": "经验" },
-        { "key": "江湖阅历", "label": "江湖阅历" },
-        { "key": "道行", "label": "道行" }
-      ]
-    },
-    "inventory": { "title": "背包", "kind": "inventory", "maxItems": 1000 },
-    "chat": { "title": "聊天", "kind": "chat", "maxItems": 200 }
-  },
-  "parsers": [
     {
       "id": "status",
-      "kind": "status",
-      "pattern": "(?m)(气血|内力|经验|江湖阅历|道行)\\s*[:：]\\s*([^\\n]+)",
-      "fields": {
-        "气血": { "pattern": "气血\\s*[:：]\\s*([^\\n]+)", "group": 1, "transform": "trim" },
-        "内力": { "pattern": "内力\\s*[:：]\\s*([^\\n]+)", "group": 1, "transform": "trim" },
-        "经验": { "pattern": "经验\\s*[:：]\\s*([^\\n]+)", "group": 1, "transform": "trim" },
-        "江湖阅历": { "pattern": "江湖阅历\\s*[:：]\\s*([^\\n]+)", "group": 1, "transform": "trim" },
-        "道行": { "pattern": "道行\\s*[:：]\\s*([^\\n]+)", "group": 1, "transform": "trim" }
-      }
+      "label": "属性",
+      "command": "hp",
+      "group": "常用",
+      "action": "open_attributes"
+    },
+    {
+      "id": "score",
+      "label": "档案",
+      "command": "score",
+      "group": "常用",
+      "action": "open_attributes"
     },
     {
       "id": "inventory",
-      "kind": "inventory",
-      "rowPattern": "^\\s*([^()（）]{1,100}?)\\s*[(（]([A-Za-z][A-Za-z0-9_-]*)[)）](?:\\s*[×x]\\s*(\\d+))?\\s*$",
-      "fields": {
-        "name": { "pattern": "^\\s*([^()（）]+?)\\s*[(（]", "group": 1, "transform": "trim" },
-        "id": { "pattern": "[(（]([A-Za-z][A-Za-z0-9_-]*)[)）]", "group": 1, "transform": "lower" },
-        "count": { "pattern": "[×x]\\s*(\\d+)", "group": 1 }
+      "label": "背包",
+      "command": "inventory",
+      "group": "常用",
+      "action": "open_inventory"
+    },
+    {
+      "id": "look",
+      "label": "环境",
+      "command": "look",
+      "group": "常用"
+    },
+    {
+      "id": "skills",
+      "label": "技能",
+      "command": "skills",
+      "group": "技能"
+    },
+    {
+      "id": "who",
+      "label": "道友",
+      "command": "who -l",
+      "group": "常用"
+    },
+    {
+      "id": "map",
+      "label": "地图",
+      "command": "map here",
+      "group": "常用",
+      "action": "open_map"
+    },
+    {
+      "id": "say",
+      "label": "传音",
+      "command": "say {text}",
+      "group": "社交",
+      "interactive": true,
+      "popup": {
+        "title": "道友传音",
+        "fields": [
+          {
+            "id": "text",
+            "label": "内容",
+            "kind": "message",
+            "required": true
+          }
+        ]
       }
+    }
+  ],
+  "panels": [
+    {
+      "id": "status",
+      "title": "人物属性",
+      "kind": "fields",
+      "region": "right",
+      "fields": [
+        {
+          "key": "姓名",
+          "label": "姓名"
+        },
+        {
+          "key": "等级",
+          "label": "等级"
+        },
+        {
+          "key": "气血",
+          "label": "气血"
+        },
+        {
+          "key": "内力",
+          "label": "内力"
+        },
+        {
+          "key": "精力",
+          "label": "精力"
+        },
+        {
+          "key": "心神",
+          "label": "心神"
+        },
+        {
+          "key": "灵力",
+          "label": "灵力"
+        },
+        {
+          "key": "法力",
+          "label": "法力"
+        },
+        {
+          "key": "食物",
+          "label": "食物"
+        },
+        {
+          "key": "饮水",
+          "label": "饮水"
+        },
+        {
+          "key": "潜能",
+          "label": "潜能"
+        },
+        {
+          "key": "经验",
+          "label": "经验"
+        },
+        {
+          "key": "修为",
+          "label": "修为"
+        },
+        {
+          "key": "道行",
+          "label": "道行"
+        },
+        {
+          "key": "杀气",
+          "label": "杀气"
+        },
+        {
+          "key": "资历",
+          "label": "资历"
+        },
+        {
+          "key": "玄关",
+          "label": "玄关"
+        }
+      ],
+      "columns": 1,
+      "maxItems": 80,
+      "visible": true,
+      "order": 10
+    },
+    {
+      "id": "inventory",
+      "title": "背包",
+      "kind": "inventory",
+      "region": "right",
+      "columns": 1,
+      "maxItems": 1000,
+      "visible": true,
+      "order": 20
     },
     {
       "id": "chat",
+      "title": "聊天",
       "kind": "chat",
-      "pattern": "(?m)^\\[([^\\]]+)\\]\\s*([^:：]+)[:：]\\s*(.+)$",
+      "region": "right",
+      "columns": 1,
+      "maxItems": 200,
+      "visible": true,
+      "order": 30
+    },
+    {
+      "id": "room",
+      "title": "房间",
+      "kind": "room",
+      "region": "left",
+      "columns": 1,
+      "maxItems": 50,
+      "visible": true,
+      "order": 40
+    }
+  ],
+  "parsers": [
+    {
+      "id": "fengyun-room-title",
+      "kind": "room",
+      "priority": 5,
+      "pattern": "(?m)^\\s*[〖【\\[「『]([^〗】\\]」』\\r\\n]{1,40})[〗】\\]」』]\\s*$",
       "fields": {
-        "channel": { "pattern": "^\\[([^\\]]+)\\]", "group": 1 },
-        "sender": { "pattern": "^\\[[^\\]]+\\]\\s*([^:：]+)", "group": 1, "transform": "trim" },
-        "text": { "pattern": "[:：]\\s*(.+)$", "group": 1, "transform": "trim" }
+        "id": {
+          "pattern": "^\\s*[〖【\\[「『]([^〗】\\]」』\\r\\n]{1,40})",
+          "group": 1,
+          "transform": "trim"
+        },
+        "name": {
+          "pattern": "^\\s*[〖【\\[「『]([^〗】\\]」』\\r\\n]{1,40})",
+          "group": 1,
+          "transform": "trim"
+        }
+      },
+      "metadata": {
+        "roomStage": "title",
+        "source": "old-jiumeng-ansi-room"
+      }
+    },
+    {
+      "id": "fengyun-room-title-region",
+      "kind": "room",
+      "priority": 6,
+      "pattern": "(?m)^\\s*([\\u3400-\\u9fffA-Za-z0-9·]{1,40})\\s+-\\s*[（(]([\\u3400-\\u9fffA-Za-z0-9·]{1,40})[）)]\\s*$",
+      "fields": {
+        "id": {
+          "pattern": "^\\s*([\\u3400-\\u9fffA-Za-z0-9·]{1,40})\\s+-",
+          "group": 1,
+          "transform": "trim"
+        },
+        "name": {
+          "pattern": "^\\s*([\\u3400-\\u9fffA-Za-z0-9·]{1,40})\\s+-",
+          "group": 1,
+          "transform": "trim"
+        },
+        "area": {
+          "pattern": "-\\s*[（(]([\\u3400-\\u9fffA-Za-z0-9·]{1,40})[）)]",
+          "group": 1,
+          "transform": "trim"
+        }
+      },
+      "metadata": {
+        "roomStage": "title",
+        "source": "old-jiumeng-ansi-room"
+      }
+    },
+    {
+      "id": "fengyun-room-exits",
+      "kind": "room",
+      "priority": 7,
+      "pattern": "(?m)^\\s*(?:这里(?:明显|唯一)的(?:出口|出路|方向)(?:是|有)\\s*|(?:唯一|明显的\\s*)?[〖【\\[「『]\\s*出口\\s*[〗】\\]」』]\\s*[:：]\\s*)(.+?)\\s*[。. ]?\\s*$",
+      "fields": {
+        "exits": {
+          "pattern": "(?:是|有|[:：])\\s*(.+?)\\s*[。. ]?\\s*$",
+          "group": 1,
+          "transform": "trim"
+        }
+      },
+      "metadata": {
+        "roomStage": "exits",
+        "exitSeparator": "\\s*(?:、|，|,|/|\\||\\s+和\\s+|\\s+以及\\s+)\\s*",
+        "source": "old-jiumeng-ansi-room"
+      }
+    },
+    {
+      "id": "fengyun-status",
+      "kind": "status",
+      "priority": 10,
+      "requirePattern": "(?m)^[^\\r\\n]*(?:姓名|气血|内力|精神|心神|精力|法力|潜能|经验|修为|道行|食物|饮水)[^\\r\\n]*$",
+      "pattern": "(?ms)(?:^|\\r?\\n)[\\s\\S]*?(?=(?:\\r?\\n\\s*>\\s*$)|$)",
+      "fields": {
+        "姓名": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])(?:中文姓名|中文名|姓名|名字|昵称|角色名|玩家名)\\s*(?:[:：]\\s*|\\s+)([^\\r\\n┃║│｜〖【\\[]+)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "等级": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])(?:等级|级别)\\s*(?:[:：]\\s*|\\s+)([^\\r\\n┃║│｜〖【\\[]+)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "称号": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])(?:称号|头衔)\\s*(?:[:：]\\s*|\\s+)([^\\r\\n┃║│｜〖【\\[]+)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "气血": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])(?:[〖【\\[]\\s*)?(?:(?:气血|体力))(?:\\s*[〗】\\]]\\s*)?(?:[:：]\\s*|\\s+)([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:\\s*/\\s*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)?)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "内力": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])(?:[〖【\\[]\\s*)?(?:(?:内力))(?:\\s*[〗】\\]]\\s*)?(?:[:：]\\s*|\\s+)([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:\\s*/\\s*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)?)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "精神": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])(?:[〖【\\[]\\s*)?(?:(?:精神|心神))(?:\\s*[〗】\\]]\\s*)?(?:[:：]\\s*|\\s+)([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:\\s*/\\s*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)?)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "精力": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])(?:[〖【\\[]\\s*)?(?:(?:精力))(?:\\s*[〗】\\]]\\s*)?(?:[:：]\\s*|\\s+)([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:\\s*/\\s*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)?)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "法力": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])(?:[〖【\\[]\\s*)?(?:(?:法力))(?:\\s*[〗】\\]]\\s*)?(?:[:：]\\s*|\\s+)([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:\\s*/\\s*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)?)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "潜能": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])(?:[〖【\\[]\\s*)?(?:(?:潜能))(?:\\s*[〗】\\]]\\s*)?(?:[:：]\\s*|\\s+)([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:\\s*/\\s*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)?)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "经验": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])(?:[〖【\\[]\\s*)?(?:(?:经验|武学|战斗经验))(?:\\s*[〗】\\]]\\s*)?(?:[:：]\\s*|\\s+)([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:\\s*/\\s*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)?)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "修为": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])(?:[〖【\\[]\\s*)?(?:(?:修为|修炼))(?:\\s*[〗】\\]]\\s*)?(?:[:：]\\s*|\\s+)([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:\\s*/\\s*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)?)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "道行": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])(?:[〖【\\[]\\s*)?(?:(?:道行))(?:\\s*[〗】\\]]\\s*)?(?:[:：]\\s*|\\s+)([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:\\s*/\\s*[+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)?)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "食物": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])食物\\s*(?:[:：]\\s*|\\s+)([^\\r\\n┃║│｜]+)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "饮水": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])饮水\\s*(?:[:：]\\s*|\\s+)([^\\r\\n┃║│｜]+)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "杀气": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])杀气\\s*(?:[:：]\\s*|\\s+)([^\\r\\n┃║│｜]+)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "资历": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])资历\\s*(?:[:：]\\s*|\\s+)([^\\r\\n┃║│｜]+)",
+          "group": 1,
+          "transform": "trim"
+        },
+        "玄关": {
+          "pattern": "(?m)(?:^|[\\s┃║│｜])玄关\\s*(?:[:：]\\s*|\\s+)([^\\r\\n┃║│｜]+)",
+          "group": 1,
+          "transform": "trim"
+        }
+      },
+      "metadata": {
+        "source": "old-jiumeng-ansi-status",
+        "normalization": {
+          "心神": "精神",
+          "体力": "气血",
+          "级别": "等级",
+          "头衔": "称号",
+          "武学": "经验"
+        }
+      }
+    },
+    {
+      "id": "fengyun-inventory-empty",
+      "kind": "inventory",
+      "priority": 20,
+      "requirePattern": "(?m)^\\s*(?:你的)?(?:行囊|背包|随身物品)\\s*(?:[：:]|$)",
+      "emptyPattern": "(?m)^\\s*(?:空空如也|没有任何物品|暂无物品|行囊为空)\\s*$",
+      "metadata": {
+        "empty": true,
+        "source": "old-jiumeng-ansi-items"
+      }
+    },
+    {
+      "id": "fengyun-inventory-items",
+      "kind": "inventory",
+      "priority": 21,
+      "requirePattern": "(?m)^\\s*(?:你的)?(?:行囊|背包|随身物品)\\s*(?:[：:]|$)",
+      "rowPattern": "^\\s*(?:\\d+[.、)]\\s*)?([^()（）\\r\\n]{1,100}?)\\s*[（(]([A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+){0,7})[）)](?:\\s*[（(]LV\\.?\\s*\\d{1,5}[）)])?(?:\\s*[（(][^()（）\\r\\n]{0,40}[）)])*(?:\\s*[×xX]\\s*([1-9]\\d{0,8}))?\\s*$",
+      "fields": {
+        "name": {
+          "pattern": "^\\s*(?:\\d+[.、)]\\s*)?([^()（）\\r\\n]{1,100}?)\\s*[（(]",
+          "group": 1,
+          "transform": "trim"
+        },
+        "id": {
+          "pattern": "[（(]([A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+){0,7})[）)]",
+          "group": 1,
+          "transform": "lower"
+        },
+        "count": {
+          "pattern": "[×xX]\\s*([1-9]\\d{0,8})",
+          "group": 1,
+          "transform": "integer"
+        }
+      },
+      "replace": true,
+      "metadata": {
+        "source": "old-jiumeng-ansi-items",
+        "inventoryStage": "bag"
+      }
+    },
+    {
+      "id": "fengyun-chat-1",
+      "kind": "chat",
+      "priority": 40,
+      "pattern": "(?m)^\\s*>?\\s*\\[(?:世界|江湖|闲聊|聊天|道友传音|北侠QQ群|仙侣奇缘|仙侣情缘|同门|门派|帮派|队伍|私聊|交易|拍卖|新手|求助|呐喊|好友|系统|系统公告|系统提示|公告|通知|新闻|大宋襄阳|谣言|江湖谣言|十劫战神|十劫难|灭灾宝藏|灭寇宝藏|灭倭宝藏|西游记|挖宝|科举|钓鱼|垂钓|活动|活动广播|守城|寻宝|全能任务)\\]\\s+(.+?)\\s*$",
+      "fields": {
+        "channel": {
+          "pattern": "^\\s*>?\\s*\\[([^\\]\\r\\n]{1,40})\\]",
+          "group": 1,
+          "transform": "trim"
+        },
+        "text": {
+          "pattern": "\\]\\s+(.+?)\\s*$",
+          "group": 1,
+          "transform": "trim"
+        },
+        "sender": {
+          "pattern": "\\]\\s*([^:：\\s]{1,40})\\s*[:：]",
+          "group": 1,
+          "transform": "trim"
+        }
+      },
+      "metadata": {
+        "source": "old-jiumeng-ansi-chat",
+        "configuredChannelsOnly": true
+      }
+    },
+    {
+      "id": "fengyun-chat-2",
+      "kind": "chat",
+      "priority": 41,
+      "pattern": "(?m)^\\s*>?\\s*【(?:世界|江湖|闲聊|聊天|道友传音|北侠QQ群|仙侣奇缘|仙侣情缘|同门|门派|帮派|队伍|私聊|交易|拍卖|新手|求助|呐喊|好友|系统|系统公告|系统提示|公告|通知|新闻|大宋襄阳|谣言|江湖谣言|十劫战神|十劫难|灭灾宝藏|灭寇宝藏|灭倭宝藏|西游记|挖宝|科举|钓鱼|垂钓|活动|活动广播|守城|寻宝|全能任务)】\\s+(.+?)\\s*$",
+      "fields": {
+        "channel": {
+          "pattern": "^\\s*>?\\s*【([^】\\r\\n]{1,40})】",
+          "group": 1,
+          "transform": "trim"
+        },
+        "text": {
+          "pattern": "】\\s+(.+?)\\s*$",
+          "group": 1,
+          "transform": "trim"
+        },
+        "sender": {
+          "pattern": "】\\s*([^:：\\s]{1,40})\\s*[:：]",
+          "group": 1,
+          "transform": "trim"
+        }
+      },
+      "metadata": {
+        "source": "old-jiumeng-ansi-chat",
+        "configuredChannelsOnly": true
+      }
+    },
+    {
+      "id": "fengyun-chat-3",
+      "kind": "chat",
+      "priority": 42,
+      "pattern": "(?m)^\\s*>?\\s*〖(?:世界|江湖|闲聊|聊天|道友传音|北侠QQ群|仙侣奇缘|仙侣情缘|同门|门派|帮派|队伍|私聊|交易|拍卖|新手|求助|呐喊|好友|系统|系统公告|系统提示|公告|通知|新闻|大宋襄阳|谣言|江湖谣言|十劫战神|十劫难|灭灾宝藏|灭寇宝藏|灭倭宝藏|西游记|挖宝|科举|钓鱼|垂钓|活动|活动广播|守城|寻宝|全能任务)〗\\s+(.+?)\\s*$",
+      "fields": {
+        "channel": {
+          "pattern": "^\\s*>?\\s*〖([^〗\\r\\n]{1,40})〗",
+          "group": 1,
+          "transform": "trim"
+        },
+        "text": {
+          "pattern": "〗\\s+(.+?)\\s*$",
+          "group": 1,
+          "transform": "trim"
+        },
+        "sender": {
+          "pattern": "〗\\s*([^:：\\s]{1,40})\\s*[:：]",
+          "group": 1,
+          "transform": "trim"
+        }
+      },
+      "metadata": {
+        "source": "old-jiumeng-ansi-chat",
+        "configuredChannelsOnly": true
+      }
+    },
+    {
+      "id": "fengyun-chat-4",
+      "kind": "chat",
+      "priority": 43,
+      "pattern": "(?m)^\\s*>?\\s*『(?:世界|江湖|闲聊|聊天|道友传音|北侠QQ群|仙侣奇缘|仙侣情缘|同门|门派|帮派|队伍|私聊|交易|拍卖|新手|求助|呐喊|好友|系统|系统公告|系统提示|公告|通知|新闻|大宋襄阳|谣言|江湖谣言|十劫战神|十劫难|灭灾宝藏|灭寇宝藏|灭倭宝藏|西游记|挖宝|科举|钓鱼|垂钓|活动|活动广播|守城|寻宝|全能任务)』\\s+(.+?)\\s*$",
+      "fields": {
+        "channel": {
+          "pattern": "^\\s*>?\\s*『([^』\\r\\n]{1,40})』",
+          "group": 1,
+          "transform": "trim"
+        },
+        "text": {
+          "pattern": "』\\s+(.+?)\\s*$",
+          "group": 1,
+          "transform": "trim"
+        },
+        "sender": {
+          "pattern": "』\\s*([^:：\\s]{1,40})\\s*[:：]",
+          "group": 1,
+          "transform": "trim"
+        }
+      },
+      "metadata": {
+        "source": "old-jiumeng-ansi-chat",
+        "configuredChannelsOnly": true
       }
     }
   ],
   "workbench": {
-      "statusPanelId": "status",
-      "playerNameKey": "name",
-      "playerLevelKey": "level",
-      "commands": {
-        "look": "look",
-        "chat": "say {text}"
-      },
-      "topActions": [
-        {
-          "id": "friends",
-          "label": "道友",
-          "command": "who",
-          "group": "功能"
-        },
-        {
-          "id": "letters",
-          "label": "信笺",
-          "command": "mail",
-          "group": "功能"
-        },
-        {
-          "id": "map",
-          "label": "舆图",
-          "command": "map",
-          "group": "功能"
-        },
-        {
-          "id": "sleep",
-          "label": "卧榻",
-          "command": "sleep",
-          "group": "功能"
-        },
-        {
-          "id": "listen",
-          "label": "听风",
-          "command": "listen",
-          "group": "功能"
-        },
-        {
-          "id": "chance",
-          "label": "机缘",
-          "command": "chance",
-          "group": "功能"
-        }
-      ],
-      "chatChannels": [
-        {
-          "id": "all",
-          "label": "综",
-          "matches": [
-            "all",
-            "综合",
-            "综合频道"
-          ],
-          "includeAll": true
-        },
-        {
-          "id": "system",
-          "label": "系",
-          "matches": [
-            "system",
-            "系统"
-          ]
-        },
-        {
-          "id": "game",
-          "label": "玩",
-          "matches": [
-            "game",
-            "游戏"
-          ]
-        },
-        {
-          "id": "rumor",
-          "label": "谣",
-          "matches": [
-            "rumor",
-            "谣言"
-          ]
-        },
-        {
-          "id": "life",
-          "label": "活",
-          "matches": [
-            "life",
-            "生活"
-          ]
-        }
-      ],
-      "directions": [
-        {
-          "id": "north",
-          "label": "北",
-          "command": "north",
-          "matches": [
-            "north",
-            "北"
-          ],
-          "order": 10
-        },
-        {
-          "id": "up",
-          "label": "上",
-          "command": "up",
-          "matches": [
-            "up",
-            "上"
-          ],
-          "order": 20
-        },
-        {
-          "id": "east",
-          "label": "东",
-          "command": "east",
-          "matches": [
-            "east",
-            "东"
-          ],
-          "order": 30
-        },
-        {
-          "id": "west",
-          "label": "西",
-          "command": "west",
-          "matches": [
-            "west",
-            "西"
-          ],
-          "order": 40
-        },
-        {
-          "id": "south",
-          "label": "南",
-          "command": "south",
-          "matches": [
-            "south",
-            "南"
-          ],
-          "order": 50
-        },
-        {
-          "id": "down",
-          "label": "下",
-          "command": "down",
-          "matches": [
-            "down",
-            "下"
-          ],
-          "order": 60
-        },
-        {
-          "id": "in",
-          "label": "入",
-          "command": "in",
-          "matches": [
-            "in",
-            "入"
-          ],
-          "order": 70
-        },
-        {
-          "id": "out",
-          "label": "出",
-          "command": "out",
-          "matches": [
-            "out",
-            "出"
-          ],
-          "order": 80
-        }
-      ],
-      "labels": {
-        "peopleTitle": "此处人物与物件",
-        "peopleEmpty": "此间无人",
-        "characterTitle": "人物状态",
-        "characterEmpty": "等待属性数据",
-        "characterNameEmpty": "等待角色名",
-        "characterLevelEmpty": "等待等级",
-        "gpsTitle": "GPS",
-        "roomEmpty": "等待场景",
-        "roomDescriptionEmpty": "等待区服返回当前场景。",
-        "roomExitsLabel": "出口已返回",
-        "storyTitle": "江湖见闻",
-        "storyFollowLabel": "跟随",
-        "storyEmpty": "连接后显示江湖见闻",
-        "commandTitle": "行事指令",
-        "topActionsTitle": "功能入口",
-        "mapTitle": "移动地图",
-        "chatTitle": "道友传音",
-        "chatEmpty": "暂无道友传音",
-        "chatInputHint": "写下一句道友传音",
-        "chatSendLabel": "传音"
-      }
+    "statusPanelId": "status",
+    "playerNameKey": "姓名",
+    "playerLevelKey": "等级",
+    "labels": {
+      "peopleTitle": "此处人物与物件",
+      "peopleEmpty": "此间无人",
+      "characterTitle": "人物状态",
+      "characterEmpty": "等待属性数据",
+      "characterNameEmpty": "等待角色名",
+      "characterLevelEmpty": "等待等级",
+      "gpsTitle": "GPS",
+      "roomEmpty": "等待场景",
+      "roomDescriptionEmpty": "等待区服返回当前场景。",
+      "roomExitsLabel": "出口已返回",
+      "storyTitle": "江湖见闻",
+      "storyFollowLabel": "跟随",
+      "storyEmpty": "连接后显示江湖见闻",
+      "commandTitle": "行事指令",
+      "topActionsTitle": "功能入口",
+      "mapTitle": "移动地图",
+      "chatTitle": "道友传音",
+      "chatEmpty": "暂无道友传音",
+      "chatInputHint": "写下一句道友传音",
+      "chatSendLabel": "传音",
+      "inventoryEmpty": "暂无背包数据"
     },
-  "automations": []
+    "commands": {
+      "look": "look",
+      "chat": "say {text}"
+    },
+    "topActions": [
+      {
+        "id": "status",
+        "label": "属性",
+        "command": "hp",
+        "action": "open_attributes"
+      },
+      {
+        "id": "inventory",
+        "label": "背包",
+        "command": "i",
+        "action": "open_inventory"
+      },
+      {
+        "id": "map",
+        "label": "舆图",
+        "command": "map",
+        "action": "open_map"
+      },
+      {
+        "id": "friends",
+        "label": "道友",
+        "command": "who"
+      },
+      {
+        "id": "chat",
+        "label": "传音",
+        "command": "say {text}",
+        "action": "open_chat",
+        "interactive": true
+      }
+    ],
+    "chatChannels": [
+      {
+        "id": "all",
+        "label": "综",
+        "matches": [
+          "all",
+          "综合",
+          "世界",
+          "江湖",
+          "聊天",
+          "道友传音"
+        ],
+        "includeAll": true
+      },
+      {
+        "id": "system",
+        "label": "系",
+        "matches": [
+          "system",
+          "系统",
+          "公告",
+          "通知",
+          "新闻"
+        ]
+      },
+      {
+        "id": "rumor",
+        "label": "谣",
+        "matches": [
+          "rumor",
+          "谣言",
+          "江湖谣言"
+        ]
+      },
+      {
+        "id": "game",
+        "label": "玩",
+        "matches": [
+          "game",
+          "游戏",
+          "活动",
+          "挖宝",
+          "钓鱼"
+        ]
+      },
+      {
+        "id": "player",
+        "label": "友",
+        "matches": [
+          "闲聊",
+          "门派",
+          "帮派",
+          "队伍",
+          "私聊",
+          "交易",
+          "拍卖",
+          "新手",
+          "求助",
+          "呐喊"
+        ]
+      }
+    ],
+    "directions": [
+      {
+        "id": "northwest",
+        "label": "西北",
+        "command": "northwest",
+        "matches": [
+          "nw",
+          "northwest",
+          "西北"
+        ],
+        "order": 10,
+        "dx": -1,
+        "dy": -1
+      },
+      {
+        "id": "north",
+        "label": "北",
+        "command": "north",
+        "matches": [
+          "n",
+          "north",
+          "北"
+        ],
+        "order": 20,
+        "dx": 0,
+        "dy": -1
+      },
+      {
+        "id": "northeast",
+        "label": "东北",
+        "command": "northeast",
+        "matches": [
+          "ne",
+          "northeast",
+          "东北"
+        ],
+        "order": 30,
+        "dx": 1,
+        "dy": -1
+      },
+      {
+        "id": "west",
+        "label": "西",
+        "command": "west",
+        "matches": [
+          "w",
+          "west",
+          "西"
+        ],
+        "order": 40,
+        "dx": -1,
+        "dy": 0
+      },
+      {
+        "id": "east",
+        "label": "东",
+        "command": "east",
+        "matches": [
+          "e",
+          "east",
+          "东"
+        ],
+        "order": 50,
+        "dx": 1,
+        "dy": 0
+      },
+      {
+        "id": "southwest",
+        "label": "西南",
+        "command": "southwest",
+        "matches": [
+          "sw",
+          "southwest",
+          "西南"
+        ],
+        "order": 60,
+        "dx": -1,
+        "dy": 1
+      },
+      {
+        "id": "south",
+        "label": "南",
+        "command": "south",
+        "matches": [
+          "s",
+          "south",
+          "南"
+        ],
+        "order": 70,
+        "dx": 0,
+        "dy": 1
+      },
+      {
+        "id": "southeast",
+        "label": "东南",
+        "command": "southeast",
+        "matches": [
+          "se",
+          "southeast",
+          "东南"
+        ],
+        "order": 80,
+        "dx": 1,
+        "dy": 1
+      },
+      {
+        "id": "up",
+        "label": "上",
+        "command": "up",
+        "matches": [
+          "u",
+          "up",
+          "上"
+        ],
+        "order": 90
+      },
+      {
+        "id": "down",
+        "label": "下",
+        "command": "down",
+        "matches": [
+          "d",
+          "down",
+          "下"
+        ],
+        "order": 100
+      },
+      {
+        "id": "in",
+        "label": "入",
+        "command": "in",
+        "matches": [
+          "in",
+          "enter",
+          "入"
+        ],
+        "order": 110
+      },
+      {
+        "id": "out",
+        "label": "出",
+        "command": "out",
+        "matches": [
+          "out",
+          "leave",
+          "出"
+        ],
+        "order": 120
+      }
+    ]
+  },
+  "automations": [],
+  "plugins": [],
+  "connectCommands": [],
+  "commandGroups": [
+    {
+      "id": "common",
+      "label": "常用",
+      "order": 10,
+      "visible": true,
+      "collapsed": false,
+      "commands": [
+        {
+          "id": "legacy-0001-我的背包",
+          "label": "我的背包",
+          "command": "inventory",
+          "group": "常用"
+        },
+        {
+          "id": "legacy-0002-综合属性",
+          "label": "综合属性",
+          "command": "score",
+          "group": "常用"
+        },
+        {
+          "id": "legacy-0003-健康状态",
+          "label": "健康状态",
+          "command": "hp",
+          "group": "常用"
+        },
+        {
+          "id": "legacy-0004-在线道友",
+          "label": "在线道友",
+          "command": "who -l",
+          "group": "常用"
+        },
+        {
+          "id": "legacy-0005-附近地图",
+          "label": "附近地图",
+          "command": "map here",
+          "group": "常用"
+        }
+      ]
+    },
+    {
+      "id": "battle",
+      "label": "战斗",
+      "order": 20,
+      "visible": true,
+      "collapsed": false,
+      "commands": [
+        {
+          "id": "legacy-0006-切磋",
+          "label": "切磋",
+          "command": "fight",
+          "group": "战斗"
+        },
+        {
+          "id": "legacy-0007-攻击",
+          "label": "攻击",
+          "command": "kill",
+          "group": "战斗"
+        },
+        {
+          "id": "legacy-0008-逃跑",
+          "label": "逃跑",
+          "command": "surrender;exert recover1;#3 go north;#3 go south;#3 go east;#3 go west",
+          "group": "战斗"
+        },
+        {
+          "id": "legacy-0009-恢复",
+          "label": "恢复",
+          "command": "exert recover;exert recover;exert recover;exert recover",
+          "group": "战斗"
+        },
+        {
+          "id": "legacy-0010-战斗状态",
+          "label": "战斗状态",
+          "command": "hp",
+          "group": "战斗"
+        },
+        {
+          "id": "legacy-0011-隐藏战斗描述",
+          "label": "隐藏战斗描述",
+          "command": "set combatd",
+          "group": "战斗"
+        },
+        {
+          "id": "legacy-0012-打坐冥思",
+          "label": "打坐冥思",
+          "command": "#5 dazuo 40;#5 mingsi 40",
+          "group": "战斗"
+        },
+        {
+          "id": "legacy-0013-技能",
+          "label": "技能",
+          "command": "skills",
+          "group": "战斗"
+        },
+        {
+          "id": "legacy-0014-学习",
+          "label": "学习",
+          "command": "#10 learn force from master;exert recover1",
+          "group": "战斗"
+        },
+        {
+          "id": "legacy-0015-恢复-房间快捷栏",
+          "label": "恢复（房间快捷栏）",
+          "command": "exert heal;exert recover1;exert recover;",
+          "group": "战斗"
+        },
+        {
+          "id": "legacy-0016-智能激发探测",
+          "label": "智能激发探测",
+          "command": "enable ?",
+          "group": "战斗"
+        },
+        {
+          "id": "legacy-0017-自动绝招启动探测",
+          "label": "自动绝招启动探测",
+          "command": "jsoninv full;skills;hp",
+          "group": "战斗"
+        },
+        {
+          "id": "legacy-0018-自动绝招恢复宏",
+          "label": "自动绝招恢复宏",
+          "command": "#2 exert recover1;exert refresh;exert recover",
+          "group": "战斗"
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "label": "技能",
+      "order": 30,
+      "visible": true,
+      "collapsed": false,
+      "commands": [
+        {
+          "id": "legacy-0019-查看技能",
+          "label": "查看技能",
+          "command": "skills",
+          "group": "技能"
+        },
+        {
+          "id": "legacy-0020-内功加力",
+          "label": "内功加力",
+          "command": "enforce max;enchant max",
+          "group": "技能"
+        },
+        {
+          "id": "legacy-0021-参数设置",
+          "label": "参数设置",
+          "command": "_ansi_settings",
+          "group": "技能"
+        },
+        {
+          "id": "legacy-0022-环境变量",
+          "label": "环境变量",
+          "command": "_ansi_environment",
+          "group": "技能"
+        }
+      ]
+    },
+    {
+      "id": "trade",
+      "label": "商务",
+      "order": 40,
+      "visible": true,
+      "collapsed": false,
+      "commands": [
+        {
+          "id": "legacy-0023-取潜能",
+          "label": "取潜能",
+          "command": "withdraw 10000000 潜能;withdrawzq 1 钻潜",
+          "group": "商务"
+        },
+        {
+          "id": "legacy-0024-商店",
+          "label": "商店",
+          "command": "shop",
+          "group": "商务"
+        },
+        {
+          "id": "legacy-0025-存钱",
+          "label": "存钱",
+          "command": "cun",
+          "group": "商务"
+        },
+        {
+          "id": "legacy-0026-取钱",
+          "label": "取钱",
+          "command": "qu",
+          "group": "商务"
+        },
+        {
+          "id": "legacy-0027-打坐冥思",
+          "label": "打坐冥思",
+          "command": "dazuo 40;mingsi 40",
+          "group": "商务"
+        },
+        {
+          "id": "legacy-0028-学习",
+          "label": "学习",
+          "command": "learn",
+          "group": "商务"
+        },
+        {
+          "id": "legacy-0029-打坐",
+          "label": "打坐",
+          "command": "dazuo",
+          "group": "商务"
+        },
+        {
+          "id": "legacy-0030-吐纳",
+          "label": "吐纳",
+          "command": "tuna",
+          "group": "商务"
+        }
+      ]
+    },
+    {
+      "id": "custom",
+      "label": "我的",
+      "order": 50,
+      "visible": true,
+      "collapsed": false,
+      "commands": [
+        {
+          "id": "legacy-0031-结拜",
+          "label": "结拜",
+          "command": "jiebai",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0032-答题",
+          "label": "答题",
+          "command": "answer",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0033-排行",
+          "label": "排行",
+          "command": "top",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0034-神功",
+          "label": "神功",
+          "command": "shengong",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0035-神国",
+          "label": "神国",
+          "command": "shenguo",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0036-公共福利",
+          "label": "公共福利",
+          "command": "welfare",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0037-帮派",
+          "label": "帮派",
+          "command": "bangpai",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0038-法宝",
+          "label": "法宝",
+          "command": "fabao",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0039-法相",
+          "label": "法相",
+          "command": "faxiang",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0040-渡劫",
+          "label": "渡劫",
+          "command": "dujie",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0041-境界突破",
+          "label": "境界突破",
+          "command": "realm 突破",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0042-奇经八脉",
+          "label": "奇经八脉",
+          "command": "meridian",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0043-技能修为",
+          "label": "技能修为",
+          "command": "xw",
+          "group": "我的"
+        },
+        {
+          "id": "legacy-0044-技能符文",
+          "label": "技能符文",
+          "command": "skill_rune",
+          "group": "我的"
+        }
+      ]
+    },
+    {
+      "id": "attributes",
+      "label": "加点",
+      "order": 60,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0045-力量",
+          "label": "力量",
+          "command": "#5 {attribute str;y}",
+          "group": "加点"
+        },
+        {
+          "id": "legacy-0046-根骨",
+          "label": "根骨",
+          "command": "#5 {attribute con;y}",
+          "group": "加点"
+        },
+        {
+          "id": "legacy-0047-悟性",
+          "label": "悟性",
+          "command": "{attribute int;y}",
+          "group": "加点"
+        },
+        {
+          "id": "legacy-0048-福缘",
+          "label": "福缘",
+          "command": "{attribute kar;y}",
+          "group": "加点"
+        },
+        {
+          "id": "legacy-0049-灵性",
+          "label": "灵性",
+          "command": "#5 {attribute spi;y}",
+          "group": "加点"
+        },
+        {
+          "id": "legacy-0050-定力",
+          "label": "定力",
+          "command": "{attribute cps;y}",
+          "group": "加点"
+        },
+        {
+          "id": "legacy-0051-胆识",
+          "label": "胆识",
+          "command": "{attribute cor;y}",
+          "group": "加点"
+        }
+      ]
+    },
+    {
+      "id": "flight",
+      "label": "飞行",
+      "order": 70,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0052-长安城",
+          "label": "长安城",
+          "command": "fly changan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0053-开封城",
+          "label": "开封城",
+          "command": "fly kaifeng",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0054-风云城",
+          "label": "风云城",
+          "command": "fly fengyun",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0055-大理城",
+          "label": "大理城",
+          "command": "fly dali",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0056-南天门",
+          "label": "南天门",
+          "command": "fly sky",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0057-花果山仙石",
+          "label": "花果山仙石",
+          "command": "fly stone",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0058-昆仑月宫",
+          "label": "昆仑月宫",
+          "command": "fly moon",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0059-蓬莱仙岛",
+          "label": "蓬莱仙岛",
+          "command": "fly penglai",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0060-灵台方寸山",
+          "label": "灵台方寸山",
+          "command": "fly lingtai",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0061-南海普陀山",
+          "label": "南海普陀山",
+          "command": "fly putuo",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0062-大雪山寒冰谷",
+          "label": "大雪山寒冰谷",
+          "command": "fly xueshan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0063-梅山灌江口",
+          "label": "梅山灌江口",
+          "command": "fly meishan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0064-万寿山五庄观",
+          "label": "万寿山五庄观",
+          "command": "fly wuzhuang",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0065-神剑山庄",
+          "label": "神剑山庄",
+          "command": "fly shenjian",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0066-黄风洞",
+          "label": "黄风洞",
+          "command": "fly huangfeng",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0067-日月神教",
+          "label": "日月神教",
+          "command": "fly riyue",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0068-宝象国",
+          "label": "宝象国",
+          "command": "fly baoxiang",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0069-平顶山",
+          "label": "平顶山",
+          "command": "fly pingding",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0070-压龙山",
+          "label": "压龙山",
+          "command": "fly yalong",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0071-乌鸡国",
+          "label": "乌鸡国",
+          "command": "fly wuji",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0072-车迟国",
+          "label": "车迟国",
+          "command": "fly chechi",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0073-通天河",
+          "label": "通天河",
+          "command": "fly tongtian",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0074-金兜山",
+          "label": "金兜山",
+          "command": "fly jindou",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0075-女儿国",
+          "label": "女儿国",
+          "command": "fly nuerguo",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0076-毒敌山",
+          "label": "毒敌山",
+          "command": "fly dudi",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0077-火焰山",
+          "label": "火焰山",
+          "command": "fly firemount",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0078-积雷山",
+          "label": "积雷山",
+          "command": "fly jilei",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0079-祭赛国",
+          "label": "祭赛国",
+          "command": "fly jisaiguo",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0080-荆棘岭",
+          "label": "荆棘岭",
+          "command": "fly jingjiling",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0081-小西天",
+          "label": "小西天",
+          "command": "fly xiaoxitian",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0082-朱紫国",
+          "label": "朱紫国",
+          "command": "fly zhuzi",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0083-麒麟山",
+          "label": "麒麟山",
+          "command": "fly qilin",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0084-盘丝岭",
+          "label": "盘丝岭",
+          "command": "fly pansi",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0085-比丘国",
+          "label": "比丘国",
+          "command": "fly biqiu",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0086-清华庄",
+          "label": "清华庄",
+          "command": "fly qinghua",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0087-无底洞",
+          "label": "无底洞",
+          "command": "fly wudidong",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0088-钦法国",
+          "label": "钦法国",
+          "command": "fly qinfa",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0089-凤仙郡",
+          "label": "凤仙郡",
+          "command": "fly fengxian",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0090-隐雾山",
+          "label": "隐雾山",
+          "command": "fly yinwu",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0091-玉华县",
+          "label": "玉华县",
+          "command": "fly yuhua",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0092-豹头山",
+          "label": "豹头山",
+          "command": "fly baotou",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0093-竹节山",
+          "label": "竹节山",
+          "command": "fly zhujie",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0094-金平府",
+          "label": "金平府",
+          "command": "fly jinping",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0095-青龙山",
+          "label": "青龙山",
+          "command": "fly qinglong",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0096-天竺国",
+          "label": "天竺国",
+          "command": "fly tianzhu",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0097-毛颖山",
+          "label": "毛颖山",
+          "command": "fly maoying",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0098-灵山",
+          "label": "灵山",
+          "command": "fly lingshan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0099-幻世之源",
+          "label": "幻世之源",
+          "command": "fly hsl",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0100-悲叹之湖",
+          "label": "悲叹之湖",
+          "command": "fly lake",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0101-武圣门",
+          "label": "武圣门",
+          "command": "fly wusheng",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0102-昆仑玉虚洞",
+          "label": "昆仑玉虚洞",
+          "command": "fly kunlun",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0103-峨嵋山",
+          "label": "峨嵋山",
+          "command": "fly emei",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0104-万梅山庄",
+          "label": "万梅山庄",
+          "command": "fly wanmei",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0105-绝境莽林",
+          "label": "绝境莽林",
+          "command": "fly manglin",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0106-黑苗南绍城",
+          "label": "黑苗南绍城",
+          "command": "fly heimiao",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0107-沉香镇",
+          "label": "沉香镇",
+          "command": "fly chenxiang",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0108-白云城",
+          "label": "白云城",
+          "command": "fly baiyun",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0109-黄山派",
+          "label": "黄山派",
+          "command": "fly huangshan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0110-松谷庵",
+          "label": "松谷庵",
+          "command": "fly songgu",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0111-狼山",
+          "label": "狼山",
+          "command": "fly langshan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0112-西蜀唐门",
+          "label": "西蜀唐门",
+          "command": "fly tangmen",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0113-西岳华山",
+          "label": "西岳华山",
+          "command": "fly huashan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0114-关外大漠",
+          "label": "关外大漠",
+          "command": "fly dazhao",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0115-武当派",
+          "label": "武当派",
+          "command": "fly wudang",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0116-圆月山庄",
+          "label": "圆月山庄",
+          "command": "fly yuanyue",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0117-魔教岱庙",
+          "label": "魔教岱庙",
+          "command": "fly daimiao",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0118-富贵小镇",
+          "label": "富贵小镇",
+          "command": "fly jixiang",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0119-嵩山",
+          "label": "嵩山",
+          "command": "fly songshan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0120-叁清宫",
+          "label": "叁清宫",
+          "command": "fly sanqing",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0121-神水宫",
+          "label": "神水宫",
+          "command": "fly shenshui",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0122-清平山庄",
+          "label": "清平山庄",
+          "command": "fly qingping",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0123-兴国寺",
+          "label": "兴国寺",
+          "command": "fly xingguo",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0124-蝙蝠岛",
+          "label": "蝙蝠岛",
+          "command": "fly bat",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0125-蓝山剑宗",
+          "label": "蓝山剑宗",
+          "command": "fly libie",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0126-新疆私盐场",
+          "label": "新疆私盐场",
+          "command": "fly xinjiang",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0127-移花宫",
+          "label": "移花宫",
+          "command": "fly yihua",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0128-恶人谷",
+          "label": "恶人谷",
+          "command": "fly eren",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0129-水月宫",
+          "label": "水月宫",
+          "command": "fly shuiyue",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0130-仙灵岛",
+          "label": "仙灵岛",
+          "command": "fly xianling",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0131-铁血大旗门",
+          "label": "铁血大旗门",
+          "command": "fly daqi",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0132-白骨荒冢",
+          "label": "白骨荒冢",
+          "command": "fly biancheng",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0133-噬魂树心",
+          "label": "噬魂树心",
+          "command": "fly bashan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0134-碧霞妖宫",
+          "label": "碧霞妖宫",
+          "command": "fly taishan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0135-祁连妖王殿",
+          "label": "祁连妖王殿",
+          "command": "fly qilian",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0136-千佛妖窟",
+          "label": "千佛妖窟",
+          "command": "fly qianfo",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0137-藏北雪魔窟",
+          "label": "藏北雪魔窟",
+          "command": "fly zangbei",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0138-楼兰古魔陵",
+          "label": "楼兰古魔陵",
+          "command": "fly loulan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0139-五指山魔窟",
+          "label": "五指山魔窟",
+          "command": "fly baigudong",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0140-万毒妖窟",
+          "label": "万毒妖窟",
+          "command": "fly changanfendui",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0141-血池鬼狱",
+          "label": "血池鬼狱",
+          "command": "fly kaifengdonghu1",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0142-幽冥枯井",
+          "label": "幽冥枯井",
+          "command": "fly jinanlake",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0143-大理邪龙潭",
+          "label": "大理邪龙潭",
+          "command": "fly dalibingqipu",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0144-沉香魔窟",
+          "label": "沉香魔窟",
+          "command": "fly chenxiangcxcenter",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0145-地府幽泉",
+          "label": "地府幽泉",
+          "command": "fly citybeiyin1",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0146-毒雾蛇窟",
+          "label": "毒雾蛇窟",
+          "command": "fly tangmenforest1",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0147-黑风妖穴",
+          "label": "黑风妖穴",
+          "command": "fly tangmenchengdu",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0148-达摩暗窟",
+          "label": "达摩暗窟",
+          "command": "fly shaolinbei1",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0149-真武阴潭",
+          "label": "真武阴潭",
+          "command": "fly wudangbwuroad1",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0150-苍龙魔渊",
+          "label": "苍龙魔渊",
+          "command": "fly huashancanglong",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0151-雪魈冰窟",
+          "label": "雪魈冰窟",
+          "command": "fly xueshanbinggu",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0152-嵩岳魔殿",
+          "label": "嵩岳魔殿",
+          "command": "fly songshandamo",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0153-碧霞妖宫2",
+          "label": "碧霞妖宫2",
+          "command": "fly taishannantian",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0154-玉虚魔窟",
+          "label": "玉虚魔窟",
+          "command": "fly kunlunduanya",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0155-女娲遗魔",
+          "label": "女娲遗魔",
+          "command": "fly moonbutian",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0156-盘丝妖穴",
+          "label": "盘丝妖穴",
+          "command": "fly pansigudi",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0157-蜀山裂缝",
+          "label": "蜀山裂缝",
+          "command": "fly shushanhoushan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0158-日月魔坛",
+          "label": "日月魔坛",
+          "command": "fly heimuyachangtan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0159-灵台魔渊",
+          "label": "灵台魔渊",
+          "command": "fly lingtaicave1",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0160-峨眉毒瘴洞",
+          "label": "峨眉毒瘴洞",
+          "command": "fly emeishanjietuopo",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0161-祁连妖王殿2",
+          "label": "祁连妖王殿2",
+          "command": "fly qilianailaoshan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0162-眉山血魔洞",
+          "label": "眉山血魔洞",
+          "command": "fly meishancuiping",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0163-千佛妖窟2",
+          "label": "千佛妖窟2",
+          "command": "fly qianfochanfang",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0164-狼山魔窟",
+          "label": "狼山魔窟",
+          "command": "fly wolfmountbackroom",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0165-藏北魔窟2",
+          "label": "藏北魔窟2",
+          "command": "fly zangbeidiyugu",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0166-蓬莱妖岛",
+          "label": "蓬莱妖岛",
+          "command": "fly penglaiyun0",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0167-南海鲛魔洞",
+          "label": "南海鲛魔洞",
+          "command": "fly nanhaichaoyindong",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0168-楼兰魔陵2",
+          "label": "楼兰魔陵2",
+          "command": "fly loulaneaststrt",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0169-三清妖观",
+          "label": "三清妖观",
+          "command": "fly taoguan",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0170-大理魔宫",
+          "label": "大理魔宫",
+          "command": "fly dalibaodian",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0171-五指山魔窟2",
+          "label": "五指山魔窟2",
+          "command": "fly baigudongdongkou",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0172-大雁塔妖穴",
+          "label": "大雁塔妖穴",
+          "command": "fly eastwaydyt",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0173-普陀黑莲洞",
+          "label": "普陀黑莲洞",
+          "command": "fly nanhaigate",
+          "group": "飞行"
+        },
+        {
+          "id": "legacy-0174-其他",
+          "label": "其他",
+          "command": "fly",
+          "group": "飞行"
+        }
+      ]
+    },
+    {
+      "id": "enable",
+      "label": "激发武艺",
+      "order": 80,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0175-查看激发",
+          "label": "查看激发",
+          "command": "enable",
+          "group": "激发武艺"
+        },
+        {
+          "id": "legacy-0176-自定义激发",
+          "label": "自定义激发",
+          "command": "enable",
+          "group": "激发武艺"
+        }
+      ]
+    },
+    {
+      "id": "timer",
+      "label": "计时存潜能",
+      "order": 90,
+      "visible": true,
+      "collapsed": true,
+      "commands": []
+    },
+    {
+      "id": "task-01",
+      "label": "自动九谜",
+      "order": 100,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0177-启动",
+          "label": "启动",
+          "command": "fly kaifeng;ne;n;n;n;n;e;e;ask zhu bajie about 自动九谜;sk zhu bajie about yes",
+          "group": "自动九谜",
+          "task": {
+            "start": "fly kaifeng;ne;n;n;n;n;e;e;ask zhu bajie about 自动九谜;sk zhu bajie about yes"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        }
+      ]
+    },
+    {
+      "id": "task-02",
+      "label": "自动钓鱼",
+      "order": 110,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0178-启动",
+          "label": "启动",
+          "command": "autodiaoyu 10",
+          "group": "自动钓鱼",
+          "task": {
+            "start": "autodiaoyu 10",
+            "stop": "diaoyu stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0179-停止",
+          "label": "停止",
+          "command": "diaoyu stop",
+          "group": "自动钓鱼"
+        }
+      ]
+    },
+    {
+      "id": "task-03",
+      "label": "自动寻宝",
+      "order": 120,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0180-启动",
+          "label": "启动",
+          "command": "autotask 0",
+          "group": "自动寻宝",
+          "task": {
+            "start": "autotask 0",
+            "stop": "autotask stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0181-停止",
+          "label": "停止",
+          "command": "autotask stop",
+          "group": "自动寻宝"
+        }
+      ]
+    },
+    {
+      "id": "task-04",
+      "label": "自动守城",
+      "order": 130,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0182-启动",
+          "label": "启动",
+          "command": "autoshoucheng 0",
+          "group": "自动守城",
+          "task": {
+            "start": "autoshoucheng 0",
+            "stop": "autoshoucheng stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0183-停止",
+          "label": "停止",
+          "command": "autoshoucheng stop",
+          "group": "自动守城"
+        }
+      ]
+    },
+    {
+      "id": "task-05",
+      "label": "自动灭妖",
+      "order": 140,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0184-启动",
+          "label": "启动",
+          "command": "automieyao 0",
+          "group": "自动灭妖",
+          "task": {
+            "start": "automieyao 0",
+            "stop": "automieyao stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0185-停止",
+          "label": "停止",
+          "command": "automieyao stop",
+          "group": "自动灭妖"
+        }
+      ]
+    },
+    {
+      "id": "task-06",
+      "label": "十劫难",
+      "order": 150,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0186-启动",
+          "label": "启动",
+          "command": "autoshijienan 0",
+          "group": "十劫难",
+          "task": {
+            "start": "autoshijienan 0",
+            "stop": "autoshijienan stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0187-停止",
+          "label": "停止",
+          "command": "autoshijienan stop",
+          "group": "十劫难"
+        }
+      ]
+    },
+    {
+      "id": "task-07",
+      "label": "自动如来",
+      "order": 160,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0188-启动",
+          "label": "启动",
+          "command": "autonewtask 0",
+          "group": "自动如来",
+          "task": {
+            "start": "autonewtask 0",
+            "stop": "autonewtask stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0189-停止",
+          "label": "停止",
+          "command": "autonewtask stop",
+          "group": "自动如来"
+        }
+      ]
+    },
+    {
+      "id": "task-08",
+      "label": "自动李靖",
+      "order": 170,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0190-启动",
+          "label": "启动",
+          "command": "autolijing",
+          "group": "自动李靖",
+          "task": {
+            "start": "autolijing",
+            "stop": "autolijing stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0191-停止",
+          "label": "停止",
+          "command": "autolijing stop",
+          "group": "自动李靖"
+        }
+      ]
+    },
+    {
+      "id": "task-09",
+      "label": "自动搭救",
+      "order": 180,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0192-启动",
+          "label": "启动",
+          "command": "autodajiu 0",
+          "group": "自动搭救",
+          "task": {
+            "start": "autodajiu 0",
+            "stop": "autodajiu stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0193-停止",
+          "label": "停止",
+          "command": "autodajiu stop",
+          "group": "自动搭救"
+        }
+      ]
+    },
+    {
+      "id": "task-10",
+      "label": "自动取经",
+      "order": 190,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0194-启动",
+          "label": "启动",
+          "command": "autoqujing",
+          "group": "自动取经",
+          "task": {
+            "start": "autoqujing",
+            "stop": "autoqujing stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0195-停止",
+          "label": "停止",
+          "command": "autoqujing stop",
+          "group": "自动取经"
+        }
+      ]
+    },
+    {
+      "id": "task-11",
+      "label": "自动大闹天宫",
+      "order": 200,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0196-启动",
+          "label": "启动",
+          "command": "autodntg",
+          "group": "自动大闹天宫",
+          "task": {
+            "start": "autodntg",
+            "stop": "autodntg stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0197-停止",
+          "label": "停止",
+          "command": "autodntg stop",
+          "group": "自动大闹天宫"
+        }
+      ]
+    },
+    {
+      "id": "task-12",
+      "label": "自动运镖",
+      "order": 210,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0198-启动",
+          "label": "启动",
+          "command": "autoyunbiao",
+          "group": "自动运镖",
+          "task": {
+            "start": "autoyunbiao",
+            "stop": "autoyunbiao stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0199-停止",
+          "label": "停止",
+          "command": "autoyunbiao stop",
+          "group": "自动运镖"
+        }
+      ]
+    },
+    {
+      "id": "task-13",
+      "label": "离线运镖",
+      "order": 220,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0200-启动",
+          "label": "启动",
+          "command": "lixianautoyunbiao",
+          "group": "离线运镖",
+          "task": {
+            "start": "lixianautoyunbiao",
+            "stop": "lixianautoyunbiao stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0201-停止",
+          "label": "停止",
+          "command": "lixianautoyunbiao stop",
+          "group": "离线运镖"
+        }
+      ]
+    },
+    {
+      "id": "task-14",
+      "label": "离线守城",
+      "order": 230,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0202-启动",
+          "label": "启动",
+          "command": "lixianautoshoucheng",
+          "group": "离线守城",
+          "task": {
+            "start": "lixianautoshoucheng",
+            "stop": "lixianautoshoucheng stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0203-停止",
+          "label": "停止",
+          "command": "lixianautoshoucheng stop",
+          "group": "离线守城"
+        }
+      ]
+    },
+    {
+      "id": "task-15",
+      "label": "离线搭救",
+      "order": 240,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0204-启动",
+          "label": "启动",
+          "command": "lixianautodajiu",
+          "group": "离线搭救",
+          "task": {
+            "start": "lixianautodajiu",
+            "stop": "lixianautodajiu stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0205-停止",
+          "label": "停止",
+          "command": "lixianautodajiu stop",
+          "group": "离线搭救"
+        }
+      ]
+    },
+    {
+      "id": "task-16",
+      "label": "离线李靖",
+      "order": 250,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0206-启动",
+          "label": "启动",
+          "command": "lixianautolijing",
+          "group": "离线李靖",
+          "task": {
+            "start": "lixianautolijing",
+            "stop": "lixianautolijing stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0207-停止",
+          "label": "停止",
+          "command": "lixianautolijing stop",
+          "group": "离线李靖"
+        }
+      ]
+    },
+    {
+      "id": "task-17",
+      "label": "离线灭妖",
+      "order": 260,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0208-启动",
+          "label": "启动",
+          "command": "lixianautomieyao",
+          "group": "离线灭妖",
+          "task": {
+            "start": "lixianautomieyao",
+            "stop": "lixianautomieyao stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0209-停止",
+          "label": "停止",
+          "command": "lixianautomieyao stop",
+          "group": "离线灭妖"
+        }
+      ]
+    },
+    {
+      "id": "task-18",
+      "label": "离线如来",
+      "order": 270,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0210-启动",
+          "label": "启动",
+          "command": "lixiannewtask",
+          "group": "离线如来",
+          "task": {
+            "start": "lixiannewtask",
+            "stop": "lixiannewtask stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0211-停止",
+          "label": "停止",
+          "command": "lixiannewtask stop",
+          "group": "离线如来"
+        }
+      ]
+    },
+    {
+      "id": "task-19",
+      "label": "离线十劫难",
+      "order": 280,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0212-启动",
+          "label": "启动",
+          "command": "lixianautoshijienan",
+          "group": "离线十劫难",
+          "task": {
+            "start": "lixianautoshijienan",
+            "stop": "lixianautoshijienan stop"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        },
+        {
+          "id": "legacy-0213-停止",
+          "label": "停止",
+          "command": "lixianautoshijienan stop",
+          "group": "离线十劫难"
+        }
+      ]
+    },
+    {
+      "id": "task-20",
+      "label": "自动修道",
+      "order": 290,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0214-启动",
+          "label": "启动",
+          "command": "xiudao",
+          "group": "自动修道",
+          "task": {
+            "start": "xiudao"
+          },
+          "interactive": true,
+          "popup": {
+            "title": "启动"
+          }
+        }
+      ]
+    },
+    {
+      "id": "tasks",
+      "label": "自动任务",
+      "order": 300,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0215-自动钓鱼停止",
+          "label": "自动钓鱼停止",
+          "command": "diaoyu stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0216-自动寻宝停止",
+          "label": "自动寻宝停止",
+          "command": "autotask stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0217-自动守城停止",
+          "label": "自动守城停止",
+          "command": "autoshoucheng stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0218-自动灭妖停止",
+          "label": "自动灭妖停止",
+          "command": "automieyao stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0219-十劫难停止",
+          "label": "十劫难停止",
+          "command": "autoshijienan stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0220-自动如来停止",
+          "label": "自动如来停止",
+          "command": "autonewtask stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0221-自动李靖停止",
+          "label": "自动李靖停止",
+          "command": "autolijing stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0222-自动搭救停止",
+          "label": "自动搭救停止",
+          "command": "autodajiu stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0223-自动取经停止",
+          "label": "自动取经停止",
+          "command": "autoqujing stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0224-自动大闹天宫停止",
+          "label": "自动大闹天宫停止",
+          "command": "autodntg stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0225-自动运镖停止",
+          "label": "自动运镖停止",
+          "command": "autoyunbiao stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0226-离线运镖停止",
+          "label": "离线运镖停止",
+          "command": "lixianautoyunbiao stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0227-离线守城停止",
+          "label": "离线守城停止",
+          "command": "lixianautoshoucheng stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0228-离线搭救停止",
+          "label": "离线搭救停止",
+          "command": "lixianautodajiu stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0229-离线李靖停止",
+          "label": "离线李靖停止",
+          "command": "lixianautolijing stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0230-离线灭妖停止",
+          "label": "离线灭妖停止",
+          "command": "lixianautomieyao stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0231-离线如来停止",
+          "label": "离线如来停止",
+          "command": "lixiannewtask stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0232-离线十劫难停止",
+          "label": "离线十劫难停止",
+          "command": "lixianautoshijienan stop",
+          "group": "自动任务"
+        },
+        {
+          "id": "legacy-0233-xcs",
+          "label": "xcs",
+          "command": "_ansi_shooter",
+          "group": "自动任务"
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian",
+      "label": "洞天",
+      "order": 310,
+      "visible": true,
+      "collapsed": true,
+      "commands": []
+    },
+    {
+      "id": "xianlv-dongtian-概况",
+      "label": "洞天 / 概况",
+      "order": 320,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0234-查询当前洞天概况",
+          "label": "查询当前洞天概况",
+          "command": "dongtian",
+          "group": "洞天 / 概况"
+        },
+        {
+          "id": "legacy-0235-查阅洞天帮助",
+          "label": "查阅洞天帮助",
+          "command": "help dongtian",
+          "group": "洞天 / 概况"
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-洞天与生产",
+      "label": "洞天 / 洞天与生产",
+      "order": 330,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0236-进入自己的洞天",
+          "label": "进入自己的洞天",
+          "command": "dongtian enter",
+          "group": "洞天 / 洞天与生产",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0237-从洞天内离开",
+          "label": "从洞天内离开",
+          "command": "out",
+          "group": "洞天 / 洞天与生产",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0238-离开洞天福地",
+          "label": "离开洞天福地",
+          "command": "dongtian leave",
+          "group": "洞天 / 洞天与生产",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0239-洞天升级一级",
+          "label": "洞天升级一级",
+          "command": "dongtian upgrade",
+          "group": "洞天 / 洞天与生产",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0240-开关洞天自动升级",
+          "label": "开关洞天自动升级",
+          "command": "dongtian auto",
+          "group": "洞天 / 洞天与生产",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0241-按级数升级洞天",
+          "label": "按级数升级洞天",
+          "command": "dongtian autoup {数量}",
+          "group": "洞天 / 洞天与生产",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "按级数升级洞天",
+            "fields": [
+              {
+                "id": "数量",
+                "label": "数量",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0242-尽量升级洞天",
+          "label": "尽量升级洞天",
+          "command": "dongtian autoup",
+          "group": "洞天 / 洞天与生产",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0243-种植灵草",
+          "label": "种植灵草",
+          "command": "plant",
+          "group": "洞天 / 洞天与生产",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0244-收割灵草",
+          "label": "收割灵草",
+          "command": "harvest",
+          "group": "洞天 / 洞天与生产",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0245-为灵田浇水",
+          "label": "为灵田浇水",
+          "command": "water",
+          "group": "洞天 / 洞天与生产",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0246-洞天炼丹",
+          "label": "洞天炼丹",
+          "command": "liandan",
+          "group": "洞天 / 洞天与生产",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0247-洞天锻造",
+          "label": "洞天锻造",
+          "command": "forge",
+          "group": "洞天 / 洞天与生产",
+          "confirm": true
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-副本与攻略",
+      "label": "洞天 / 副本与攻略",
+      "order": 340,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0248-从洞天进入魔巢",
+          "label": "从洞天进入魔巢",
+          "command": "enter",
+          "group": "洞天 / 副本与攻略",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0249-进入无尽魔巢副本",
+          "label": "进入无尽魔巢副本",
+          "command": "dongtian dungeon",
+          "group": "洞天 / 副本与攻略",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0250-从洞天外直入魔巢",
+          "label": "从洞天外直入魔巢",
+          "command": "dongtian sd",
+          "group": "洞天 / 副本与攻略",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0251-进入洞天暗黑副本",
+          "label": "进入洞天暗黑副本",
+          "command": "dongtian anhei",
+          "group": "洞天 / 副本与攻略",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0252-查看暗黑副本攻略",
+          "label": "查看暗黑副本攻略",
+          "command": "anhei",
+          "group": "洞天 / 副本与攻略",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0253-查阅暗黑副本完整帮助",
+          "label": "查阅暗黑副本完整帮助",
+          "command": "help anhei",
+          "group": "洞天 / 副本与攻略"
+        },
+        {
+          "id": "legacy-0254-进入碧波钓天池",
+          "label": "进入碧波钓天池",
+          "command": "fish",
+          "group": "洞天 / 副本与攻略",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0255-飞往黄山副本",
+          "label": "飞往黄山副本",
+          "command": "fly huangshan",
+          "group": "洞天 / 副本与攻略",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0256-进入灵感塔",
+          "label": "进入灵感塔",
+          "command": "linggt",
+          "group": "洞天 / 副本与攻略",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0257-血魔副本攻略",
+          "label": "血魔副本攻略",
+          "command": "help xuemo",
+          "group": "洞天 / 副本与攻略"
+        },
+        {
+          "id": "legacy-0258-神圣斗士副本攻略",
+          "label": "神圣斗士副本攻略",
+          "command": "help sds",
+          "group": "洞天 / 副本与攻略"
+        },
+        {
+          "id": "legacy-0259-九重天副本攻略",
+          "label": "九重天副本攻略",
+          "command": "help 9sky",
+          "group": "洞天 / 副本与攻略"
+        },
+        {
+          "id": "legacy-0260-灭寇副本攻略",
+          "label": "灭寇副本攻略",
+          "command": "help miekou",
+          "group": "洞天 / 副本与攻略"
+        },
+        {
+          "id": "legacy-0261-万妖攻城攻略",
+          "label": "万妖攻城攻略",
+          "command": "help wanyao",
+          "group": "洞天 / 副本与攻略"
+        },
+        {
+          "id": "legacy-0262-三十六魔窟攻略",
+          "label": "三十六魔窟攻略",
+          "command": "help bosslao",
+          "group": "洞天 / 副本与攻略"
+        },
+        {
+          "id": "legacy-0263-杨公宝藏攻略",
+          "label": "杨公宝藏攻略",
+          "command": "help ygbz",
+          "group": "洞天 / 副本与攻略"
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-自动任务",
+      "label": "洞天 / 自动任务",
+      "order": 350,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0264-启动自动灭妖",
+          "label": "启动自动灭妖",
+          "command": "automieyao",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0265-按轮数自动灭妖",
+          "label": "按轮数自动灭妖",
+          "command": "automieyao {数量}",
+          "group": "洞天 / 自动任务",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "按轮数自动灭妖",
+            "fields": [
+              {
+                "id": "数量",
+                "label": "数量",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0266-查看自动灭妖状态",
+          "label": "查看自动灭妖状态",
+          "command": "automieyao status",
+          "group": "洞天 / 自动任务"
+        },
+        {
+          "id": "legacy-0267-停止自动灭妖",
+          "label": "停止自动灭妖",
+          "command": "automieyao stop",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0268-启动无限轮灭妖",
+          "label": "启动无限轮灭妖",
+          "command": "automieyao 0",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0269-启动自动守城",
+          "label": "启动自动守城",
+          "command": "autoshoucheng",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0270-按轮数自动守城",
+          "label": "按轮数自动守城",
+          "command": "autoshoucheng {数量}",
+          "group": "洞天 / 自动任务",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "按轮数自动守城",
+            "fields": [
+              {
+                "id": "数量",
+                "label": "数量",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0271-查看自动守城状态",
+          "label": "查看自动守城状态",
+          "command": "autoshoucheng status",
+          "group": "洞天 / 自动任务"
+        },
+        {
+          "id": "legacy-0272-停止自动守城",
+          "label": "停止自动守城",
+          "command": "autoshoucheng stop",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0273-启动自动搭救",
+          "label": "启动自动搭救",
+          "command": "autodajiu",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0274-按轮数自动搭救",
+          "label": "按轮数自动搭救",
+          "command": "autodajiu {数量}",
+          "group": "洞天 / 自动任务",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "按轮数自动搭救",
+            "fields": [
+              {
+                "id": "数量",
+                "label": "数量",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0275-查看自动搭救状态",
+          "label": "查看自动搭救状态",
+          "command": "autodajiu status",
+          "group": "洞天 / 自动任务"
+        },
+        {
+          "id": "legacy-0276-停止自动搭救",
+          "label": "停止自动搭救",
+          "command": "autodajiu stop",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0277-启动自动如来",
+          "label": "启动自动如来",
+          "command": "autonewtask",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0278-按轮数自动如来",
+          "label": "按轮数自动如来",
+          "command": "autonewtask {数量}",
+          "group": "洞天 / 自动任务",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "按轮数自动如来",
+            "fields": [
+              {
+                "id": "数量",
+                "label": "数量",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0279-查看自动如来状态",
+          "label": "查看自动如来状态",
+          "command": "autonewtask status",
+          "group": "洞天 / 自动任务"
+        },
+        {
+          "id": "legacy-0280-停止自动如来",
+          "label": "停止自动如来",
+          "command": "autonewtask stop",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0281-启动自动李靖",
+          "label": "启动自动李靖",
+          "command": "autolijing",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0282-按轮数自动李靖",
+          "label": "按轮数自动李靖",
+          "command": "autolijing {数量}",
+          "group": "洞天 / 自动任务",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "按轮数自动李靖",
+            "fields": [
+              {
+                "id": "数量",
+                "label": "数量",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0283-查看自动李靖状态",
+          "label": "查看自动李靖状态",
+          "command": "autolijing status",
+          "group": "洞天 / 自动任务"
+        },
+        {
+          "id": "legacy-0284-停止自动李靖",
+          "label": "停止自动李靖",
+          "command": "autolijing stop",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0285-启动自动钓鱼",
+          "label": "启动自动钓鱼",
+          "command": "autodiaoyu",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0286-按轮数自动钓鱼",
+          "label": "按轮数自动钓鱼",
+          "command": "autodiaoyu {数量}",
+          "group": "洞天 / 自动任务",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "按轮数自动钓鱼",
+            "fields": [
+              {
+                "id": "数量",
+                "label": "数量",
+                "kind": "number",
+                "required": true,
+                "max": 10
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0287-查看自动钓鱼状态",
+          "label": "查看自动钓鱼状态",
+          "command": "autodiaoyu status",
+          "group": "洞天 / 自动任务"
+        },
+        {
+          "id": "legacy-0288-停止自动钓鱼",
+          "label": "停止自动钓鱼",
+          "command": "autodiaoyu stop",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0289-启动自动寻宝",
+          "label": "启动自动寻宝",
+          "command": "autotask",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0290-按轮数自动寻宝",
+          "label": "按轮数自动寻宝",
+          "command": "autotask {数量}",
+          "group": "洞天 / 自动任务",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "按轮数自动寻宝",
+            "fields": [
+              {
+                "id": "数量",
+                "label": "数量",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0291-查看自动寻宝状态",
+          "label": "查看自动寻宝状态",
+          "command": "autotask status",
+          "group": "洞天 / 自动任务"
+        },
+        {
+          "id": "legacy-0292-停止自动寻宝",
+          "label": "停止自动寻宝",
+          "command": "autotask stop",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0293-领取洞天九密任务",
+          "label": "领取洞天九密任务",
+          "command": "dongtian jiumi",
+          "group": "洞天 / 自动任务",
+          "confirm": true
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-灵兽与随从",
+      "label": "洞天 / 灵兽与随从",
+      "order": 360,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0294-查看洞天灵兽",
+          "label": "查看洞天灵兽",
+          "command": "lingshou",
+          "group": "洞天 / 灵兽与随从",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0295-孵化灵兽",
+          "label": "孵化灵兽",
+          "command": "lingshou hatch",
+          "group": "洞天 / 灵兽与随从",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0296-召唤灵兽",
+          "label": "召唤灵兽",
+          "command": "lingshou summon",
+          "group": "洞天 / 灵兽与随从",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0297-收回灵兽",
+          "label": "收回灵兽",
+          "command": "lingshou dismiss",
+          "group": "洞天 / 灵兽与随从",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0298-喂养灵兽",
+          "label": "喂养灵兽",
+          "command": "lingshou feed",
+          "group": "洞天 / 灵兽与随从",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0299-放生灵兽",
+          "label": "放生灵兽",
+          "command": "lingshou release",
+          "group": "洞天 / 灵兽与随从",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0300-招募侍女",
+          "label": "招募侍女",
+          "command": "shinv",
+          "group": "洞天 / 灵兽与随从",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0301-查看侍女状态",
+          "label": "查看侍女状态",
+          "command": "shinv status",
+          "group": "洞天 / 灵兽与随从"
+        },
+        {
+          "id": "legacy-0302-遣散指定序号的侍女",
+          "label": "遣散指定序号的侍女",
+          "command": "shinv diss {数量}",
+          "group": "洞天 / 灵兽与随从",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "遣散指定序号的侍女",
+            "fields": [
+              {
+                "id": "数量",
+                "label": "数量",
+                "kind": "number",
+                "required": true,
+                "max": 3
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0303-查看魔偶状态",
+          "label": "查看魔偶状态",
+          "command": "hpgolem",
+          "group": "洞天 / 灵兽与随从"
+        },
+        {
+          "id": "legacy-0304-查看魔偶技能",
+          "label": "查看魔偶技能",
+          "command": "skgolem",
+          "group": "洞天 / 灵兽与随从"
+        },
+        {
+          "id": "legacy-0305-治疗魔偶",
+          "label": "治疗魔偶",
+          "command": "heal",
+          "group": "洞天 / 灵兽与随从",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0306-向魔偶下令",
+          "label": "向魔偶下令",
+          "command": "order",
+          "group": "洞天 / 灵兽与随从",
+          "confirm": true
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-洪荒与法宝",
+      "label": "洞天 / 洪荒与法宝",
+      "order": 370,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0307-查看洪荒宝物",
+          "label": "查看洪荒宝物",
+          "command": "honglist",
+          "group": "洞天 / 洪荒与法宝"
+        },
+        {
+          "id": "legacy-0308-组合洪荒碎片",
+          "label": "组合洪荒碎片",
+          "command": "zuhe",
+          "group": "洞天 / 洪荒与法宝",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0309-将洪荒宝物装框",
+          "label": "将洪荒宝物装框",
+          "command": "hongzhuang",
+          "group": "洞天 / 洪荒与法宝",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0310-卸下洪荒宝物",
+          "label": "卸下洪荒宝物",
+          "command": "hongxie",
+          "group": "洞天 / 洪荒与法宝",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0311-吞噬升级洪荒宝物",
+          "label": "吞噬升级洪荒宝物",
+          "command": "tunshi",
+          "group": "洞天 / 洪荒与法宝",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0312-查阅洪荒宝物帮助",
+          "label": "查阅洪荒宝物帮助",
+          "command": "help honghuang",
+          "group": "洞天 / 洪荒与法宝"
+        },
+        {
+          "id": "legacy-0313-查看法宝状态",
+          "label": "查看法宝状态",
+          "command": "fabao",
+          "group": "洞天 / 洪荒与法宝"
+        },
+        {
+          "id": "legacy-0314-升级法宝",
+          "label": "升级法宝",
+          "command": "fabao improve",
+          "group": "洞天 / 洪荒与法宝",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0315-祭出法宝释放神通",
+          "label": "祭出法宝释放神通",
+          "command": "fabao ji {目标}",
+          "group": "洞天 / 洪荒与法宝",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "祭出法宝释放神通",
+            "fields": [
+              {
+                "id": "目标",
+                "label": "目标",
+                "kind": "text",
+                "required": false,
+                "catalogKey": "_scene_objects"
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0316-用法宝传送杨公宝藏",
+          "label": "用法宝传送杨公宝藏",
+          "command": "fabao go",
+          "group": "洞天 / 洪荒与法宝",
+          "confirm": true
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-法相与魂环",
+      "label": "洞天 / 法相与魂环",
+      "order": 380,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0317-查看法相状态",
+          "label": "查看法相状态",
+          "command": "faxiang",
+          "group": "洞天 / 法相与魂环"
+        },
+        {
+          "id": "legacy-0318-查看法相图鉴",
+          "label": "查看法相图鉴",
+          "command": "faxiang list",
+          "group": "洞天 / 法相与魂环"
+        },
+        {
+          "id": "legacy-0319-参悟法相",
+          "label": "参悟法相",
+          "command": "faxiang canwu",
+          "group": "洞天 / 法相与魂环",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0320-融入苍穹神铁",
+          "label": "融入苍穹神铁",
+          "command": "faxiang rongru",
+          "group": "洞天 / 法相与魂环",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0321-升级法相神铁",
+          "label": "升级法相神铁",
+          "command": "faxiang upgrade",
+          "group": "洞天 / 法相与魂环",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0322-装备法相",
+          "label": "装备法相",
+          "command": "faxiang equip",
+          "group": "洞天 / 法相与魂环",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0323-卸下法相",
+          "label": "卸下法相",
+          "command": "faxiang unequip",
+          "group": "洞天 / 法相与魂环",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0324-查看魂环状态",
+          "label": "查看魂环状态",
+          "command": "soulring",
+          "group": "洞天 / 法相与魂环"
+        },
+        {
+          "id": "legacy-0325-查看魂环词条",
+          "label": "查看魂环词条",
+          "command": "soulring info",
+          "group": "洞天 / 法相与魂环"
+        },
+        {
+          "id": "legacy-0326-查看魂环图鉴",
+          "label": "查看魂环图鉴",
+          "command": "soulring list",
+          "group": "洞天 / 法相与魂环"
+        },
+        {
+          "id": "legacy-0327-装备魂环",
+          "label": "装备魂环",
+          "command": "soulring equip",
+          "group": "洞天 / 法相与魂环",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0328-卸下魂环",
+          "label": "卸下魂环",
+          "command": "soulring unequip",
+          "group": "洞天 / 法相与魂环",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0329-吞噬升级魂环",
+          "label": "吞噬升级魂环",
+          "command": "soulring devour",
+          "group": "洞天 / 法相与魂环",
+          "confirm": true
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-异火",
+      "label": "洞天 / 异火",
+      "order": 390,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0330-查看异火装备状态",
+          "label": "查看异火装备状态",
+          "command": "yihuo",
+          "group": "洞天 / 异火"
+        },
+        {
+          "id": "legacy-0331-查看异火图鉴",
+          "label": "查看异火图鉴",
+          "command": "yihuo list",
+          "group": "洞天 / 异火"
+        },
+        {
+          "id": "legacy-0332-按编号装备异火",
+          "label": "按编号装备异火",
+          "command": "yihuo equip {ID}",
+          "group": "洞天 / 异火",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "按编号装备异火",
+            "fields": [
+              {
+                "id": "ID",
+                "label": "ID",
+                "kind": "text",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0333-按槽位卸下异火",
+          "label": "按槽位卸下异火",
+          "command": "yihuo unequip {槽位}",
+          "group": "洞天 / 异火",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "按槽位卸下异火",
+            "fields": [
+              {
+                "id": "槽位",
+                "label": "槽位",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0334-槽位a异火吞噬槽位b异火",
+          "label": "槽位A异火吞噬槽位B异火",
+          "command": "yihuo {槽位A} devour {槽位B}",
+          "group": "洞天 / 异火",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "槽位A异火吞噬槽位B异火",
+            "fields": [
+              {
+                "id": "槽位A",
+                "label": "槽位A",
+                "kind": "number",
+                "required": true
+              },
+              {
+                "id": "槽位B",
+                "label": "槽位B",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-武学与修为",
+      "label": "洞天 / 武学与修为",
+      "order": 400,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0335-查看全套技能符文",
+          "label": "查看全套技能符文",
+          "command": "skill_rune",
+          "group": "洞天 / 武学与修为"
+        },
+        {
+          "id": "legacy-0336-查阅技能符文帮助",
+          "label": "查阅技能符文帮助",
+          "command": "skill_rune help",
+          "group": "洞天 / 武学与修为"
+        },
+        {
+          "id": "legacy-0337-查看所选技能的符文",
+          "label": "查看所选技能的符文",
+          "command": "skill_rune {技能名}",
+          "group": "洞天 / 武学与修为",
+          "interactive": true,
+          "popup": {
+            "title": "查看所选技能的符文",
+            "fields": [
+              {
+                "id": "技能名",
+                "label": "技能名",
+                "kind": "text",
+                "required": true,
+                "catalogKey": "skills",
+                "query": "skills"
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0338-查看武学星级与符文加成",
+          "label": "查看武学星级与符文加成",
+          "command": "chskill",
+          "group": "洞天 / 武学与修为"
+        },
+        {
+          "id": "legacy-0339-查看所选武学详情",
+          "label": "查看所选武学详情",
+          "command": "chskill {技能名}",
+          "group": "洞天 / 武学与修为",
+          "interactive": true,
+          "popup": {
+            "title": "查看所选武学详情",
+            "fields": [
+              {
+                "id": "技能名",
+                "label": "技能名",
+                "kind": "text",
+                "required": true,
+                "catalogKey": "skills",
+                "query": "skills"
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0340-打开技能修为系统",
+          "label": "打开技能修为系统",
+          "command": "xiuwei",
+          "group": "洞天 / 武学与修为",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0341-查看修为面板",
+          "label": "查看修为面板",
+          "command": "xw",
+          "group": "洞天 / 武学与修为"
+        },
+        {
+          "id": "legacy-0342-查阅技能修为帮助",
+          "label": "查阅技能修为帮助",
+          "command": "xw help",
+          "group": "洞天 / 武学与修为"
+        },
+        {
+          "id": "legacy-0343-用游戏币兑换修为点",
+          "label": "用游戏币兑换修为点",
+          "command": "xw {数量}",
+          "group": "洞天 / 武学与修为",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "用游戏币兑换修为点",
+            "fields": [
+              {
+                "id": "数量",
+                "label": "数量",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0344-提升所选技能修为",
+          "label": "提升所选技能修为",
+          "command": "xw {技能名}",
+          "group": "洞天 / 武学与修为",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "提升所选技能修为",
+            "fields": [
+              {
+                "id": "技能名",
+                "label": "技能名",
+                "kind": "text",
+                "required": true,
+                "catalogKey": "skills",
+                "query": "skills"
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0345-按次数提升技能修为",
+          "label": "按次数提升技能修为",
+          "command": "xw {技能名} {次数}",
+          "group": "洞天 / 武学与修为",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "按次数提升技能修为",
+            "fields": [
+              {
+                "id": "技能名",
+                "label": "技能名",
+                "kind": "text",
+                "required": true,
+                "catalogKey": "skills",
+                "query": "skills"
+              },
+              {
+                "id": "次数",
+                "label": "次数",
+                "kind": "number",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0346-查看武学意境",
+          "label": "查看武学意境",
+          "command": "yijing",
+          "group": "洞天 / 武学与修为"
+        },
+        {
+          "id": "legacy-0347-在卧房静悟",
+          "label": "在卧房静悟",
+          "command": "jingwu",
+          "group": "洞天 / 武学与修为",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0348-查阅九重静悟帮助",
+          "label": "查阅九重静悟帮助",
+          "command": "help yijing",
+          "group": "洞天 / 武学与修为"
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-修仙与经脉",
+      "label": "洞天 / 修仙与经脉",
+      "order": 410,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0349-启动修仙挂机",
+          "label": "启动修仙挂机",
+          "command": "xiudao",
+          "group": "洞天 / 修仙与经脉",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0350-停止修仙挂机",
+          "label": "停止修仙挂机",
+          "command": "xiudao stop",
+          "group": "洞天 / 修仙与经脉",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0351-渡劫九重道",
+          "label": "渡劫九重道",
+          "command": "dujie",
+          "group": "洞天 / 修仙与经脉",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0352-尝试境界突破",
+          "label": "尝试境界突破",
+          "command": "tribulation",
+          "group": "洞天 / 修仙与经脉",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0353-破境斩六脉",
+          "label": "破境斩六脉",
+          "command": "breakup",
+          "group": "洞天 / 修仙与经脉",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0354-循环修炼六脉",
+          "label": "循环修炼六脉",
+          "command": "breakup loop",
+          "group": "洞天 / 修仙与经脉",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0355-元婴出窍",
+          "label": "元婴出窍",
+          "command": "animaout",
+          "group": "洞天 / 修仙与经脉",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0356-打开肉身修炼",
+          "label": "打开肉身修炼",
+          "command": "roushen",
+          "group": "洞天 / 修仙与经脉",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0357-启动肉身自动任务",
+          "label": "启动肉身自动任务",
+          "command": "roushen autotask",
+          "group": "洞天 / 修仙与经脉",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0358-打开经脉修炼",
+          "label": "打开经脉修炼",
+          "command": "meridian",
+          "group": "洞天 / 修仙与经脉",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0359-查看神通说明",
+          "label": "查看神通说明",
+          "command": "shentong",
+          "group": "洞天 / 修仙与经脉"
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-帮派与福利",
+      "label": "洞天 / 帮派与福利",
+      "order": 420,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0360-查看帮派信息",
+          "label": "查看帮派信息",
+          "command": "bangpai",
+          "group": "洞天 / 帮派与福利"
+        },
+        {
+          "id": "legacy-0361-创建帮派",
+          "label": "创建帮派",
+          "command": "createbangpai",
+          "group": "洞天 / 帮派与福利",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0362-学习帮派武学",
+          "label": "学习帮派武学",
+          "command": "bplearn",
+          "group": "洞天 / 帮派与福利",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0363-练习帮派武学",
+          "label": "练习帮派武学",
+          "command": "bppractice",
+          "group": "洞天 / 帮派与福利",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0364-办理帮派任务",
+          "label": "办理帮派任务",
+          "command": "bptask",
+          "group": "洞天 / 帮派与福利",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0365-查阅帮派帮助",
+          "label": "查阅帮派帮助",
+          "command": "help bangpai",
+          "group": "洞天 / 帮派与福利"
+        },
+        {
+          "id": "legacy-0366-打开公共福利仓库",
+          "label": "打开公共福利仓库",
+          "command": "welfare",
+          "group": "洞天 / 帮派与福利"
+        },
+        {
+          "id": "legacy-0367-查阅公共福利帮助",
+          "label": "查阅公共福利帮助",
+          "command": "welfare help",
+          "group": "洞天 / 帮派与福利"
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-装备与交易",
+      "label": "洞天 / 装备与交易",
+      "order": 430,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0368-检查存档装备",
+          "label": "检查存档装备",
+          "command": "autoloadcheck",
+          "group": "洞天 / 装备与交易"
+        },
+        {
+          "id": "legacy-0369-查看套装镶嵌状态",
+          "label": "查看套装镶嵌状态",
+          "command": "inlay",
+          "group": "洞天 / 装备与交易"
+        },
+        {
+          "id": "legacy-0370-查看套装加成",
+          "label": "查看套装加成",
+          "command": "inlay suit",
+          "group": "洞天 / 装备与交易"
+        },
+        {
+          "id": "legacy-0371-打开线上商城",
+          "label": "打开线上商城",
+          "command": "shop",
+          "group": "洞天 / 装备与交易"
+        },
+        {
+          "id": "legacy-0372-打开彩票系统",
+          "label": "打开彩票系统",
+          "command": "caipiao",
+          "group": "洞天 / 装备与交易",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0373-打开股票交易",
+          "label": "打开股票交易",
+          "command": "stock",
+          "group": "洞天 / 装备与交易",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0374-查看综合排行榜",
+          "label": "查看综合排行榜",
+          "command": "top",
+          "group": "洞天 / 装备与交易"
+        },
+        {
+          "id": "legacy-0375-查看境界排行榜",
+          "label": "查看境界排行榜",
+          "command": "toprealm",
+          "group": "洞天 / 装备与交易"
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-神功与神将",
+      "label": "洞天 / 神功与神将",
+      "order": 440,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0376-打开神功系统",
+          "label": "打开神功系统",
+          "command": "shengong",
+          "group": "洞天 / 神功与神将"
+        },
+        {
+          "id": "legacy-0377-查看神功清单",
+          "label": "查看神功清单",
+          "command": "shengong list",
+          "group": "洞天 / 神功与神将"
+        },
+        {
+          "id": "legacy-0378-按编号查看神功",
+          "label": "按编号查看神功",
+          "command": "shengong info {ID}",
+          "group": "洞天 / 神功与神将",
+          "interactive": true,
+          "popup": {
+            "title": "按编号查看神功",
+            "fields": [
+              {
+                "id": "ID",
+                "label": "ID",
+                "kind": "text",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0379-融合指定神功",
+          "label": "融合指定神功",
+          "command": "shengong fuse {ID}",
+          "group": "洞天 / 神功与神将",
+          "confirm": true,
+          "interactive": true,
+          "popup": {
+            "title": "融合指定神功",
+            "fields": [
+              {
+                "id": "ID",
+                "label": "ID",
+                "kind": "text",
+                "required": true
+              }
+            ]
+          }
+        },
+        {
+          "id": "legacy-0380-打开神将体系",
+          "label": "打开神将体系",
+          "command": "godguard",
+          "group": "洞天 / 神功与神将"
+        },
+        {
+          "id": "legacy-0381-查阅神将体系帮助",
+          "label": "查阅神将体系帮助",
+          "command": "help godguard",
+          "group": "洞天 / 神功与神将"
+        },
+        {
+          "id": "legacy-0382-打开神将酒馆",
+          "label": "打开神将酒馆",
+          "command": "tavernor",
+          "group": "洞天 / 神功与神将"
+        },
+        {
+          "id": "legacy-0383-查看仓库与随身神将",
+          "label": "查看仓库与随身神将",
+          "command": "tavernor list",
+          "group": "洞天 / 神功与神将"
+        },
+        {
+          "id": "legacy-0384-调整神将编队",
+          "label": "调整神将编队",
+          "command": "tavernor carry",
+          "group": "洞天 / 神功与神将",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0385-合成同名神将",
+          "label": "合成同名神将",
+          "command": "tavernor compose",
+          "group": "洞天 / 神功与神将",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0386-开启神将卡",
+          "label": "开启神将卡",
+          "command": "open 神将卡",
+          "group": "洞天 / 神功与神将",
+          "confirm": true
+        }
+      ]
+    },
+    {
+      "id": "xianlv-dongtian-神国",
+      "label": "洞天 / 神国",
+      "order": 450,
+      "visible": true,
+      "collapsed": true,
+      "commands": [
+        {
+          "id": "legacy-0387-查看神国面板",
+          "label": "查看神国面板",
+          "command": "shenguo",
+          "group": "洞天 / 神国"
+        },
+        {
+          "id": "legacy-0388-进入神国大地图",
+          "label": "进入神国大地图",
+          "command": "shenguo enter",
+          "group": "洞天 / 神国",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0389-升级神格",
+          "label": "升级神格",
+          "command": "shenguo upgrade",
+          "group": "洞天 / 神国",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0390-招募神国武将",
+          "label": "招募神国武将",
+          "command": "shenguo recruit",
+          "group": "洞天 / 神国",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0391-发起神国战争",
+          "label": "发起神国战争",
+          "command": "shenguo war",
+          "group": "洞天 / 神国",
+          "confirm": true
+        },
+        {
+          "id": "legacy-0392-打开神国商店",
+          "label": "打开神国商店",
+          "command": "sgshop",
+          "group": "洞天 / 神国"
+        }
+      ]
+    }
+  ],
+  "defaultCommandGroup": "常用",
+  "layout": {
+    "leftPanelWidth": 238,
+    "rightPanelWidth": 300,
+    "showLeftPanel": true,
+    "showRightPanel": true,
+    "showAttributes": true,
+    "showInventory": true,
+    "showChat": true,
+    "showRoom": true,
+    "showQuickCommands": true
+  }
 }
