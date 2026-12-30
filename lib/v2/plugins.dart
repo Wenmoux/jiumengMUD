@@ -88,6 +88,12 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
       _loaded = true;
       await _invokeNoResult('on_load', const []);
     } catch (_) {
+      for (final timer in _timers.values) {
+        timer.cancel();
+      }
+      _timers.clear();
+      _triggers.clear();
+      _aliases.clear();
       _loaded = false;
       _state = null;
       rethrow;
