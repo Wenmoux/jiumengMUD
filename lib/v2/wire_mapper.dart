@@ -513,8 +513,14 @@ class MudProtocolEventMapper {
             kind: MudEventKind.popup,
             source: code,
             text: cleanBody,
-            fields: {'title': code, 'type': 'dialog'},
-            data: {'actions': _popupCommands(cleanBody, separator: r'\$zj#')},
+            fields: {'title': '江湖长卷', 'type': 'page'},
+            data: {
+              'actions': const [
+                {'id': 'page_prev', 'label': '上一页', 'command': 'b'},
+                {'id': 'page_next', 'label': '下一页', 'command': 'n'},
+              ],
+              'cancelCommand': 'q',
+            },
             receivedAt: receivedAt,
           ),
         ];

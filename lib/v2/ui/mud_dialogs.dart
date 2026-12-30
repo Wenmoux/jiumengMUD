@@ -735,6 +735,17 @@ Future<List<MudCommand>> showMudServerPopupDialog(
               ]),
               child: const Text('取消'),
             ),
+          if (!hasConfirmation && popup.cancelCommand != null)
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop([
+                MudCommand(
+                  id: 'popup_cancel',
+                  label: '结束',
+                  command: popup.cancelCommand!,
+                ),
+              ]),
+              child: const Text('结束'),
+            ),
           for (final action in popup.actions)
             OutlinedButton(
               onPressed: () => Navigator.of(ctx).pop([action]),
