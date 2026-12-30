@@ -1092,6 +1092,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             'confirmationOrders': item.confirmationOrders,
             'cancelCommand': item.cancelCommand,
             'quantity': item.quantity,
+            'quantityInitial': item.quantityInitial,
             'fields': [
               for (final field in item.fields)
                 {

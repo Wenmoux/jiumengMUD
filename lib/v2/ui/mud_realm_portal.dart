@@ -66,7 +66,7 @@ class MudRealmPortal extends StatefulWidget {
 class _MudRealmPortalState extends State<MudRealmPortal> {
   MudServerProfile? _selected;
   var _register = false;
-  var _accountCenter = true;
+  var _accountCenter = false;
   var _accountRosterVisible = false;
   var _rememberAccount = false;
   var _revealPasscode = false;
@@ -101,7 +101,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
   @override
   void initState() {
     super.initState();
-    _selected = null;
+    _selected = widget.profiles.isEmpty ? null : widget.profiles.first;
     unawaited(_restoreRememberedAccount());
   }
 
@@ -385,6 +385,18 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
     });
   }
 
+  void _openDirectDirectory() {
+    setState(() {
+      _accountCenter = false;
+      _accountRosterVisible = false;
+      _customFormOpen = false;
+      _register = false;
+      _accountProfiles = const [];
+      _selected = widget.profiles.isEmpty ? null : widget.profiles.first;
+      _error = null;
+    });
+  }
+
   Future<void> _saveCustomProfile({bool enterAfterSave = true}) async {
     final name = _realmName.text.trim();
     final endpoint = _customEndpoint();
@@ -582,6 +594,10 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
           builder: (context, constraints) {
             final narrow = constraints.maxWidth < 820;
             final browser = _buildBrowser(palette);
+            final profile = _selected;
+            final auth = '${profile?.metadata['auth'] ?? ''}'.toLowerCase();
+            final needsZj = auth == 'zj' || profile?.protocol == MudProtocol.zj;
+            final detail = _buildDetail(palette, profile, needsZj);
             if (narrow) {
               return SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
@@ -594,6 +610,8 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
                     ),
                     const SizedBox(height: 12),
                     browser,
+                    const SizedBox(height: 12),
+                    detail,
                   ],
                 ),
               );
@@ -608,11 +626,13 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     const Expanded(
-                      flex: 5,
+                      flex: 4,
                       child: MudEntryCover(wide: true, page: 'custom'),
                     ),
                     const SizedBox(width: 12),
-                    Expanded(flex: 6, child: browser),
+                    Expanded(flex: 5, child: browser),
+                    const SizedBox(width: 12),
+                    Expanded(flex: 4, child: detail),
                   ],
                 ),
               ),
@@ -799,7 +819,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
             ? null
             : () => _accountCenter
                   ? setState(() => _selected = profile)
-                  : unawaited(_openCustomForm(profile)),
+                  : setState(() => _selected = profile),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
           padding: const EdgeInsets.all(12),
@@ -1495,6 +1515,10 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
             alignment: WrapAlignment.spaceBetween,
             spacing: 12,
             children: [
+              TextButton(
+                onPressed: _busy ? null : _openDirectDirectory,
+                child: const Text('内置区服'),
+              ),
               TextButton(
                 onPressed: _busy ? null : _openCustomEntry,
                 child: const Text('自定义区服'),

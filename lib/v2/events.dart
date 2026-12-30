@@ -70,6 +70,7 @@ class MudPopup {
     this.confirmationOrders = const [],
     this.cancelCommand,
     this.quantity = false,
+    this.quantityInitial = 1,
     this.fields = const [],
     this.options = const [],
   });
@@ -82,6 +83,7 @@ class MudPopup {
   final List<String> confirmationOrders;
   final String? cancelCommand;
   final bool quantity;
+  final int quantityInitial;
   final List<MudPopupField> fields;
   final List<MudPopupOption> options;
 }
@@ -269,7 +271,7 @@ class MudSnapshot {
           MudPopup(
             id:
                 event.fields['id'] ??
-                '${event.source}:${event.receivedAt?.microsecondsSinceEpoch ?? target.length}',
+                '${event.source}:${event.receivedAt?.microsecondsSinceEpoch ?? 0}:${target.length}',
             title: event.fields['title'] ?? event.source,
             text: event.fields['text'] ?? event.text,
             kind: event.fields['type'] ?? 'info',
@@ -291,6 +293,8 @@ class MudSnapshot {
                 ? null
                 : '${event.data['cancelCommand']}',
             quantity: event.data['quantity'] == true,
+            quantityInitial:
+                int.tryParse('${event.data['quantityInitial'] ?? 1}') ?? 1,
             fields: _popupFields(event.data['fields']),
             options: _popupOptions(event.data['options']),
           ),

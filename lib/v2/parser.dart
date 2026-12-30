@@ -232,7 +232,12 @@ Map<String, Object?> _ruleData(MudParserRule rule, Map<String, String> fields) {
     final expanded = _expandPopupList(value, fields);
     if (expanded.isNotEmpty) data[key] = expanded;
   }
-  for (final key in const ['confirmationOrders', 'cancelCommand', 'quantity']) {
+  for (final key in const [
+    'confirmationOrders',
+    'cancelCommand',
+    'quantity',
+    'quantityInitial',
+  ]) {
     final value = popup[key] ?? rule.metadata[key];
     if (value != null) data[key] = _expandPopupObject(value, fields);
   }

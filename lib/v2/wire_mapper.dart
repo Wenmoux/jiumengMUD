@@ -286,6 +286,7 @@ class MudProtocolEventMapper {
     DateTime? receivedAt,
   }) {
     final cleanBody = MudAnsiTerminal.stripAnsi(body);
+    final commandBody = _preserveZjMenuMarkers(body);
     final parser = definition.parser;
     final kind = definition.kind == MudEventKind.unknown
         ? switch (parser) {
@@ -310,7 +311,7 @@ class MudProtocolEventMapper {
 
     if (parser == 'commands' || parser == 'shortcuts') {
       final items = _pairCommands(
-        cleanBody,
+        commandBody,
         keyed: definition.keyed,
         separator: definition.separator,
         prefixPattern: definition.bodyPrefixPattern,
@@ -325,7 +326,7 @@ class MudProtocolEventMapper {
       }
     } else if (parser == 'popup' || parser == 'dialog') {
       data['actions'] = _popupCommands(
-        cleanBody,
+        commandBody,
         separator: definition.separator,
         actionSeparator: definition.actionSeparator,
         prefixPattern: definition.bodyPrefixPattern,
@@ -383,6 +384,7 @@ class MudProtocolEventMapper {
     DateTime? receivedAt,
   }) {
     final cleanBody = MudAnsiTerminal.stripAnsi(body);
+    final commandBody = _preserveZjMenuMarkers(body);
     switch (code) {
       case '000':
         return [
@@ -433,7 +435,7 @@ class MudProtocolEventMapper {
             text: '',
             data: {
               'replace': true,
-              'items': _pairCommands(cleanBody, keyed: true),
+              'items': _pairCommands(commandBody, keyed: true),
             },
             receivedAt: receivedAt,
           ),
@@ -569,7 +571,7 @@ class MudProtocolEventMapper {
             source: code,
             text: cleanBody,
             fields: {'title': code, 'type': 'dialog'},
-            data: {'actions': _legacyZjCommands(code, cleanBody)},
+            data: {'actions': _legacyZjCommands(code, commandBody)},
             receivedAt: receivedAt,
           ),
         ];
@@ -592,13 +594,13 @@ class MudProtocolEventMapper {
               source: code,
               text: cleanBody,
               fields: {'title': code, 'type': 'dialog'},
-              data: {'actions': _legacyZjCommands(code, cleanBody)},
+              data: {'actions': _legacyZjCommands(code, commandBody)},
               receivedAt: receivedAt,
             ),
         ];
       case '008':
       case '009':
-        final items = _legacyZjCommands(code, cleanBody);
+        final items = _legacyZjCommands(code, commandBody);
         return [
           MudEvent(
             kind: MudEventKind.shortcuts,
@@ -615,7 +617,7 @@ class MudProtocolEventMapper {
             source: code,
             text: cleanBody,
             fields: {'title': code, 'type': code == '020' ? 'menu' : 'dialog'},
-            data: {'actions': _legacyZjCommands(code, cleanBody)},
+            data: {'actions': _legacyZjCommands(code, commandBody)},
             receivedAt: receivedAt,
           ),
         ];
@@ -1033,11 +1035,8 @@ class MudProtocolEventMapper {
       final pipe = item.indexOf('|');
       if (pipe > 0 && pipe + 1 < item.length) {
         final command = item.substring(pipe + 1).trim();
-        items.add({
-          'id': command,
-          'label': item.substring(0, pipe).trim(),
-          'command': command,
-        });
+        final label = item.substring(0, pipe).trim();
+        items.add(_legacyZjCommandMap(label, command));
         continue;
       }
       final first = item.indexOf(':');
@@ -1049,9 +1048,28 @@ class MudProtocolEventMapper {
           .trim();
       final command = (second < 0 ? key : item.substring(second + 1)).trim();
       if (label.isEmpty || command.isEmpty) continue;
-      items.add({'id': key, 'label': label, 'command': command});
+      items.add(_legacyZjCommandMap(label, command, id: key));
     }
     return items;
+  }
+
+  static Map<String, Object?> _legacyZjCommandMap(
+    String label,
+    String command, {
+    String? id,
+  }) {
+    final menuStart = command.indexOf('\x1b020');
+    if (menuStart < 0) {
+      return {'id': id ?? command, 'label': label, 'command': command};
+    }
+    final parentCommand = command.substring(0, menuStart).trim();
+    final menu = _legacyZjCommands('020', command.substring(menuStart + 4));
+    return {
+      'id': id ?? parentCommand,
+      'label': label,
+      'command': parentCommand,
+      if (menu.isNotEmpty) 'popup': {'title': label, 'actions': menu},
+    };
   }
 
   static bool _isZjStatsBody(String body) {
@@ -1065,6 +1083,7 @@ class MudProtocolEventMapper {
     final parts = payload.split(hasDh ? r'$dh#' : r'$zj#');
     final orders = <String>[];
     String? cancel;
+    var initial = '1';
     var titleParts = <String>[];
     for (final part in parts) {
       if (part.startsWith('ok11.')) {
@@ -1072,7 +1091,8 @@ class MudProtocolEventMapper {
       } else if (part.startsWith('no11.')) {
         cancel = part.substring(5);
       } else if (part.startsWith('numb.')) {
-        continue;
+        final value = part.substring(5).trim();
+        if (RegExp(r'^[1-9]\d*$').hasMatch(value)) initial = value;
       } else {
         titleParts.add(part);
       }
@@ -1080,6 +1100,9 @@ class MudProtocolEventMapper {
     if (!hasDh && parts.length > 1 && orders.isEmpty) {
       orders.add(parts[1]);
       titleParts = [parts.first];
+      if (parts.length > 2 && RegExp(r'^[1-9]\d*$').hasMatch(parts[2])) {
+        initial = parts[2];
+      }
     }
     final title = titleParts
         .join('\n')
@@ -1093,6 +1116,7 @@ class MudProtocolEventMapper {
       'quantity':
           orders.any((order) => order.contains(r'$N')) ||
           parts.any((part) => part.startsWith('numb.')),
+      'quantityInitial': int.tryParse(initial) ?? 1,
       'title': title.isEmpty ? '请确认当前操作' : title,
     };
   }
@@ -1145,6 +1169,12 @@ class MudProtocolEventMapper {
     } on FormatException {
       return body;
     }
+  }
+
+  static String _preserveZjMenuMarkers(String body) {
+    const placeholder = '\uE020';
+    return MudAnsiTerminal.stripAnsi(body.replaceAll('\x1b020', placeholder))
+        .replaceAll(placeholder, '\x1b020');
   }
 
   static String _transformZjValue(String value, String? transform) {
