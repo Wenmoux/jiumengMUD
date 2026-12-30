@@ -1,6 +1,7 @@
 import 'protocol.dart';
 
 Map<String, Object?> encodeMudServerProfile(MudServerProfile profile) => {
+  'schemaVersion': profile.schemaVersion,
   'id': profile.id,
   'name': profile.name,
   'protocol': profile.protocol.name,

@@ -63,6 +63,7 @@ class _MudSessionEntry {
   bool loginChallengeResponseSent = false;
   bool loginVersionAccepted = false;
   bool loginCredentialsSent = false;
+  bool loginVerificationInFlight = false;
   bool loginPasscodeSent = false;
   bool needsCharacterName = false;
   bool ansiAccountSent = false;
@@ -205,22 +206,38 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   Future<void> _registerAccount({
     required String account,
     required String passcode,
-    required String phone,
     required String email,
   }) => _accountService.register(
     account: account,
     passcode: passcode,
-    phone: phone,
     email: email,
   );
 
   MudServerProfile _profileForRealm(MudRealmDirectoryEntry realm) {
     MudServerProfile? template;
+    final realmName = realm.name.trim().toLowerCase();
     for (final profile in _profiles) {
       if (profile.endpoint.host == realm.host &&
           profile.endpoint.port == realm.port) {
         template = profile;
         break;
+      }
+    }
+    if (template == null && realmName.isNotEmpty) {
+      for (final profile in _profiles) {
+        final profileName = profile.name
+            .replaceFirst(
+              RegExp(r'^(?:第)?[一二三四五六七八九十百零〇两0-9]+区[ ·•・.、:：_—-]*'),
+              '',
+            )
+            .trim()
+            .toLowerCase();
+        if (profileName == realmName ||
+            profileName.contains(realmName) ||
+            realmName.contains(profileName)) {
+          template = profile;
+          break;
+        }
       }
     }
     if (template == null) {
@@ -254,6 +271,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       'auth': 'zj',
       'accountRealm': true,
       'realmKey': realm.key,
+      'verification': realm.key,
       'accountEmail': realm.accountEmail ?? '',
     };
     source['id'] = 'account-${realm.host}-${realm.port}-${realm.name}'
@@ -647,12 +665,15 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     entry.loginChallengeResponseSent = false;
     entry.loginVersionAccepted = false;
     entry.loginCredentialsSent = false;
+    entry.loginVerificationInFlight = false;
     entry.loginPasscodeSent = false;
     entry.ansiAccountSent = false;
     entry.ansiPasscodeSent = false;
     entry.needsCharacterName = false;
-    if (entry.profile.protocol != MudProtocol.zj &&
-            entry.profile.protocol != MudProtocol.ansi ||
+    final auth = '${entry.profile.metadata['auth'] ?? ''}'.trim().toLowerCase();
+    if ((entry.profile.protocol != MudProtocol.zj &&
+            entry.profile.protocol != MudProtocol.ansi &&
+            auth != 'zj') ||
         entry.profile.transport == MudTransportKind.simulator) {
       await _sendRealmCredentials(entry, credentials);
     }
@@ -665,7 +686,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       await _handleAnsiLoginFrame(entry, frame, credentials);
       return;
     }
-    if (entry.profile.protocol != MudProtocol.zj) return;
+    final auth = '${entry.profile.metadata['auth'] ?? ''}'.trim().toLowerCase();
+    final isZjLogin = entry.profile.protocol == MudProtocol.zj || auth == 'zj';
+    if (!isZjLogin) return;
     for (final event in frame.events) {
       final control = '${event.data['control'] ?? ''}'.trim();
       if (event.source != '000' || control.isEmpty) continue;
@@ -686,30 +709,42 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     }
     if (entry.loginCredentialsSent) return;
     final text = frame.cleanText.isNotEmpty ? frame.cleanText : frame.text;
-    final challenge = RegExp(r'ver[^:,\r\n]*[:,]\s*(\S+)')
-        .firstMatch(text)
-        ?.group(1);
+    final challenge = RegExp(
+      r'^\s*ver[^:，,\r\n]*[:：，,]\s*(\S+)',
+      caseSensitive: false,
+      multiLine: true,
+    ).firstMatch(text)?.group(1);
     if (!entry.loginChallengeSeen && challenge != null) {
       entry.loginChallengeSeen = true;
-      if (credentials.verify.trim().isEmpty &&
-          entry.profile.metadata['accountRealm'] != true) {
+      final configuredVerification = credentials.verify.trim().isNotEmpty
+          ? credentials.verify.trim()
+          : '${entry.profile.metadata['verification'] ?? entry.profile.metadata['realmKey'] ?? ''}'
+                .trim();
+      if (configuredVerification.isNotEmpty) {
+        await _sendForEntry(entry, configuredVerification);
+        entry.loginChallengeResponseSent = true;
+        return;
+      }
+      if (entry.profile.metadata['accountRealm'] != true) {
         entry.loginVersionAccepted = true;
         await _sendRealmCredentials(entry, credentials);
         return;
       }
+      if (entry.loginVerificationInFlight) return;
+      entry.loginVerificationInFlight = true;
       try {
-        final verification = credentials.verify.trim().isNotEmpty
-            ? credentials.verify.trim()
-            : await _accountService.verifyRealm(
-                host: entry.profile.endpoint.host,
-                port: entry.profile.endpoint.port,
-                challenge: challenge,
-              );
+        final verification = await _accountService.verifyRealm(
+          host: entry.profile.endpoint.host,
+          port: entry.profile.endpoint.port,
+          challenge: challenge,
+        );
         await _sendForEntry(entry, verification);
         entry.loginChallengeResponseSent = true;
       } catch (error) {
         entry.error = '$error';
         _queueRefresh(entry);
+      } finally {
+        entry.loginVerificationInFlight = false;
       }
       return;
     }
@@ -757,20 +792,16 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   ) async {
     if (entry.loginCredentialsSent) return;
     final auth = '${entry.profile.metadata['auth'] ?? ''}'.toLowerCase();
-    if (credentials.register && auth != 'zj') {
+    final isZjLogin = entry.profile.protocol == MudProtocol.zj || auth == 'zj';
+    if (credentials.register && !isZjLogin) {
       await _sendForEntry(entry, 'new');
-    } else if (auth != 'zj' && credentials.verify.trim().isNotEmpty) {
+    } else if (!isZjLogin && credentials.verify.trim().isNotEmpty) {
       await _sendForEntry(entry, credentials.verify.trim());
     } else if (credentials.account.trim().isNotEmpty &&
         credentials.passcode.isNotEmpty) {
-      final realmKey = credentials.realmKey.trim();
-      final accountEmail = credentials.accountEmail.trim();
-      final suffix = realmKey.isEmpty
-          ? '1║1'
-          : '$realmKey║${accountEmail.isEmpty ? '1' : accountEmail}';
       await _sendForEntry(
         entry,
-        '${credentials.account}║${credentials.passcode}║$suffix',
+        '${credentials.account}║${credentials.passcode}║1║1',
       );
     }
     entry.loginCredentialsSent = true;

@@ -7,8 +7,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
-
 class MudAccountService {
   MudAccountService({this.baseUrl = defaultBaseUrl});
 
@@ -22,7 +20,11 @@ class MudAccountService {
     String passcode,
   ) async {
     _validateCredentials(account, passcode);
-    final response = await _request(_realmListUri(account, passcode, 1));
+    final response = await _request(
+      Uri.parse('$baseUrl/login.php'),
+      method: 'POST',
+      form: {'id': account, 'pass': passcode},
+    );
     if (response.statusCode != 200) {
       throw const MudAccountException('账号服务暂不可用');
     }
@@ -41,7 +43,7 @@ class MudAccountService {
             : body.substring(0, body.length.clamp(0, 200)),
       );
     }
-    final realms = parseMudRealmPage(body, trailingEmail: true);
+    final realms = parseMudRealmPage(body);
     if (realms.isEmpty) {
       throw const MudAccountException('账号名录没有有效区服');
     }
@@ -55,7 +57,12 @@ class MudAccountService {
   ) async {
     if (page < 1) throw const MudAccountException('页码无效');
     _validateCredentials(account, passcode);
-    final response = await _request(_realmListUri(account, passcode, page));
+    if (page != 1) throw const MudAccountException('区服名录只有一页');
+    final response = await _request(
+      Uri.parse('$baseUrl/login.php'),
+      method: 'POST',
+      form: {'id': account, 'pass': passcode},
+    );
     if (response.statusCode != 200) {
       throw const MudAccountException('区服名录暂不可用');
     }
@@ -64,7 +71,7 @@ class MudAccountService {
       throw const MudAccountException('区服名录响应过大');
     }
     if (body.contains('最后一页')) throw MudAccountException(body);
-    final realms = parseMudRealmPage(body, trailingEmail: true);
+    final realms = parseMudRealmPage(body);
     if (realms.isEmpty) {
       throw MudAccountException(body.isEmpty ? '区服名录格式错误' : body);
     }
@@ -74,26 +81,18 @@ class MudAccountService {
   Future<void> register({
     required String account,
     required String passcode,
-    required String phone,
     required String email,
   }) async {
     _validateCredentials(account, passcode);
-    if (passcode.length < 6 ||
-        passcode.length > 15 ||
-        !RegExp(r'^\d{11}$').hasMatch(phone) ||
-        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-      throw const MudAccountException('请检查账号、密码、手机号和邮箱');
+    if (passcode.length < 6 || passcode.length > 15 ||
+        (email.isNotEmpty &&
+            !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email))) {
+      throw const MudAccountException('请检查账号、密码和邮箱');
     }
     final response = await _request(
-      Uri.parse('$baseUrl/mobistj/reg.php').replace(
-        queryParameters: {
-          'id': account,
-          'pass': passcode,
-          'phone': phone,
-          'email': email,
-          'key': md5Text('$account$passcode$phone$_salt'),
-        },
-      ),
+      Uri.parse('$baseUrl/reg.php'),
+      method: 'POST',
+      form: {'id': account, 'pass': passcode, if (email.isNotEmpty) 'email': email},
     );
     if (response.statusCode != 200) {
       throw const MudAccountException('注册服务暂不可用');
@@ -103,7 +102,7 @@ class MudAccountService {
     if (body.isEmpty ||
         body.length > 200 ||
         body.contains('<') ||
-        [passcode, phone, email].any(body.contains)) {
+        [passcode, email].any(body.contains)) {
       throw const MudAccountException('注册失败，请检查资料或稍后重试');
     }
     throw MudAccountException(body);
@@ -147,21 +146,6 @@ class MudAccountService {
     return body;
   }
 
-  static String md5Text(String value) {
-    final bytes = value.codeUnits.map((unit) => unit & 0xff).toList();
-    return md5.convert(bytes).toString();
-  }
-
-  Uri _realmListUri(String account, String passcode, int page) =>
-      Uri.parse('$baseUrl/mobistj/loginto.php').replace(
-        queryParameters: {
-          'id': account,
-          'pass': passcode,
-          'key': md5Text('$account$passcode$_salt'),
-          'page': '$page',
-        },
-      );
-
   static void _validateCredentials(String account, String passcode) {
     if (!RegExp(r'^[A-Za-z][A-Za-z0-9]{3,11}$').hasMatch(account) ||
         passcode.isEmpty ||
@@ -171,14 +155,27 @@ class MudAccountService {
     }
   }
 
-  Future<_MudHttpResponse> _request(Uri uri) async {
+  Future<_MudHttpResponse> _request(
+    Uri uri, {
+    String method = 'GET',
+    Map<String, String>? form,
+  }) async {
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10);
     try {
-      final request = await client
-          .getUrl(uri)
+      final request = await (method == 'POST'
+              ? client.postUrl(uri)
+              : client.getUrl(uri))
           .timeout(const Duration(seconds: 10));
       request.followRedirects = false;
+      if (method == 'POST') {
+        request.headers.contentType = ContentType(
+          'application',
+          'x-www-form-urlencoded',
+          charset: 'utf-8',
+        );
+        request.write(Uri(queryParameters: form ?? const {}).query);
+      }
       return await _read(request);
     } finally {
       client.close(force: true);
@@ -234,10 +231,12 @@ List<MudRealmDirectoryEntry> parseMudRealmPage(
   if (!input.startsWith(r'$l#')) return const [];
   final entries = input.substring(3).trim().split('|');
   if (entries.length < 2) return const [];
-  final realmEntries = trailingEmail
+  final hasTrailingEmail = trailingEmail ||
+      (entries.length > 1 && entries.last.split('&').length < 3);
+  final realmEntries = hasTrailingEmail
       ? entries.take(entries.length - 1)
       : entries;
-  final email = trailingEmail ? entries.last.trim() : null;
+  final email = hasTrailingEmail ? entries.last.trim() : null;
   final realms = <MudRealmDirectoryEntry>[];
   for (final raw in realmEntries) {
     final fields = raw.split('&');

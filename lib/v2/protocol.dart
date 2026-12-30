@@ -1136,6 +1136,8 @@ class MudLayoutDefinition {
   }
 }
 
+const mudServerProfileSchemaVersion = 2;
+
 class MudServerProfile {
   const MudServerProfile({
     required this.id,
@@ -1143,6 +1145,7 @@ class MudServerProfile {
     required this.protocol,
     required this.encoding,
     required this.endpoint,
+    this.schemaVersion = mudServerProfileSchemaVersion,
     this.transport = MudTransportKind.tcp,
     this.lineEnding = MudLineEnding.lf,
     this.commands = const [],
@@ -1161,6 +1164,7 @@ class MudServerProfile {
     this.metadata = const {},
   });
 
+  final int schemaVersion;
   final String id;
   final String name;
   final MudProtocol protocol;
@@ -1300,6 +1304,10 @@ class MudServerProfile {
     }
 
     return MudServerProfile(
+      schemaVersion: (() {
+        final version = _integer(json['schemaVersion']);
+        return version < 1 ? 1 : version;
+      })(),
       id: _text(json['id'], 'server'),
       name: _text(json['name'], _text(json['id'], '区服')),
       protocol: mudProtocolFromJson(json['protocol'] ?? json['mode']),

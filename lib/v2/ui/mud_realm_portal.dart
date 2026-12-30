@@ -44,7 +44,6 @@ class MudRealmPortal extends StatefulWidget {
   final Future<void> Function({
     required String account,
     required String passcode,
-    required String phone,
     required String email,
   })
   onAccountRegister;
@@ -86,7 +85,6 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
   final _passcode = TextEditingController();
   final _confirmation = TextEditingController();
   final _verify = TextEditingController();
-  final _phone = TextEditingController();
   final _email = TextEditingController();
   final _realmName = TextEditingController();
   final _host = TextEditingController();
@@ -125,7 +123,6 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
     _passcode.dispose();
     _confirmation.dispose();
     _verify.dispose();
-    _phone.dispose();
     _email.dispose();
     _realmName.dispose();
     _host.dispose();
@@ -237,7 +234,6 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
       await widget.onAccountRegister(
         account: _account.text.trim(),
         passcode: _passcode.text,
-        phone: _phone.text.trim(),
         email: _email.text.trim(),
       );
       if (!mounted) return;
@@ -256,19 +252,18 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
     final account = _account.text.trim();
     final passcode = _passcode.text;
     String? error;
-    if (!RegExp(r'^[A-Za-z][A-Za-z0-9]{3,11}$').hasMatch(account)) {
-      error = '账号须为字母开头的 4–12 位字母或数字。';
+    if (!RegExp(r'^[a-z][a-z0-9]{3,11}$').hasMatch(account)) {
+      error = '账号须为 4–12 位小写字母或数字，且以字母开头。';
     } else if (passcode.isEmpty || passcode.contains(RegExp(r'[║\r\n\x00]'))) {
       error = '请填写有效的密码。';
     } else if (register && (passcode.length < 6 || passcode.length > 15)) {
       error = '注册密码须为 6–15 位。';
     } else if (register && _confirmation.text != passcode) {
       error = '两次输入的密码不一致。';
-    } else if (register && !RegExp(r'^\d{11}$').hasMatch(_phone.text.trim())) {
-      error = '请输入 11 位手机号。';
     } else if (register &&
+        _email.text.trim().isNotEmpty &&
         !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email.text.trim())) {
-      error = '请输入有效的邮箱。';
+      error = '请输入有效的邮箱，或留空。';
     }
     if (error == null) return true;
     setState(() => _error = error);
@@ -1553,9 +1548,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
             const SizedBox(height: 2),
             _entryField('确认密码', _confirmation, palette, obscure: true),
             const SizedBox(height: 12),
-            _entryField('手机号', _phone, palette, hint: '11 位手机号'),
-            const SizedBox(height: 12),
-            _entryField('邮箱', _email, palette, hint: '用于区服验证'),
+            _entryField('邮箱（选填）', _email, palette, hint: '用于账号资料'),
           ],
           if (_error != null) ...[
             const SizedBox(height: 4),

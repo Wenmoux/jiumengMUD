@@ -100,6 +100,19 @@ MudProfileValidationResult validateMudServerProfile(MudServerProfile profile) {
     if (!seen.add(value)) error(path, duplicateMessage);
   }
 
+  if (profile.schemaVersion < mudServerProfileSchemaVersion) {
+    warning(
+      'schemaVersion',
+      '配置来自旧版本，将按兼容规则读取并在保存时升级',
+    );
+  }
+  if (profile.schemaVersion > mudServerProfileSchemaVersion) {
+    error(
+      'schemaVersion',
+      '配置版本 ${profile.schemaVersion} 高于客户端支持的版本 $mudServerProfileSchemaVersion',
+    );
+  }
+
   if (profile.id.trim().isEmpty) error('id', '区服编号不能为空');
   if (profile.name.trim().isEmpty) error('name', '区服名称不能为空');
   final endpointDeferred = profile.metadata['endpointRequired'] == true;
