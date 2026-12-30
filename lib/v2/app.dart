@@ -844,6 +844,13 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       },
       onSettingsChanged: _updateSettings,
       onCheckUpdate: _checkForUpdates,
+      onDownloadUpdate: (info) async {
+        try {
+          return await _updateService.download(info);
+        } catch (error) {
+          return null;
+        }
+      },
       onClearTerminal: () {
         final entry = _activeSession;
         if (entry == null) return;

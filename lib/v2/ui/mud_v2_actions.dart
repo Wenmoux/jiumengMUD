@@ -47,6 +47,7 @@ class MudWorkspaceActions {
     this.onRefreshRemoteToken,
     this.onDisconnectRemoteClients,
     this.onCheckUpdate,
+    this.onDownloadUpdate,
   });
 
   final ValueChanged<String>? onSelectSession;
@@ -84,6 +85,8 @@ class MudWorkspaceActions {
   final Future<MudRemoteAccessInfo?> Function()? onRefreshRemoteToken;
   final Future<void> Function()? onDisconnectRemoteClients;
   final Future<MudUpdateInfo?> Function()? onCheckUpdate;
+  final Future<MudUpdateDownload?> Function(MudUpdateInfo info)?
+  onDownloadUpdate;
 }
 
 class MudRemoteClientStatus {

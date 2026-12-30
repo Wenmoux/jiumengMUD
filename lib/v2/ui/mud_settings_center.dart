@@ -39,6 +39,8 @@ class _MudSettingsCenterPageState extends State<_MudSettingsCenterPage> {
   late MudViewMode _mode;
   MudUpdateInfo? _updateInfo;
   bool _checkingUpdate = false;
+  bool _downloadingUpdate = false;
+  MudUpdateDownload? _downloadedUpdate;
   MudSettingsSection _section = MudSettingsSection.visual;
 
   static const _sections = <(MudSettingsSection, IconData, String)>[
@@ -693,6 +695,12 @@ class _MudSettingsCenterPageState extends State<_MudSettingsCenterPage> {
         : info.available
         ? '发现新版本 ${info.latestVersion}'
         : '当前版本 ${info.currentVersion} 已是最新版本';
+    final updateSha256 = info?.sha256ForPlatform(
+      android: defaultTargetPlatform == TargetPlatform.android,
+    );
+    final updateUrl = info?.urlForPlatform(
+      android: defaultTargetPlatform == TargetPlatform.android,
+    );
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -730,14 +738,27 @@ class _MudSettingsCenterPageState extends State<_MudSettingsCenterPage> {
                   status,
                   style: TextStyle(color: palette.muted, fontSize: 11.5),
                 ),
-                if (info?.downloadSha256 != null) ...[
+                if (updateSha256 != null) ...[
                   const SizedBox(height: 3),
                   Text(
-                    'SHA-256：${info!.downloadSha256}',
+                    'SHA-256：$updateSha256',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: palette.muted,
+                      fontFamily: 'monospace',
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+                if (_downloadedUpdate != null) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    '已下载并校验：${_downloadedUpdate!.filePath}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.secondary,
                       fontFamily: 'monospace',
                       fontSize: 10,
                     ),
@@ -754,11 +775,17 @@ class _MudSettingsCenterPageState extends State<_MudSettingsCenterPage> {
                 onPressed: _checkingUpdate ? null : _checkUpdate,
                 child: Text(_checkingUpdate ? '检查中' : '检查更新'),
               ),
-              if (info?.downloadUrl != null)
+              if (info?.available == true &&
+                  widget.actions.onDownloadUpdate != null)
+                OutlinedButton(
+                  onPressed: _downloadingUpdate ? null : _downloadUpdate,
+                  child: Text(_downloadingUpdate ? '下载中' : '下载更新'),
+                ),
+              if (updateUrl != null)
                 OutlinedButton(
                   onPressed: () {
                     Clipboard.setData(
-                      ClipboardData(text: info!.downloadUrl.toString()),
+                      ClipboardData(text: updateUrl.toString()),
                     );
                     ScaffoldMessenger.of(
                       context,
@@ -783,6 +810,37 @@ class _MudSettingsCenterPageState extends State<_MudSettingsCenterPage> {
       _checkingUpdate = false;
       _updateInfo = result;
     });
+  }
+
+  Future<void> _downloadUpdate() async {
+    final info = _updateInfo;
+    final download = widget.actions.onDownloadUpdate;
+    if (info == null ||
+        !info.available ||
+        download == null ||
+        _downloadingUpdate) {
+      return;
+    }
+    setState(() {
+      _downloadingUpdate = true;
+      _downloadedUpdate = null;
+    });
+    final result = await download(info);
+    if (!mounted) return;
+    setState(() {
+      _downloadingUpdate = false;
+      _downloadedUpdate = result;
+    });
+    if (result == null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('更新文件下载失败，请查看远程更新状态')));
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: result.filePath));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('更新文件已下载并校验，路径已复制：${result.filePath}')),
+    );
   }
 
   Widget _groupTitle(String text, MudChromePalette palette) {

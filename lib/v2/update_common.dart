@@ -36,6 +36,28 @@ class MudUpdateInfo {
 
   String? get downloadSha256 =>
       windowsUrl != null ? windowsSha256 : androidSha256;
+
+  Uri? urlForPlatform({required bool android}) {
+    final preferred = android ? androidUrl : windowsUrl;
+    return preferred ?? (android ? windowsUrl : androidUrl);
+  }
+
+  String? sha256ForPlatform({required bool android}) {
+    final preferred = android ? androidSha256 : windowsSha256;
+    return preferred ?? (android ? windowsSha256 : androidSha256);
+  }
+}
+
+class MudUpdateDownload {
+  const MudUpdateDownload({
+    required this.filePath,
+    required this.sha256,
+    required this.bytes,
+  });
+
+  final String filePath;
+  final String sha256;
+  final int bytes;
 }
 
 const jiumengCurrentVersion = '2.0.0';
@@ -45,6 +67,8 @@ abstract interface class MudUpdateService {
     required Uri manifestUri,
     required String currentVersion,
   });
+
+  Future<MudUpdateDownload> download(MudUpdateInfo info);
 }
 
 int _compareVersions(String left, String right) {

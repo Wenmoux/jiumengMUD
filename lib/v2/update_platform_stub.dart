@@ -18,6 +18,11 @@ class MudUpdateServiceImpl implements MudUpdateService {
       error: '当前平台不支持远程更新检查',
     );
   }
+
+  @override
+  Future<MudUpdateDownload> download(MudUpdateInfo info) async {
+    throw UnsupportedError('当前平台不支持下载更新文件');
+  }
 }
 
 MudUpdateService createMudUpdateService() => MudUpdateServiceImpl();
