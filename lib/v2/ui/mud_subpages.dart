@@ -444,6 +444,85 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
     );
   }
 
+  Future<void> _editProfileJson(MudServerProfile profile) async {
+    final controller = TextEditingController(
+      text: const JsonEncoder.withIndent('  ')
+          .convert(encodeMudServerProfile(profile)),
+    );
+    try {
+      final result = await showDialog<MudServerProfile>(
+        context: context,
+        builder: (ctx) => MudDialogShell(
+          palette: widget.palette,
+          title: '编辑完整区服 JSON · ${profile.name}',
+          icon: Icons.data_object_outlined,
+          maxWidth: 860,
+          content: SizedBox(
+            height: 520,
+            child: TextField(
+              controller: controller,
+              expands: true,
+              maxLines: null,
+              minLines: null,
+              style: TextStyle(
+                color: widget.palette.ink,
+                fontFamily: 'monospace',
+                fontSize: 12,
+                height: 1.45,
+              ),
+              decoration: InputDecoration(
+                hintText: '{\n  "id": "my-mud"\n}',
+                filled: true,
+                fillColor: widget.palette.terminal,
+                border: OutlineInputBorder(
+                  borderSide: BorderSide(color: widget.palette.line),
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: widget.palette.accent,
+                foregroundColor: widget.palette.toolbar,
+              ),
+              onPressed: () {
+                try {
+                  final decoded = jsonDecode(controller.text);
+                  if (decoded is! Map) {
+                    throw const FormatException('区服配置根节点必须是 JSON 对象');
+                  }
+                  final next = MudServerProfile.fromJson(
+                    Map<String, dynamic>.from(decoded),
+                  );
+                  if (next.id.trim().isEmpty || next.name.trim().isEmpty) {
+                    throw const FormatException('区服 id 和 name 不能为空');
+                  }
+                  Navigator.of(ctx).pop(next);
+                } on Object catch (error) {
+                  showMudErrorDialog(
+                    ctx,
+                    palette: widget.palette,
+                    title: '配置 JSON 无效',
+                    message: '$error',
+                  );
+                }
+              },
+              child: const Text('校验并保存'),
+            ),
+          ],
+        ),
+      );
+      if (result != null) widget.actions.onSaveProfile?.call(result);
+    } finally {
+      controller.dispose();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = widget.palette;
@@ -612,6 +691,13 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
                                 ),
                                 onPressed: () => _editProfile(profile),
                                 child: const Text('编辑配置'),
+                              ),
+                              OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(92, 32),
+                                ),
+                                onPressed: () => _editProfileJson(profile),
+                                child: const Text('编辑完整 JSON'),
                               ),
                               OutlinedButton(
                                 style: OutlinedButton.styleFrom(
