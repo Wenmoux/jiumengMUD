@@ -835,9 +835,21 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       await _sendLoginPayload(entry, credentials.verify.trim());
     } else if (credentials.account.trim().isNotEmpty &&
         credentials.passcode.isNotEmpty) {
+      final fields = <String>[
+        credentials.account.trim(),
+        credentials.passcode,
+      ];
+      if (isZjLogin) {
+        final realmKey = credentials.realmKey.trim();
+        fields.add(realmKey.isEmpty ? '1' : realmKey);
+        final accountEmail = credentials.accountEmail.trim();
+        if (accountEmail.isNotEmpty) fields.add(accountEmail);
+      } else {
+        fields.addAll(['1', '1']);
+      }
       await _sendLoginPayload(
         entry,
-        '${credentials.account}║${credentials.passcode}║1║1',
+        fields.join('║'),
       );
     }
     entry.loginCredentialsSent = true;
