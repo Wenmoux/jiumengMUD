@@ -66,7 +66,10 @@ class MudProtocolEventMapper {
           kind: MudEventKind.room,
           source: code,
           text: '',
-          data: {'entities': [data], 'replaceObjects': false},
+          data: {
+            'entities': [data],
+            'replaceObjects': false,
+          },
           receivedAt: receivedAt,
         ),
       ];
@@ -472,10 +475,7 @@ class MudProtocolEventMapper {
             kind: MudEventKind.room,
             source: code,
             text: cleanBody,
-            data: {
-              'map': cleanBody,
-              'mapData': _parseMapPayload(cleanBody),
-            },
+            data: {'map': cleanBody, 'mapData': _parseMapPayload(cleanBody)},
             receivedAt: receivedAt,
           ),
         ];
@@ -552,7 +552,11 @@ class MudProtocolEventMapper {
             data: {
               'actions': _popupCommands(
                 cleanBody,
-                separator: code == '020' ? r'\$z2#' : r'\$zj#',
+                separator: code == '020'
+                    ? r'\$z2#'
+                    : (code == '008' || code == '009'
+                          ? r'\$(?:zj|z2)#'
+                          : r'\$zj#'),
               ),
             },
             receivedAt: receivedAt,
@@ -776,7 +780,90 @@ class MudProtocolEventMapper {
     } on FormatException {
       // 文本地图保留原文，GPS 层仍可依据房间和出口逐步建图。
     }
+    final regionMap = _parseTextRegionMap(trimmed);
+    if (regionMap != null) return regionMap;
     return {'text': trimmed};
+  }
+
+  /// 解析旧 ZJ 服返回的 ANSI 区域地图。
+  ///
+  /// 旧服地图使用房名与连线字符排版，没有稳定的 JSON 外壳。这里保留
+  /// 房名、网格坐标和可证明的相邻连线，后续 GPS 仍可继续合并实时房间数据。
+  static Map<String, Object?>? _parseTextRegionMap(String source) {
+    final lines = source.replaceAll(r'$br#', '\n').split(RegExp(r'\r?\n'));
+    final heading = lines.indexWhere(
+      (line) =>
+          RegExp(r'即时地图显示|实时地图显示|即时地图v[\d.]+.*地图大小')
+              .hasMatch(MudAnsiTerminal.stripAnsi(line)),
+    );
+    if (heading < 0 || heading + 1 >= lines.length) return null;
+
+    const connectors = '—─━－-|｜│┃|／/\\↑↓←→↖↗↘↙';
+    bool isConnector(String value) => connectors.contains(value);
+    bool isSpace(String value) => value == ' ' || value == '\u3000';
+
+    final rooms = <Map<String, Object?>>[];
+    final glyphs = <(int, int, String)>[];
+    final roomByPosition = <String, int>{};
+    final maxRows = RegExp(r'地图大小[：:]\s*(\d+)\/(\d+)')
+        .firstMatch(MudAnsiTerminal.stripAnsi(lines[heading]));
+    final rowLimit = maxRows == null
+        ? lines.length - heading - 1
+        : (int.tryParse(maxRows.group(2) ?? '') ?? 0) * 2 + 1;
+
+    for (
+      var row = 0;
+      row < rowLimit && heading + 1 + row < lines.length;
+      row++
+    ) {
+      final line = MudAnsiTerminal.stripAnsi(lines[heading + 1 + row]);
+      if (RegExp(r'^(?:提示|说明|>\s*=?未完继续)').hasMatch(line.trim())) break;
+      var column = 0;
+      while (column < line.length) {
+        final rune = line.substring(column, column + 1);
+        if (isSpace(rune)) {
+          column++;
+          continue;
+        }
+        if (isConnector(rune)) {
+          glyphs.add((column, row, rune));
+          column++;
+          continue;
+        }
+        final start = column;
+        while (column < line.length) {
+          final next = line.substring(column, column + 1);
+          if (isSpace(next) || isConnector(next)) break;
+          column++;
+        }
+        final name = line.substring(start, column).trim();
+        if (name.isEmpty) continue;
+        final index = rooms.length;
+        rooms.add({'id': 'zj-map-$index', 'name': name, 'x': start, 'y': row});
+        roomByPosition['$start,$row'] = index;
+        if (rooms.length >= 600) return null;
+      }
+    }
+    if (rooms.length < 2) return null;
+
+    final edges = <Map<String, Object?>>[];
+    for (final glyph in glyphs) {
+      final (x, y, value) = glyph;
+      final diagonal = '／/\\↖↗↘↙'.contains(value);
+      final horizontal = '—─━－-|←→'.contains(value);
+      final dx = horizontal || diagonal ? 1 : 0;
+      final dy = horizontal ? 0 : 1;
+      final first = roomByPosition['${x - dx},${y - dy}'];
+      final second = roomByPosition['${x + dx},${y + dy}'];
+      if (first == null || second == null || first == second) continue;
+      edges.add({
+        'from': rooms[first]['id'],
+        'to': rooms[second]['id'],
+        'direction': value,
+      });
+    }
+    if (edges.isEmpty) return null;
+    return {'rooms': rooms, 'edges': edges, 'text': source};
   }
 
   static Map<String, Object?> _parseObjectHp(String body) {
@@ -795,9 +882,8 @@ class MudProtocolEventMapper {
     } on FormatException {
       // 旧 ZJ 服常用对象代号:当前/上限或对象名:当前/上限。
     }
-    final match = RegExp(
-      r'^\s*([^:：=]+)\s*[:：=]\s*(\d+)\s*(?:/|／)\s*(\d+)\s*$',
-    ).firstMatch(trimmed);
+    final match = RegExp(r'^\s*([^:：=]+)\s*[:：=]\s*(\d+)\s*(?:/|／)\s*(\d+)\s*$')
+        .firstMatch(trimmed);
     if (match != null) {
       return {
         'id': match.group(1)!.trim(),

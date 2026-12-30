@@ -1062,7 +1062,31 @@ List<MudCommand> _mergedNativeCommands(
 
   if (settings.showServerMenu) addAll(snapshot.quickCommands);
   if (profile != null) addAll(profile.commands);
+  // commandGroups.commands 是配置文件允许使用的完整命令来源。
+  // 旧配置通常同时填写 commands，因此按 id 去重即可兼容两种写法。
+  if (profile != null) {
+    for (final group in profile.commandGroups) {
+      addAll(
+        group.commands.map((command) {
+          if (command.group.trim().isNotEmpty && command.group != '常用') {
+            return command;
+          }
+          return command.copyWith(group: group.label);
+        }),
+      );
+    }
+  }
   addAll(settings.customCommands);
+  for (final group in settings.customCommandGroups) {
+    addAll(
+      group.commands.map((command) {
+        if (command.group.trim().isNotEmpty && command.group != '常用') {
+          return command;
+        }
+        return command.copyWith(group: group.label);
+      }),
+    );
+  }
   return commands;
 }
 

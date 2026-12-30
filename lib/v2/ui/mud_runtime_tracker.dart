@@ -13,6 +13,7 @@ import '../events.dart';
 import '../protocol.dart';
 import '../regex.dart';
 import '../session.dart';
+import '../gps_v4.dart';
 import 'mud_ui_models.dart';
 
 class _CachedTrackerPattern {
@@ -29,7 +30,10 @@ class MudSessionRuntimeTracker {
     required this.sendCommand,
     this.onUpdated,
     List<MudRobotPlan> robots = const [],
-  }) : _rules = List<MudAutomationRule>.from(profile.automations),
+    MudV4GpsMap? v4Map,
+    String? v4MapSource,
+  }) : _v4Map = v4Map ?? _decodeV4Map(v4MapSource),
+       _rules = List<MudAutomationRule>.from(profile.automations),
        _plugins = [
          for (final def in profile.plugins)
            MudPluginRecord(
@@ -47,6 +51,7 @@ class MudSessionRuntimeTracker {
   final Future<void> Function(String command) sendCommand;
   final VoidCallback? onUpdated;
 
+  MudV4GpsMap? _v4Map;
   final List<String> _commandHistory = [];
   final List<MudAutomationRule> _rules;
   final Map<String, int> _triggerHits = {};
@@ -80,6 +85,17 @@ class MudSessionRuntimeTracker {
   MudSessionRuntimeView? _viewCache;
   bool _notificationQueued = false;
   bool _disposed = false;
+  bool _v4NodesInstalled = false;
+
+  static MudV4GpsMap? _decodeV4Map(String? source) {
+    final value = source?.trim() ?? '';
+    if (value.isEmpty) return null;
+    try {
+      return MudV4GpsMap.decode(value);
+    } on Object {
+      return null;
+    }
+  }
 
   List<MudAutomationRule> get rules => UnmodifiableListView(_rules);
 
@@ -510,8 +526,18 @@ class MudSessionRuntimeTracker {
   void _updateGpsFromSnapshot(MudSnapshot snapshot) {
     final room = snapshot.room;
     if (room == null || (room.id.isEmpty && room.name.isEmpty)) return;
-    final roomId = room.id.isNotEmpty ? room.id : room.name;
-    final roomName = room.name.isNotEmpty ? room.name : room.id;
+    _installV4Nodes();
+    final v4Room =
+        _v4Map?.rooms[room.id] ??
+        _v4Map?.locate(
+          name: room.name.isNotEmpty ? room.name : room.id,
+          area: '',
+          description: room.description,
+          exits: room.exits,
+        );
+    final roomId = v4Room?.id ?? (room.id.isNotEmpty ? room.id : room.name);
+    final roomName =
+        v4Room?.name ?? (room.name.isNotEmpty ? room.name : room.id);
 
     final existing = _gpsNodes[roomId];
     var x = existing?.x ?? 0;
@@ -578,6 +604,19 @@ class MudSessionRuntimeTracker {
   }
 
   void _updateGpsFromMap(Map<String, Object?> map) {
+    final embedded = _decodeEmbeddedV4Map(map);
+    if (embedded != null) {
+      _v4Map = embedded;
+      _v4NodesInstalled = false;
+      _installV4Nodes();
+      final current = '${map['current'] ?? map['currentRoom'] ?? ''}'.trim();
+      _gps = _gps.copyWith(
+        nodes: UnmodifiableMapView(Map<String, MudGpsNode>.from(_gpsNodes)),
+        currentRoomId: current.isEmpty ? _gps.currentRoomId : current,
+        statusText: current.isEmpty ? _gps.statusText : '已定位',
+      );
+      return;
+    }
     final rawRooms = map['rooms'] ?? map['nodes'];
     if (rawRooms is! List) return;
     final rooms = <String, Map<String, Object?>>{};
@@ -602,7 +641,8 @@ class MudSessionRuntimeTracker {
       } else if (rawExits is List) {
         for (final exit in rawExits) {
           if (exit is Map) {
-            final direction = '${exit['direction'] ?? exit['key'] ?? ''}'.trim();
+            final direction = '${exit['direction'] ?? exit['key'] ?? ''}'
+                .trim();
             final target = '${exit['to'] ?? exit['target'] ?? ''}'.trim();
             if (direction.isNotEmpty) exits[direction.toLowerCase()] = target;
           }
@@ -651,6 +691,7 @@ class MudSessionRuntimeTracker {
   }
 
   void navigateToRoom(String targetId) {
+    _installV4Nodes();
     final startId = _gps.currentRoomId;
     if (startId == null || !_gpsNodes.containsKey(targetId)) {
       addLog(
@@ -662,7 +703,9 @@ class MudSessionRuntimeTracker {
       return;
     }
     if (startId == targetId) return;
-    final path = _bfsRoute(startId, targetId);
+    final path =
+        _v4Map?.routeCommands(startId, targetId) ??
+        _bfsRoute(startId, targetId);
     if (path.isEmpty) {
       addLog(MudLogCategory.system, 'GPS', '暂无从当前房间到目标的已记录路线', isError: true);
       return;
@@ -711,6 +754,50 @@ class MudSessionRuntimeTracker {
       }
     }
     return const [];
+  }
+
+  void _installV4Nodes() {
+    final atlas = _v4Map;
+    if (atlas == null || _v4NodesInstalled) return;
+    _v4NodesInstalled = true;
+    for (final node in atlas.nodes().values) {
+      final existing = _gpsNodes[node.id];
+      _gpsNodes[node.id] = MudGpsNode(
+        id: node.id,
+        name: node.name,
+        area: node.area,
+        exits: {...node.exits, ...?existing?.exits},
+        x: node.x,
+        y: node.y,
+        tags: node.tags,
+      );
+    }
+  }
+
+  static MudV4GpsMap? _decodeEmbeddedV4Map(Map<String, Object?> map) {
+    final source = map['v4Source'];
+    if (source is String && source.trim().isNotEmpty) {
+      return _decodeV4Map(source);
+    }
+    final raw = map['v4'] ?? map['gpsV4'];
+    if (raw is Map) {
+      try {
+        return MudV4GpsMap.fromJson(
+          raw.map((key, value) => MapEntry('$key', value)),
+        );
+      } on Object {
+        return null;
+      }
+    }
+    final format = '${map['format'] ?? ''}'.trim();
+    if (format.startsWith('jiumeng-gps/') || format == 'jiumeng-map/1') {
+      try {
+        return MudV4GpsMap.fromJson(map);
+      } on Object {
+        return null;
+      }
+    }
+    return null;
   }
 
   List<MudCommand> _extractSceneActions(MudSnapshot snapshot) {

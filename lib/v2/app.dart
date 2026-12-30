@@ -14,6 +14,7 @@ import 'automation.dart';
 import 'catalog.dart';
 import 'diagnostics.dart';
 import 'events.dart';
+import 'gps_v4.dart';
 import 'plugins.dart';
 import 'profile_store.dart';
 import 'profile_validator.dart';
@@ -82,6 +83,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   late final MudUpdateService _updateService;
   List<MudServerProfile> _profiles = const [];
   final _sessions = <String, _MudSessionEntry>{};
+  final _gpsV4MapCache = <String, Future<MudV4GpsMap?>>{};
   final _pendingRealmCredentials = <String, MudRealmCredentials>{};
   StreamSubscription<MudRemoteAccessInfo?>? _remoteChanges;
   String? _activeSessionId;
@@ -181,6 +183,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     final sessionId = _newSessionId(profile.id);
     final engine = MudSessionEngine(profile);
     engine.diagnosticsEnabled = false;
+    final v4Map = await _loadV4GpsMap(profile);
     final savedRobots = await loadMudUserRobots(profile.id);
     late final _MudSessionEntry entry;
     final tracker =
@@ -190,6 +193,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           sendCommand: (cmd) => _sendForEntry(entry, cmd),
           onUpdated: () => _queueRefresh(entry),
           robots: savedRobots,
+          v4Map: v4Map,
         )..configureLimits(
           maxLogs: _settings.logRetentionLimit,
           maxHistory: _settings.commandHistoryLimit,
@@ -310,6 +314,26 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     automation.start();
     await _loadPlugins(profile, entry);
     _activateSession(sessionId, preserveUserMode: true);
+  }
+
+  Future<MudV4GpsMap?> _loadV4GpsMap(MudServerProfile profile) {
+    return _gpsV4MapCache.putIfAbsent(profile.id, () async {
+      try {
+        final asset = '${profile.metadata['gpsV4Asset'] ?? ''}'.trim();
+        final inline = profile.metadata['gpsV4'];
+        final source = asset.isNotEmpty
+            ? await rootBundle.loadString(asset)
+            : inline is Map
+            ? jsonEncode(inline)
+            : inline is String
+            ? inline
+            : '';
+        if (source.trim().isEmpty) return null;
+        return MudV4GpsMap.decode(source);
+      } on Object {
+        return null;
+      }
+    });
   }
 
   String _newSessionId(String profileId) {
