@@ -77,6 +77,7 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
   final MudPluginDefinition definition;
   final MudPluginHost host;
   final _timers = <int, Timer>{};
+  final _legacyTimers = <String, Timer>{};
   final _triggers = <String, _MudPluginRule>{};
   final _aliases = <String, _MudPluginRule>{};
   LuaState? _state;
@@ -96,7 +97,7 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
     try {
       state.openLibs();
       _registerHostFunctions(state);
-      final loadStatus = state.loadString(source);
+      final loadStatus = state.loadString(_normalizeLuaSource(source));
       _throwIfLuaFailed(state, loadStatus);
       final runStatus = await state.pCallAsync(0, 0, 0);
       _throwIfLuaFailed(state, runStatus);
@@ -106,7 +107,11 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
       for (final timer in _timers.values) {
         timer.cancel();
       }
+      for (final timer in _legacyTimers.values) {
+        timer.cancel();
+      }
       _timers.clear();
+      _legacyTimers.clear();
       _triggers.clear();
       _aliases.clear();
       _loaded = false;
@@ -119,6 +124,7 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
   Future<void> onFrame(MudFrame frame) {
     return _enqueue(() async {
       if (!_loaded) return;
+      await _invokeLegacyReceive(frame.cleanText, frame.text);
       await _runRules(_triggers, frame.cleanText);
       await _invokeNoResult(definition.entry, [
         (state) => state.pushString(frame.cleanText),
@@ -133,6 +139,7 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
   Future<bool> interceptCommand(String command) {
     return _enqueueResult(() async {
       if (!_loaded) return false;
+      if (await _invokeLegacySend(command)) return true;
       if (await _runRules(_aliases, command)) return true;
       return _invokeBoolean('on_command', [
         (state) => state.pushString(command),
@@ -147,7 +154,11 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
     for (final timer in _timers.values) {
       timer.cancel();
     }
+    for (final timer in _legacyTimers.values) {
+      timer.cancel();
+    }
     _timers.clear();
+    _legacyTimers.clear();
     _triggers.clear();
     _aliases.clear();
     await _tail;
@@ -308,8 +319,199 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
     });
     state.setGlobal('mud_timer_cancel');
 
+    // Legacy LordStar/Jiumeng Lua globals. They share the current session
+    // host with the v2 API and remain isolated per plugin runtime.
+    state.pushDartFunction((lua) {
+      final command = _legacyCommand(lua.checkString(1));
+      _scheduleLegacyCommand(command);
+      return 0;
+    });
+    state.setGlobal('Run');
+    state.pushDartFunction((lua) {
+      final command = _legacyCommand(lua.checkString(1));
+      _scheduleLegacyCommand(command);
+      return 0;
+    });
+    state.setGlobal('Send');
+    state.pushDartFunction((lua) {
+      final message = lua.checkString(1) ?? '';
+      if (message.isNotEmpty) host.notice(message);
+      return 0;
+    });
+    state.setGlobal('Note');
+    state.pushDartFunction((lua) {
+      final message = lua.checkString(1) ?? '';
+      if (message.isNotEmpty) host.notice(message);
+      return 0;
+    });
+    state.setGlobal('Print');
+    state.pushDartFunction((lua) {
+      final key = lua.checkString(1) ?? '';
+      final configured = definition.cfg[key];
+      final value = configured ?? host.readValue(key);
+      if (value == null) {
+        lua.pushNil();
+      } else {
+        lua.pushString('$value');
+      }
+      return 1;
+    });
+    state.setGlobal('GetVar');
+    state.pushDartFunction((lua) {
+      final key = lua.checkString(1) ?? '';
+      final value = lua.checkString(2) ?? '';
+      if (key.trim().isNotEmpty) {
+        host.writeValue?.call(key, value, type: 'text', scope: 'session');
+      }
+      return 0;
+    });
+    state.setGlobal('SetVar');
+    state.pushDartFunction((lua) {
+      final name = lua.checkString(1)?.trim() ?? '';
+      final timer = name.isEmpty ? null : _legacyTimers.remove(name);
+      timer?.cancel();
+      lua.pushBoolean(timer != null);
+      return 1;
+    });
+    state.setGlobal('DelTimer');
+    state.pushDartFunction((lua) {
+      final name = lua.checkString(1)?.trim() ?? '';
+      final command = lua.checkString(2)?.trim() ?? '';
+      final delay = lua.checkInteger(3) ?? 0;
+      final repetitions = lua.checkInteger(4) ?? 1;
+      if (name.isEmpty || command.isEmpty || delay <= 0) {
+        lua.pushBoolean(false);
+        return 1;
+      }
+      _armLegacyTimer(name, command, delay, repetitions);
+      lua.pushBoolean(true);
+      return 1;
+    });
+    state.setGlobal('AddTimer');
+
     state.newTable();
     state.setGlobal(_timerTable);
+  }
+
+  String _legacyCommand(String? value) {
+    var command = value?.trim() ?? '';
+    while (command.endsWith('\n') || command.endsWith('\r')) {
+      command = command.substring(0, command.length - 1).trimRight();
+    }
+    return command;
+  }
+
+  void _scheduleLegacyCommand(String command) {
+    if (command.isEmpty) return;
+    unawaited(
+      host.sendCommand(command).catchError((error) {
+        host.notice('插件 ${definition.name} 发送失败：$error');
+      }),
+    );
+  }
+
+  String _normalizeLuaSource(String source) {
+    // lua_dardo_plus accepts the Lua numeric escape semantically, but its
+    // lexer performs arithmetic on a Dart String for escapes such as \\27.
+    // Materializing the byte keeps old ANSI-cleaning scripts loadable without
+    // changing their resulting Lua string values.
+    var normalized = source.replaceAllMapped(RegExp(r'\\([0-9]{1,3})'), (
+      match,
+    ) {
+      final value = int.tryParse(match.group(1)!) ?? 0;
+      return value <= 255 ? String.fromCharCode(value) : match.group(0)!;
+    });
+    normalized = normalized
+        .replaceAll(
+          'return v:gsub("^%s+", ""):gsub("%s+\$", "")',
+          'if v == "" then return "" end\n  return v:gsub("^%s+", ""):gsub("%s+\$", "")',
+        )
+        .replaceAll(
+          'return value:gsub("^%s+", ""):gsub("%s+\$", "")',
+          'if value == "" then return "" end\n  return value:gsub("^%s+", ""):gsub("%s+\$", "")',
+        );
+    return '''
+do
+  local __mud_gsub = string.gsub
+  string.gsub = function(value, pattern, replacement, count)
+    if value == "" then return "", 0 end
+    return __mud_gsub(value, pattern, replacement, count)
+  end
+end
+$normalized''';
+  }
+
+  void _armLegacyTimer(
+    String name,
+    String command,
+    int delayMilliseconds,
+    int repetitions,
+  ) {
+    _legacyTimers.remove(name)?.cancel();
+    var remaining = repetitions;
+    final delay = Duration(milliseconds: delayMilliseconds.clamp(1, 86400000));
+
+    void schedule() {
+      _legacyTimers[name] = Timer(delay, () async {
+        if (_disposed || !_loaded) {
+          _legacyTimers.remove(name);
+          return;
+        }
+        await _enqueue(() => _invokeLegacyTimer(command));
+        if (repetitions > 0 && --remaining <= 0) {
+          _legacyTimers.remove(name);
+          return;
+        }
+        if (!_disposed && _loaded && _legacyTimers.containsKey(name)) {
+          schedule();
+        }
+      });
+    }
+
+    schedule();
+  }
+
+  Future<void> _invokeLegacyTimer(String command) async {
+    final match = RegExp(
+      r'^\s*gv=%%(?:[\w\u3400-\u9fff]+::)?([A-Za-z_][A-Za-z0-9_.]*)\(\)\s*$|^\s*%%(?:[\w\u3400-\u9fff]+::)?([A-Za-z_][A-Za-z0-9_.]*)\(\)\s*$|^\s*([A-Za-z_][A-Za-z0-9_.]*)\(\)\s*$',
+    ).firstMatch(command);
+    if (match == null) {
+      host.notice('插件 ${definition.name} 的旧式计时器命令不支持：$command');
+      return;
+    }
+    await _invokeNoResult(
+      match.group(1) ?? match.group(2) ?? match.group(3)!,
+      const [],
+    );
+  }
+
+  Future<void> _invokeLegacyReceive(String visible, String raw) async {
+    await _invokeNoResult('OnReceive', [
+      (state) => state.pushString(visible),
+      (state) => state.pushString(raw),
+    ]);
+  }
+
+  Future<bool> _invokeLegacySend(String command) async {
+    final state = _state;
+    if (state == null || !_loaded) return false;
+    final base = state.getTop();
+    try {
+      state.getGlobal('OnSend');
+      if (!state.isFunction(-1)) return false;
+      state.pushString(command);
+      final status = await state.pCallAsync(1, 1, 0);
+      _throwIfLuaFailed(state, status);
+      if (state.type(-1) == LuaType.luaNumber) {
+        return state.toInteger(-1) == 0;
+      }
+      if (state.type(-1) == LuaType.luaBoolean) {
+        return !state.toBoolean(-1);
+      }
+      return false;
+    } finally {
+      state.setTop(base);
+    }
   }
 
   String _readPluginValue(String key) {
@@ -549,8 +751,12 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
 
   void _throwIfLuaFailed(LuaState state, ThreadStatus status) {
     if (status == ThreadStatus.luaOk) return;
-    final message = state.toString2(-1) ?? 'Lua 调用失败';
-    state.pop(1);
+    String message = 'Lua 调用失败';
+    try {
+      message = state.toString2(-1) ?? message;
+    } on Object {
+      // Some lua_dardo_plus error paths leave no value on the stack.
+    }
     throw StateError(message);
   }
 }

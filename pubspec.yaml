@@ -25,3 +25,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/ansi-adapters/
+    - assets/ink-mountains-fan-kuan.jpg

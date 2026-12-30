@@ -384,6 +384,16 @@ class MudProtocolEventMapper {
   }) {
     final cleanBody = MudAnsiTerminal.stripAnsi(body);
     switch (code) {
+      case '000':
+        return [
+          MudEvent(
+            kind: MudEventKind.unknown,
+            source: code,
+            text: cleanBody,
+            data: {'control': cleanBody.trim()},
+            receivedAt: receivedAt,
+          ),
+        ];
       case '002':
         return [
           MudEvent(
@@ -539,9 +549,65 @@ class MudProtocolEventMapper {
           ),
         ];
       case '001':
+        final fields = _isZjStatsBody(cleanBody)
+            ? _zjStats(cleanBody)
+            : const <String, String>{};
+        if (fields.isNotEmpty) {
+          return [
+            MudEvent(
+              kind: MudEventKind.status,
+              source: code,
+              text: cleanBody,
+              fields: fields,
+              receivedAt: receivedAt,
+            ),
+          ];
+        }
+        return [
+          MudEvent(
+            kind: MudEventKind.popup,
+            source: code,
+            text: cleanBody,
+            fields: {'title': code, 'type': 'dialog'},
+            data: {'actions': _legacyZjCommands(code, cleanBody)},
+            receivedAt: receivedAt,
+          ),
+        ];
       case '007':
+        final fields = _isZjStatsBody(cleanBody)
+            ? _zjStats(cleanBody)
+            : const <String, String>{};
+        return [
+          if (fields.isNotEmpty)
+            MudEvent(
+              kind: MudEventKind.status,
+              source: code,
+              text: cleanBody,
+              fields: fields,
+              receivedAt: receivedAt,
+            )
+          else
+            MudEvent(
+              kind: MudEventKind.popup,
+              source: code,
+              text: cleanBody,
+              fields: {'title': code, 'type': 'dialog'},
+              data: {'actions': _legacyZjCommands(code, cleanBody)},
+              receivedAt: receivedAt,
+            ),
+        ];
       case '008':
       case '009':
+        final items = _legacyZjCommands(code, cleanBody);
+        return [
+          MudEvent(
+            kind: MudEventKind.shortcuts,
+            source: code,
+            text: '',
+            data: {'replace': code == '008', 'items': items, 'actions': items},
+            receivedAt: receivedAt,
+          ),
+        ];
       case '020':
         return [
           MudEvent(
@@ -549,16 +615,7 @@ class MudProtocolEventMapper {
             source: code,
             text: cleanBody,
             fields: {'title': code, 'type': code == '020' ? 'menu' : 'dialog'},
-            data: {
-              'actions': _popupCommands(
-                cleanBody,
-                separator: code == '020'
-                    ? r'\$z2#'
-                    : (code == '008' || code == '009'
-                          ? r'\$(?:zj|z2)#'
-                          : r'\$zj#'),
-              ),
-            },
+            data: {'actions': _legacyZjCommands(code, cleanBody)},
             receivedAt: receivedAt,
           ),
         ];
@@ -955,6 +1012,52 @@ class MudProtocolEventMapper {
       }
     }
     return commands;
+  }
+
+  static List<Map<String, Object?>> _legacyZjCommands(
+    String code,
+    String body,
+  ) {
+    final separator = code == '020' ? r'\$z2#' : r'\$(?:zj|z2)#';
+    final clean = _stripZjPrefix(body, r'^\$[\d,]+#');
+    RegExp splitPattern;
+    try {
+      splitPattern = compileMudRegExp(separator);
+    } on FormatException {
+      splitPattern = RegExp(r'\$zj#');
+    }
+    final items = <Map<String, Object?>>[];
+    for (final raw in clean.split(splitPattern)) {
+      final item = raw.replaceAll(r'$br#', '\n').trim();
+      if (item.isEmpty) continue;
+      final pipe = item.indexOf('|');
+      if (pipe > 0 && pipe + 1 < item.length) {
+        final command = item.substring(pipe + 1).trim();
+        items.add({
+          'id': command,
+          'label': item.substring(0, pipe).trim(),
+          'command': command,
+        });
+        continue;
+      }
+      final first = item.indexOf(':');
+      if (first < 1) continue;
+      final key = item.substring(0, first).trim();
+      final second = item.indexOf(':', first + 1);
+      final label = item
+          .substring(first + 1, second < 0 ? item.length : second)
+          .trim();
+      final command = (second < 0 ? key : item.substring(second + 1)).trim();
+      if (label.isEmpty || command.isEmpty) continue;
+      items.add({'id': key, 'label': label, 'command': command});
+    }
+    return items;
+  }
+
+  static bool _isZjStatsBody(String body) {
+    final clean = _stripZjPrefix(body, r'^\$[^#]*#');
+    return clean.contains('║') &&
+        RegExp(r'[^║:：]+[:：][^║:：]+[:：]').hasMatch(clean);
   }
 
   static Map<String, Object?> _zjConfirmation(String payload) {

@@ -11,12 +11,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'automation.dart';
+import 'account_service.dart';
+import 'account_store.dart';
 import 'catalog.dart';
 import 'diagnostics.dart';
 import 'events.dart';
 import 'gps_v4.dart';
 import 'plugins.dart';
 import 'profile_store.dart';
+import 'profile_json.dart';
 import 'profile_validator.dart';
 import 'protocol.dart';
 import 'remote.dart';
@@ -53,6 +56,15 @@ class _MudSessionEntry {
   List<MudProtocolDiagnostic> diagnostics = const [];
   MudSessionPhase phase = MudSessionPhase.idle;
   String? error;
+  MudRealmCredentials? loginCredentials;
+  bool loginChallengeSeen = false;
+  bool loginChallengeResponseSent = false;
+  bool loginVersionAccepted = false;
+  bool loginCredentialsSent = false;
+  bool loginPasscodeSent = false;
+  bool needsCharacterName = false;
+  bool ansiAccountSent = false;
+  bool ansiPasscodeSent = false;
   bool refreshQueued = false;
   bool popupShowing = false;
   Timer? reconnectTimer;
@@ -78,6 +90,7 @@ class _MudSessionEntry {
 
 class _JiumengV2AppState extends State<JiumengV2App> {
   final _catalog = const MudProfileCatalog();
+  final _accountService = MudAccountService();
   final _registry = MudSessionRegistry();
   late final MudRemoteAccessService _remote;
   late final MudUpdateService _updateService;
@@ -160,6 +173,88 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       });
       _createStartupError('$error');
     }
+  }
+
+  Future<List<MudServerProfile>> _loginAccount(
+    String account,
+    String passcode,
+  ) async {
+    final realms = await _accountService.login(account, passcode);
+    final profiles = [for (final realm in realms) _profileForRealm(realm)];
+    return List.unmodifiable(profiles);
+  }
+
+  Future<List<MudServerProfile>> _loadAccountPage(
+    String account,
+    String passcode,
+    int page,
+  ) async {
+    final realms = await _accountService.page(account, passcode, page);
+    return List.unmodifiable([
+      for (final realm in realms) _profileForRealm(realm),
+    ]);
+  }
+
+  Future<void> _registerAccount({
+    required String account,
+    required String passcode,
+    required String phone,
+    required String email,
+  }) => _accountService.register(
+    account: account,
+    passcode: passcode,
+    phone: phone,
+    email: email,
+  );
+
+  MudServerProfile _profileForRealm(MudRealmDirectoryEntry realm) {
+    MudServerProfile? template;
+    for (final profile in _profiles) {
+      if (profile.endpoint.host == realm.host &&
+          profile.endpoint.port == realm.port) {
+        template = profile;
+        break;
+      }
+    }
+    if (template == null) {
+      for (final profile in _profiles) {
+        final legacy = '${profile.metadata['legacyRealmId'] ?? ''}'.trim();
+        if (legacy.isNotEmpty &&
+            realm.raw.toLowerCase().contains(legacy.toLowerCase())) {
+          template = profile;
+          break;
+        }
+      }
+    }
+    if (template == null) {
+      template = _profiles.cast<MudServerProfile?>().firstWhere(
+        (profile) => profile?.protocol == MudProtocol.zj,
+        orElse: () => null,
+      );
+    }
+    final source = template == null
+        ? <String, dynamic>{
+            'id': 'account-${realm.host}-${realm.port}',
+            'name': realm.name,
+            'protocol': 'zj',
+            'encoding': 'utf8',
+            'transport': 'tcp',
+            'endpoint': {'host': realm.host, 'port': realm.port},
+          }
+        : Map<String, dynamic>.from(encodeMudServerProfile(template));
+    final metadata = <String, Object?>{
+      if (template != null) ...template.metadata,
+      'auth': 'zj',
+      'accountRealm': true,
+      'realmKey': realm.key,
+      'accountEmail': realm.accountEmail ?? '',
+    };
+    source['id'] = 'account-${realm.host}-${realm.port}-${realm.name}'
+        .replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '-');
+    source['name'] = realm.name;
+    source['endpoint'] = {'host': realm.host, 'port': realm.port};
+    source['metadata'] = metadata;
+    return MudServerProfile.fromJson(source);
   }
 
   Future<void> _selectProfile(
@@ -275,6 +370,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         entry.tracker.onFrame(frame);
         unawaited(entry.automation.onFrame(frame));
         unawaited(plugins.onFrame(frame));
+        unawaited(_handleLoginFrame(entry, frame));
         _queueRefresh(entry);
         _queuePendingPopup(entry);
       }),
@@ -485,9 +581,10 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       } else {
         await entry.engine.connect();
       }
-      final credentials = _pendingRealmCredentials.remove(entry.id);
+      final credentials =
+          _pendingRealmCredentials.remove(entry.id) ?? entry.loginCredentials;
       if (credentials != null) {
-        await _sendRealmCredentials(entry, credentials);
+        await _beginRealmLogin(entry, credentials);
       }
     } catch (error) {
       entry.error = '$error';
@@ -506,13 +603,141 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     );
     if (entry == null) return;
     _pendingRealmCredentials[entry.id] = credentials;
+    entry.loginCredentials = credentials;
     _portalVisible = false;
     if (mounted) setState(() {});
     if (entry.phase == MudSessionPhase.connected) {
       final pending = _pendingRealmCredentials.remove(entry.id);
-      if (pending != null) await _sendRealmCredentials(entry, pending);
+      if (pending != null) await _beginRealmLogin(entry, pending);
     } else {
       await _connectEntry(entry);
+    }
+  }
+
+  Future<void> _enterDemoFromPortal() async {
+    const profile = MudServerProfile(
+      id: 'offline-demo',
+      name: '离线体验',
+      protocol: MudProtocol.auto,
+      encoding: MudEncoding.utf8,
+      endpoint: MudEndpoint(host: 'offline', port: 1),
+      transport: MudTransportKind.simulator,
+      lineEnding: MudLineEnding.lf,
+      metadata: {'description': '本地模拟线路，不连接网络'},
+    );
+    await _enterFromPortal(profile, const MudRealmCredentials());
+  }
+
+  Future<void> _beginRealmLogin(
+    _MudSessionEntry entry,
+    MudRealmCredentials credentials,
+  ) async {
+    entry.loginCredentials = credentials;
+    entry.loginChallengeSeen = false;
+    entry.loginChallengeResponseSent = false;
+    entry.loginVersionAccepted = false;
+    entry.loginCredentialsSent = false;
+    entry.loginPasscodeSent = false;
+    entry.ansiAccountSent = false;
+    entry.ansiPasscodeSent = false;
+    entry.needsCharacterName = false;
+    if (entry.profile.protocol != MudProtocol.zj &&
+            entry.profile.protocol != MudProtocol.ansi ||
+        entry.profile.transport == MudTransportKind.simulator) {
+      await _sendRealmCredentials(entry, credentials);
+    }
+  }
+
+  Future<void> _handleLoginFrame(_MudSessionEntry entry, MudFrame frame) async {
+    final credentials = entry.loginCredentials;
+    if (credentials == null) return;
+    if (entry.profile.protocol == MudProtocol.ansi) {
+      await _handleAnsiLoginFrame(entry, frame, credentials);
+      return;
+    }
+    if (entry.profile.protocol != MudProtocol.zj) return;
+    for (final event in frame.events) {
+      final control = '${event.data['control'] ?? ''}'.trim();
+      if (event.source != '000' || control.isEmpty) continue;
+      if (control == '003' &&
+          credentials.passcode.isNotEmpty &&
+          !entry.loginPasscodeSent) {
+        await _sendForEntry(entry, credentials.passcode);
+        entry.loginPasscodeSent = true;
+      }
+      if (control == '008') {
+        entry.needsCharacterName = true;
+        entry.error = null;
+        _queueRefresh(entry);
+      }
+      if (control == '007') {
+        entry.needsCharacterName = false;
+      }
+    }
+    if (entry.loginCredentialsSent) return;
+    final text = frame.cleanText.isNotEmpty ? frame.cleanText : frame.text;
+    final challenge = RegExp(r'ver[^:,\r\n]*[:,]\s*(\S+)')
+        .firstMatch(text)
+        ?.group(1);
+    if (!entry.loginChallengeSeen && challenge != null) {
+      entry.loginChallengeSeen = true;
+      if (credentials.verify.trim().isEmpty &&
+          entry.profile.metadata['accountRealm'] != true) {
+        entry.loginVersionAccepted = true;
+        await _sendRealmCredentials(entry, credentials);
+        return;
+      }
+      try {
+        final verification = credentials.verify.trim().isNotEmpty
+            ? credentials.verify.trim()
+            : await _accountService.verifyRealm(
+                host: entry.profile.endpoint.host,
+                port: entry.profile.endpoint.port,
+                challenge: challenge,
+              );
+        await _sendForEntry(entry, verification);
+        entry.loginChallengeResponseSent = true;
+      } catch (error) {
+        entry.error = '$error';
+        _queueRefresh(entry);
+      }
+      return;
+    }
+    if (text.contains('版本验证成功')) {
+      entry.loginVersionAccepted = true;
+    }
+    if (entry.loginVersionAccepted) {
+      await _sendRealmCredentials(entry, credentials);
+    }
+  }
+
+  Future<void> _handleAnsiLoginFrame(
+    _MudSessionEntry entry,
+    MudFrame frame,
+    MudRealmCredentials credentials,
+  ) async {
+    if (entry.profile.metadata['autoLogin'] == false ||
+        credentials.account.trim().isEmpty) {
+      return;
+    }
+    final text = frame.cleanText.isNotEmpty ? frame.cleanText : frame.text;
+    final accountPrompt = RegExp(
+      r'(?:英文名字|英文名称|英文代号|角色账号|帐号|账号|login|username|english name)',
+      caseSensitive: false,
+    ).hasMatch(text);
+    final passcodePrompt = RegExp(
+      r'(?:密码|口令|password)',
+      caseSensitive: false,
+    ).hasMatch(text);
+    if (!entry.ansiAccountSent && accountPrompt) {
+      await _sendForEntry(entry, credentials.account.trim());
+      entry.ansiAccountSent = true;
+    } else if (!entry.ansiPasscodeSent &&
+        entry.ansiAccountSent &&
+        credentials.passcode.isNotEmpty &&
+        passcodePrompt) {
+      await _sendForEntry(entry, credentials.passcode);
+      entry.ansiPasscodeSent = true;
     }
   }
 
@@ -520,17 +745,50 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     _MudSessionEntry entry,
     MudRealmCredentials credentials,
   ) async {
+    if (entry.loginCredentialsSent) return;
     final auth = '${entry.profile.metadata['auth'] ?? ''}'.toLowerCase();
     if (credentials.register && auth != 'zj') {
       await _sendForEntry(entry, 'new');
-    } else if (credentials.verify.trim().isNotEmpty) {
+    } else if (auth != 'zj' && credentials.verify.trim().isNotEmpty) {
       await _sendForEntry(entry, credentials.verify.trim());
     } else if (credentials.account.trim().isNotEmpty &&
         credentials.passcode.isNotEmpty) {
+      final realmKey = credentials.realmKey.trim();
+      final accountEmail = credentials.accountEmail.trim();
+      final suffix = realmKey.isEmpty
+          ? '1║1'
+          : '$realmKey║${accountEmail.isEmpty ? '1' : accountEmail}';
       await _sendForEntry(
         entry,
-        '${credentials.account}║${credentials.passcode}║1║1',
+        '${credentials.account}║${credentials.passcode}║$suffix',
       );
+    }
+    entry.loginCredentialsSent = true;
+  }
+
+  Future<bool> _submitCharacterName(
+    _MudSessionEntry entry,
+    String name, {
+    required bool female,
+  }) async {
+    final nick = name.trim();
+    if (!entry.needsCharacterName ||
+        nick.isEmpty ||
+        RegExp(r'[║\r\n\x00]').hasMatch(nick)) {
+      return false;
+    }
+    try {
+      final payload = '${female ? '女性' : '男性'}║║$nick';
+      entry.engine.appendLocalText('> $payload');
+      await entry.engine.sendCommand(payload);
+      entry.tracker.recordCommand(payload);
+      entry.needsCharacterName = false;
+      _queueRefresh(entry);
+      return true;
+    } catch (error) {
+      entry.error = '$error';
+      _queueRefresh(entry);
+      return false;
     }
   }
 
@@ -549,6 +807,12 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     entry.reconnectTimer?.cancel();
     entry.reconnectTimer = null;
     await entry.engine.close();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _cancelCharacterEntry(_MudSessionEntry entry) async {
+    await _closeSession(entry.id);
+    _portalVisible = true;
     if (mounted) setState(() {});
   }
 
@@ -684,6 +948,14 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       );
     }
     unawaited(saveMudUiSettings(next));
+  }
+
+  void _toggleEntryTheme() {
+    final next = _theme == MudTerminalTheme.jiumeng
+        ? MudTerminalTheme.jiumengDark
+        : MudTerminalTheme.jiumeng;
+    setState(() => _theme = next);
+    _updateSettings(_settings.copyWith(defaultTheme: next));
   }
 
   void _scheduleReconnect(_MudSessionEntry entry) {
@@ -1318,7 +1590,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     );
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: '旧梦 V2',
+      title: '旧梦',
       theme: ThemeData(
         colorScheme: scheme,
         useMaterial3: true,
@@ -1345,6 +1617,39 @@ class _JiumengV2AppState extends State<JiumengV2App> {
                       profiles: _profiles,
                       palette: MudChromePalette.from(context, _theme),
                       onEnter: _enterFromPortal,
+                      onDemo: _enterDemoFromPortal,
+                      onAccountLogin: _loginAccount,
+                      onAccountPage: _loadAccountPage,
+                      onAccountRegister: _registerAccount,
+                      onLoadRememberedAccount: loadMudRememberedAccount,
+                      onSaveRememberedAccount:
+                          ({
+                            required account,
+                            required passcode,
+                            required remember,
+                          }) => saveMudRememberedAccount(
+                            account: account,
+                            passcode: passcode,
+                            remember: remember,
+                          ),
+                      onSaveProfile: (profile) {
+                        setState(() {
+                          _profiles = [
+                            ..._profiles.where((item) => item.id != profile.id),
+                            profile,
+                          ];
+                        });
+                        unawaited(saveMudUserProfiles(_profiles));
+                      },
+                      onDeleteProfile: (profileId) {
+                        setState(() {
+                          _profiles = _profiles
+                              .where((item) => item.id != profileId)
+                              .toList(growable: false);
+                        });
+                        unawaited(saveMudUserProfiles(_profiles));
+                      },
+                      onToggleTheme: _toggleEntryTheme,
                       onImportProfile: (jsonText) async {
                         final error = await _buildActions().onImportProfileJson
                             ?.call(jsonText);
@@ -1353,6 +1658,15 @@ class _JiumengV2AppState extends State<JiumengV2App> {
                         }
                         return error;
                       },
+                    );
+                  }
+                  if (current?.needsCharacterName == true) {
+                    return MudCharacterEntry(
+                      palette: MudChromePalette.from(context, _theme),
+                      onSubmit: (name, {required female}) =>
+                          _submitCharacterName(current!, name, female: female),
+                      onCancel: () =>
+                          unawaited(_cancelCharacterEntry(current!)),
                     );
                   }
                   return MudV2Workspace(

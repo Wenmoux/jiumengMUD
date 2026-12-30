@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:file_selector/file_selector.dart';
 
 import '../diagnostics.dart';
+import '../account_store.dart';
 import '../events.dart';
 import '../protocol.dart';
 import '../profile_json.dart';
@@ -47,6 +48,8 @@ part 'mud_subpages.dart';
 part 'mud_function_center.dart';
 part 'mud_settings_center.dart';
 part 'mud_realm_portal.dart';
+part 'mud_character_entry.dart';
+part 'mud_entry_visuals.dart';
 
 class MudV2Workspace extends StatefulWidget {
   const MudV2Workspace({

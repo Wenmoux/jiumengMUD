@@ -6,7 +6,7 @@
     "transport": "tcp",
     "encoding": "utf8",
     "endpoint": { "host": "106.52.84.40", "port": 6001 },
-    "metadata": { "legacyRealmId": "zfxx", "auth": "zj", "note": "正式服 · 修仙江湖" }
+    "metadata": { "legacyRealmId": "zfxx", "auth": "zj", "accountRealm": true, "note": "正式服 · 修仙江湖" }
   },
   {
     "id": "realm-xkx",
@@ -15,7 +15,7 @@
     "transport": "tcp",
     "encoding": "utf8",
     "endpoint": { "host": "106.52.84.40", "port": 9001 },
-    "metadata": { "legacyRealmId": "xkx", "auth": "zj", "note": "正式服 · 侠客江湖" }
+    "metadata": { "legacyRealmId": "xkx", "auth": "zj", "accountRealm": true, "note": "正式服 · 侠客江湖" }
   },
   {
     "id": "realm-dtxy",
@@ -24,7 +24,7 @@
     "transport": "tcp",
     "encoding": "utf8",
     "endpoint": { "host": "106.52.84.40", "port": 8001 },
-    "metadata": { "legacyRealmId": "dtxy", "auth": "zj", "note": "正式服 · 九州江湖" }
+    "metadata": { "legacyRealmId": "dtxy", "auth": "zj", "accountRealm": true, "note": "正式服 · 九州江湖" }
   },
   {
     "id": "realm-wdxt-test",
@@ -33,7 +33,7 @@
     "transport": "tcp",
     "encoding": "utf8",
     "endpoint": { "host": "106.52.84.40", "port": 5001 },
-    "metadata": { "legacyRealmId": "wdxt-test", "auth": "zj", "note": "武动试境 · 另立名号" }
+    "metadata": { "legacyRealmId": "wdxt-test", "auth": "zj", "accountRealm": true, "note": "武动试境 · 另立名号" }
   },
   {
     "id": "realm-zfxx-test",
@@ -42,7 +42,7 @@
     "transport": "tcp",
     "encoding": "utf8",
     "endpoint": { "host": "106.52.84.40", "port": 7001 },
-    "metadata": { "legacyRealmId": "zfxx-test", "auth": "zj", "note": "争锋试境 · 另立名号" }
+    "metadata": { "legacyRealmId": "zfxx-test", "auth": "zj", "accountRealm": true, "note": "争锋试境 · 另立名号" }
   },
   {
     "id": "realm-xianlv-test",
@@ -66,7 +66,7 @@
     "transport": "tcp",
     "encoding": "utf8",
     "endpoint": { "host": "106.52.84.40", "port": 11001 },
-    "metadata": { "legacyRealmId": "nitan", "auth": "zj", "note": "泥潭江湖 · 独立建号" }
+    "metadata": { "legacyRealmId": "nitan", "auth": "zj", "accountRealm": true, "note": "泥潭江湖 · 独立建号" }
   },
   {
     "id": "realm-hxxy",
@@ -75,6 +75,6 @@
     "transport": "tcp",
     "encoding": "utf8",
     "endpoint": { "host": "106.52.84.40", "port": 12001 },
-    "metadata": { "legacyRealmId": "hxxy", "auth": "zj", "note": "西游试境 · 原生文字 · 移植测试" }
+    "metadata": { "legacyRealmId": "hxxy", "auth": "zj", "accountRealm": true, "note": "西游试境 · 原生文字 · 移植测试" }
   }
 ]

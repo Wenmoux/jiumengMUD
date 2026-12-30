@@ -17,12 +17,16 @@ class MudRealmCredentials {
     this.passcode = '',
     this.verify = '',
     this.register = false,
+    this.realmKey = '',
+    this.accountEmail = '',
   });
 
   final String account;
   final String passcode;
   final String verify;
   final bool register;
+  final String realmKey;
+  final String accountEmail;
 }
 
 class MudWorkspaceActions {
