@@ -63,6 +63,8 @@ class MudSessionRuntimeTracker {
   MudChronicleMetrics _metrics = const MudChronicleMetrics();
   List<MudRoomEntity> _entities = const [];
   List<MudCommand> _sceneActions = const [];
+  MudRoomSnapshot? _derivedRoom;
+  MudRoomSnapshot? _gpsRoom;
   bool _inCombat = false;
   int? _latencyMs;
   DateTime? _lastCommandSentAt;
@@ -78,21 +80,21 @@ class MudSessionRuntimeTracker {
   bool _notificationQueued = false;
   bool _disposed = false;
 
-  List<MudAutomationRule> get rules => List.unmodifiable(_rules);
+  List<MudAutomationRule> get rules => UnmodifiableListView(_rules);
 
   MudSessionRuntimeView get view => _viewCache ??= _buildView();
 
   MudSessionRuntimeView _buildView() => MudSessionRuntimeView(
-    commandHistory: List.unmodifiable(_commandHistory),
-    rules: List.unmodifiable(_rules),
+    commandHistory: UnmodifiableListView(_commandHistory),
+    rules: UnmodifiableListView(_rules),
     triggerHitCounts: UnmodifiableMapView(_triggerHits),
-    robots: List.unmodifiable(_robots),
-    plugins: List.unmodifiable(_plugins),
-    logs: List.unmodifiable(_logs),
+    robots: UnmodifiableListView(_robots),
+    plugins: UnmodifiableListView(_plugins),
+    logs: UnmodifiableListView(_logs),
     gps: _gps,
     metrics: _currentMetrics(),
-    entities: _entities,
-    sceneActions: _sceneActions,
+    entities: UnmodifiableListView(_entities),
+    sceneActions: UnmodifiableListView(_sceneActions),
     inCombat: _inCombat,
     latencyMs: _latencyMs,
     busyLabel: _computeBusyLabel(),
@@ -223,9 +225,24 @@ class MudSessionRuntimeTracker {
       _advanceRobotsOnText(text);
     }
 
-    _entities = extractRoomEntities(frame.snapshot, profile);
-    _sceneActions = _extractSceneActions(frame.snapshot);
-    _updateGpsFromSnapshot(frame.snapshot);
+    final roomChanged = !identical(_gpsRoom, frame.snapshot.room);
+    final entitiesMayHaveChanged =
+        frame.lines.isNotEmpty ||
+        frame.events.any(
+          (event) =>
+              event.data['entities'] is List || event.data['objects'] is List,
+        );
+    if (entitiesMayHaveChanged) {
+      _entities = extractRoomEntities(frame.snapshot, profile);
+    }
+    if (roomChanged && !identical(_derivedRoom, frame.snapshot.room)) {
+      _sceneActions = _extractSceneActions(frame.snapshot);
+      _derivedRoom = frame.snapshot.room;
+    }
+    if (roomChanged) {
+      _updateGpsFromSnapshot(frame.snapshot);
+      _gpsRoom = frame.snapshot.room;
+    }
     _notify();
   }
 
