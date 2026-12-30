@@ -156,7 +156,9 @@ class MudSnapshot {
         final item = MudInventoryItem(
           id: event.fields['id'] ?? event.fields['name'] ?? event.text,
           name: event.fields['name'] ?? event.text,
-          count: int.tryParse(event.fields['count'] ?? '') ?? 1,
+          count:
+              int.tryParse((event.fields['count'] ?? '').replaceAll(',', '')) ??
+              1,
           category: event.fields['category'] ?? '',
           location: event.fields['location'] ?? 'inventory',
           fields: UnmodifiableMapView(Map<String, String>.from(event.fields)),
