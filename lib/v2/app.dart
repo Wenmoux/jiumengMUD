@@ -226,6 +226,13 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           'phase': entry.phase.name,
         },
       ),
+      onError: (pluginId, message) {
+        tracker.markPluginStatus(
+          pluginId,
+          MudPluginStatus.error,
+          error: message,
+        );
+      },
     );
     entry.plugins = plugins;
     _sessions[sessionId] = entry;

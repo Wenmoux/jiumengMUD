@@ -395,6 +395,7 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
     final pattern = state.checkString(2)?.trim() ?? '';
     final command = state.checkString(3)?.trim() ?? '';
     if (pattern.isEmpty || command.isEmpty) {
+      host.notice('插件 ${definition.name} 的 $kind 参数错误：pattern 和 command 不能为空');
       state.pushNil();
       return 1;
     }
@@ -411,7 +412,8 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
         stopPropagation: state.toBoolean(5),
       );
       state.pushString(id);
-    } on FormatException {
+    } on FormatException catch (error) {
+      host.notice('插件 ${definition.name} 的 $kind 正则无效：$error');
       state.pushNil();
     }
     return 1;
@@ -842,12 +844,13 @@ class MudJavaScriptPluginRuntime implements MudPluginRuntime {
 }
 
 class MudPluginManager {
-  MudPluginManager({required this.host});
+  MudPluginManager({required this.host, this.onError});
 
   static const _maxQueuedFrames = 64;
   static const _maxCoalescedTextLength = 64 * 1024;
 
   final MudPluginHost host;
+  final void Function(String pluginId, String message)? onError;
   final _runtimes = <String, MudPluginRuntime>{};
   final _pendingFrames = <String, List<MudFrame>>{};
   final _frameDrains = <String, Future<void>>{};
@@ -897,7 +900,9 @@ class MudPluginManager {
       try {
         if (await runtime.interceptCommand(command)) return true;
       } catch (error) {
-        host.notice('插件 ${runtime.definition.name} 执行命令钩子失败：$error');
+        final message = '插件 ${runtime.definition.name} 执行命令钩子失败：$error';
+        onError?.call(runtime.definition.id, message);
+        host.notice(message);
       }
     }
     return false;
@@ -995,7 +1000,9 @@ class MudPluginManager {
     try {
       await runtime.onFrame(frame);
     } catch (error) {
-      host.notice('插件 ${runtime.definition.name} 执行失败：$error');
+      final message = '插件 ${runtime.definition.name} 执行失败：$error';
+      onError?.call(runtime.definition.id, message);
+      host.notice(message);
     }
   }
 }
