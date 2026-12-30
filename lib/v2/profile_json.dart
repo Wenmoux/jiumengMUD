@@ -20,6 +20,10 @@ Map<String, Object?> encodeMudServerProfile(MudServerProfile profile) => {
   'layout': _encodeLayout(profile.layout),
   'workbench': _encodeWorkbench(profile.workbench),
   'connectCommands': profile.connectCommands,
+  'zjMappings': {
+    for (final entry in profile.zjMappings.entries)
+      entry.key: entry.value.toJson(),
+  },
   'metadata': profile.metadata,
 };
 

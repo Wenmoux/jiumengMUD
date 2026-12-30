@@ -96,6 +96,7 @@ flutter run
 | `plugins` | array | Lua 或 JavaScript 插件定义。旧字段 `scripts` 仍可读取。 |
 | `layout` | object | `leftPanelWidth`、`rightPanelWidth`、`showLeftPanel`、`showRightPanel`、`showAttributes`、`showInventory`、`showChat`、`showRoom`、`showQuickCommands`。 |
 | `workbench` | object | 旧梦工作台的状态字段、顶部入口、聊天频道、地图方向和界面文案。 |
+| `zjMappings` | object | ZJ 数字编号到统一事件的映射。每个区服可以自行定义编号、解析器、字段和弹窗动作。 |
 
 `endpoint` 也可以写在顶层，使用 `ip` 作为 `host` 的兼容字段。
 
@@ -201,6 +202,71 @@ flutter run
 }
 ```
 
+### ZJ 编号映射
+
+ZJ 编号写在顶层 `zjMappings`。键是服务端发送的三位编号，值定义统一事件类型和正文解析方式。客户端先查找区服配置，再把结果写入 `MudEvent` 与 `MudSnapshot`。
+
+```json
+{
+  "zjMappings": {
+    "002": {
+      "kind": "room",
+      "parser": "text",
+      "fields": {
+        "name": { "source": "text", "transform": "trim" }
+      }
+    },
+    "003": {
+      "kind": "room",
+      "parser": "commands",
+      "keyed": true,
+      "separator": "\\$zj#",
+      "replace": true
+    },
+    "012": {
+      "kind": "status",
+      "parser": "stats"
+    },
+    "100": {
+      "kind": "chat",
+      "parser": "text",
+      "channel": "dao_you",
+      "fields": {
+        "text": { "source": "text", "pattern": "^传音[:：]\\s*(.+)$", "group": 1 },
+        "sender": { "source": "text", "pattern": "^([^:：]+)[:：]", "group": 1, "transform": "trim" }
+      }
+    },
+    "020": {
+      "kind": "popup",
+      "parser": "popup",
+      "title": "服务端菜单",
+      "type": "menu",
+      "separator": "\\$z2#"
+    }
+  }
+}
+```
+
+`kind` 使用统一事件类型。`parser` 支持 `text`、`stats`、`commands`、`popup`、`chat`、`room` 和 `inventory`。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `kind` | string | 写入 `MudEvent.kind`，例如 `status`、`inventory`、`chat`、`popup`、`room`。 |
+| `parser` | string | 选择正文解析器。`commands` 解析快捷命令，`popup` 解析弹窗按钮，`stats` 解析属性串。 |
+| `fields` | object | 自定义字段来源。字段值可以直接写来源字符串，也可以写 `source`、`pattern`、`group`、`transform`、`fallback`。 |
+| `source` | string | `text` 或 `clean` 读取去 ANSI 正文，`body` 或 `raw` 保留原正文，`code` 读取编号。 |
+| `keyed` | boolean | `commands` 使用 `编号:标题:命令` 三段格式时设为 `true`。 |
+| `separator` | string | 命令或弹窗按钮的正则分隔符。默认是 `\\$zj#`。 |
+| `actionSeparator` | string | 弹窗按钮的标题与命令分隔符。默认是 `|`。 |
+| `bodyPrefixPattern` | string | 移除正文前缀的正则。默认移除 `$数字#` 前缀。 |
+| `replace` | boolean | 更新快捷命令或集合前清空旧数据。 |
+| `channel` | string | 聊天事件的默认频道。 |
+| `title`、`type` | string | 弹窗标题与类型。 |
+
+字段 `transform` 支持 `trim`、`lower`、`upper`、`integer` 和 `collapseSpaces`。`inventory` 解析器按换行拆分正文，每行根据 `name`、`id` 和 `count` 字段生成一个统一背包项。
+
+区服也可以把映射写在 `protocolMappings.zj` 或 `wire.zj`。未配置编号时，客户端继续使用内置兼容映射，已有 ZJ 区服配置可以逐步迁移到 `zjMappings`。
+
 ### 正则解析规则
 
 ```json
@@ -234,7 +300,7 @@ ANSI、GBK、UTF-8 和 ZJ 配置都进入同一个 `MudEvent` 模型。UI 不按
 
 - Telnet `IAC WILL/WONT/DO/DONT` 不进入终端，GMCP 选项会自动完成必要协商。
 - GMCP `Char.Vitals`、`Room.Info`、`Char.Items.List` 和频道消息映射为属性、房间、背包和聊天事件。
-- ZJ `002`、`003`、`004`、`006`、`012`、`021`、`100` 和常见弹窗编号映射为房间、出口、属性、快捷命令、聊天和弹窗事件。
+- ZJ 编号先按 `zjMappings` 解析，未配置编号时使用内置兼容映射。房间、出口、属性、快捷命令、聊天和弹窗都进入统一事件模型。
 - ZJ JSON `beibao_system`、`myscore`、`room`、`chat`、`Char.Vitals` 等结构化消息进入同一快照。
 - 结构化背包与 ANSI 正则背包都使用 `MudInventoryItem`，显示层不会根据协议改变卡片尺寸。
 
@@ -420,6 +486,8 @@ function on_load() {
 | `mud.worldInfo()` | 无 | 读取区服、地址、协议、编码和连接状态。 |
 
 每个会话拥有独立的 Lua 或 JavaScript 状态。每个插件运行时串行执行自己的回调，不阻塞其他账号。JavaScript 运行时使用内嵌 QuickJS，并通过 `mud` 宿主 API 访问当前会话。
+
+当前 JavaScript 基础运行时使用内嵌 QuickJS。它适合触发器、别名、定时器和区服脚本，启动路径短，账号隔离直接由客户端维护。Node.js 适合后续高级插件 Worker，例如使用 npm 生态、文件工具或长时间运行的复杂插件。Node.js Worker 通过 JSON-RPC 接入统一 `mud` API，并拥有独立进程、超时和崩溃恢复边界。区服脚本保持 QuickJS 与 Lua 的轻量运行路径，Node.js 作为可选高级运行时接入。
 
 ## 远程网页
 

@@ -210,11 +210,13 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
         for (final line in frame.lines) {'text': line.text, 'raw': line.raw},
       ],
     };
+    if (engine != null) payload['profileUi'] = _profileUiJson(engine.profile);
     var includeRoom = false;
     var includeAttributes = false;
     var includeInventory = false;
     var includeQuickCommands = false;
     var includeChats = false;
+    var includePopups = false;
     for (final event in frame.events) {
       switch (event.kind) {
         case MudEventKind.room:
@@ -227,8 +229,9 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           includeQuickCommands = true;
         case MudEventKind.chat:
           includeChats = true;
+        case MudEventKind.popup:
+          includePopups = true;
         case MudEventKind.text ||
-            MudEventKind.popup ||
             MudEventKind.prompt ||
             MudEventKind.telnet ||
             MudEventKind.unknown:
@@ -257,6 +260,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           {'channel': chat.channel, 'sender': chat.sender, 'text': chat.text},
       ];
     }
+    if (includePopups) payload['popups'] = _popupsJson(snapshot);
     return payload;
   }
 
@@ -266,6 +270,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       'type': 'snapshot',
       'session': id,
       'name': session.profile.name,
+      'profileUi': _profileUiJson(session.profile),
       'revision': snapshot.revision,
       'phase': session.phase.name,
       'lines': [
@@ -288,6 +293,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
         for (final chat in snapshot.chats)
           {'channel': chat.channel, 'sender': chat.sender, 'text': chat.text},
       ],
+      'popups': _popupsJson(snapshot),
       'chatTemplate': session.profile.workbench.command('chat', 'say {text}'),
     };
   }
@@ -320,6 +326,87 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           if (command.action != null) 'action': command.action,
         },
     ];
+  }
+
+  List<Map<String, Object?>> _popupsJson(MudSnapshot snapshot) {
+    return [
+      for (final popup in snapshot.popups)
+        {
+          'id': popup.id,
+          'title': popup.title,
+          'text': popup.text,
+          'kind': popup.kind,
+          'actions': [for (final action in popup.actions) action.toJson()],
+        },
+    ];
+  }
+
+  Map<String, Object?> _profileUiJson(MudServerProfile profile) {
+    return {
+      'name': profile.name,
+      'commands': [for (final command in profile.commands) command.toJson()],
+      'layout': {
+        'showLeftPanel': profile.layout.showLeftPanel,
+        'showRightPanel': profile.layout.showRightPanel,
+        'showAttributes': profile.layout.showAttributes,
+        'showInventory': profile.layout.showInventory,
+        'showChat': profile.layout.showChat,
+        'showRoom': profile.layout.showRoom,
+        'showQuickCommands': profile.layout.showQuickCommands,
+      },
+      'panels': {
+        for (final panel in profile.panels)
+          panel.id: {
+            'title': panel.title,
+            'kind': panel.kind,
+            'visible': panel.visible,
+            'fields': [
+              for (final field in panel.fields)
+                {
+                  'key': field.key,
+                  'label': field.label,
+                  if (field.format != null) 'format': field.format,
+                  if (field.maxKey != null) 'maxKey': field.maxKey,
+                  'kind': field.kind,
+                  'visible': field.visible,
+                },
+            ],
+          },
+      },
+      'workbench': {
+        'labels': profile.workbench.labels,
+        'commands': profile.workbench.commands,
+        'statusPanelId': profile.workbench.statusPanelId,
+        'topActions': [
+          for (final command in profile.workbench.topActions) command.toJson(),
+        ],
+        'chatChannels': [
+          for (final channel in profile.workbench.chatChannels)
+            {
+              'id': channel.id,
+              'label': channel.label,
+              'matches': channel.matches,
+              'includeAll': channel.includeAll,
+              'visible': channel.visible,
+              if (channel.sendCommand != null)
+                'sendCommand': channel.sendCommand,
+            },
+        ],
+        'directions': [
+          for (final direction in profile.workbench.directions)
+            {
+              'id': direction.id,
+              'label': direction.label,
+              'command': direction.command,
+              'matches': direction.matches,
+              'order': direction.order,
+              if (direction.dx != null) 'dx': direction.dx,
+              if (direction.dy != null) 'dy': direction.dy,
+              'visible': direction.visible,
+            },
+        ],
+      },
+    };
   }
 
   Map<String, Object?> _sessionListJson() => {
@@ -424,6 +511,10 @@ header button.active{background:var(--accent-soft);color:var(--accent);border-co
 .composer input{flex:1;min-height:36px;padding:6px 9px;background:var(--term);color:var(--ink);border:1px solid var(--line);border-radius:3px;font:13px monospace}
 .composer button{min-width:60px;min-height:36px;background:var(--accent);color:var(--bar);border:none;border-radius:3px;font-weight:600;cursor:pointer}
 .chat-item{margin-bottom:6px;font-size:12px}.chat-ch{color:var(--jade);font-weight:600}.chat-s{color:var(--accent);font-weight:600}
+.popup-host{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;pointer-events:none;z-index:20}
+.popup-card{pointer-events:auto;max-width:min(520px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;background:var(--panel);border:1px solid var(--accent);box-shadow:0 12px 36px rgba(0,0,0,.32);border-radius:5px}
+.popup-head{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--bar);border-bottom:1px solid var(--line);color:var(--accent);font-weight:600}
+.popup-body{padding:12px;white-space:pre-wrap}.popup-actions{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 12px}.popup-actions button{padding:5px 10px;background:var(--term);color:var(--ink);border:1px solid var(--line);border-radius:3px;cursor:pointer}.popup-close{margin-left:auto;padding:0 5px;background:transparent!important;border:0!important;color:var(--muted);cursor:pointer}
 .mode-term .rail,.mode-term .right,.mode-term .room-bar{display:none}
 @media (max-width:959px){.rail,.right{display:none}}
 </style>
@@ -444,8 +535,8 @@ header button.active{background:var(--accent-soft);color:var(--accent);border-co
   </header>
   <div class="stage">
     <aside class="rail">
-      <div class="card" style="flex:1"><div class="card-h"><span>人物属性</span><button id="scoreBtn" type="button">刷新</button></div><div class="stats-grid" id="stats"></div></div>
-      <div class="card" style="flex:1"><div class="card-h"><span>背包物品</span><button id="invBtn" type="button">刷新</button></div><div class="scroll" id="inv">暂无背包数据</div></div>
+      <div class="card" style="flex:1"><div class="card-h"><span id="statsTitle">人物属性</span><button id="scoreBtn" type="button">刷新</button></div><div class="stats-grid" id="stats"></div></div>
+      <div class="card" style="flex:1"><div class="card-h"><span id="inventoryTitle">背包物品</span><button id="invBtn" type="button">刷新</button></div><div class="scroll" id="inv">暂无背包数据</div></div>
     </aside>
     <section class="center">
       <div class="card room-bar" style="flex:none"><div class="card-h"><span id="roomName">等待场景</span><button id="lookBtn" type="button">观察</button></div><div style="padding:6px 9px;font-size:12px;color:var(--muted)" id="roomDesc">等待区服返回当前场景。</div></div>
@@ -454,14 +545,15 @@ header button.active{background:var(--accent-soft);color:var(--accent);border-co
       <form class="composer" id="cmdForm"><input id="cmd" autocomplete="off" placeholder="输入命令"><button type="submit">发送</button></form>
     </section>
     <aside class="right">
-      <div class="card" style="flex:none"><div class="card-h"><span>移动地图</span></div><div class="compass" id="compass"></div></div>
-      <div class="card" style="flex:1"><div class="card-h"><span>江湖传音</span></div><div class="scroll" id="chats">暂无聊天消息</div><form class="composer" id="chatForm"><input id="chatInput" autocomplete="off" placeholder="写下一句江湖传音"><button type="submit">传音</button></form></div>
+      <div class="card" style="flex:none"><div class="card-h"><span id="mapTitle">移动地图</span></div><div class="compass" id="compass"></div></div>
+      <div class="card" style="flex:1"><div class="card-h"><span id="chatTitle">江湖传音</span></div><div class="scroll" id="chats">暂无聊天消息</div><form class="composer" id="chatForm"><input id="chatInput" autocomplete="off" placeholder="写下一句江湖传音"><button id="chatSend" type="submit">传音</button></form></div>
     </aside>
   </div>
 </div>
+<div class="popup-host" id="popupHost"></div>
 <script>
-const app=document.getElementById('app'),out=document.getElementById('out'),cmd=document.getElementById('cmd'),sel=document.getElementById('session'),statusEl=document.getElementById('status'),statsEl=document.getElementById('stats'),invEl=document.getElementById('inv'),chatsEl=document.getElementById('chats'),quickEl=document.getElementById('quick'),compassEl=document.getElementById('compass'),roomNameEl=document.getElementById('roomName'),roomDescEl=document.getElementById('roomDesc'),modeBtn=document.getElementById('modeBtn'),themeSel=document.getElementById('themeSel');
-let session='',chatTpl='say {text}',hist=[],hIdx=-1,workbench=false;
+const app=document.getElementById('app'),out=document.getElementById('out'),cmd=document.getElementById('cmd'),sel=document.getElementById('session'),statusEl=document.getElementById('status'),statsEl=document.getElementById('stats'),invEl=document.getElementById('inv'),chatsEl=document.getElementById('chats'),quickEl=document.getElementById('quick'),compassEl=document.getElementById('compass'),roomNameEl=document.getElementById('roomName'),roomDescEl=document.getElementById('roomDesc'),modeBtn=document.getElementById('modeBtn'),themeSel=document.getElementById('themeSel'),statsTitleEl=document.getElementById('statsTitle'),inventoryTitleEl=document.getElementById('inventoryTitle'),mapTitleEl=document.getElementById('mapTitle'),chatTitleEl=document.getElementById('chatTitle'),chatInputEl=document.getElementById('chatInput'),chatSendEl=document.getElementById('chatSend'),popupHost=document.getElementById('popupHost');
+let session='',chatTpl='say {text}',hist=[],hIdx=-1,workbench=false,uiProfile={};
 const ansiColors=['#545049','#d86b60','#7ec48c','#e0be6c','#72a9db','#c989d6','#6ec6c2','#e6dfd2'];
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
 function ansiHtml(line){
@@ -483,37 +575,128 @@ function ansiHtml(line){
   return outHtml;
 }
 function send(c){if(!c||!session)return;ws.send(JSON.stringify({type:'command',session,command:c}));}
+function label(key,fallback){return (((uiProfile.workbench||{}).labels||{})[key]||fallback);}
+function applyProfile(p){
+  if(!p)return;
+  uiProfile=p;
+  const wb=p.workbench||{};
+  const layout=p.layout||{};
+  document.querySelector('.rail').style.display=layout.showLeftPanel===false?'none':'';
+  document.querySelector('.right').style.display=layout.showRightPanel===false?'none':'';
+  chatTpl=(wb.commands||{}).chat||chatTpl;
+  statsTitleEl.textContent=label('characterTitle','人物属性');
+  inventoryTitleEl.textContent=label('inventoryTitle','背包物品');
+  mapTitleEl.textContent=label('mapTitle','移动地图');
+  chatTitleEl.textContent=label('chatTitle','江湖传音');
+  chatInputEl.placeholder=label('chatInputHint','写下一句江湖传音');
+  chatSendEl.textContent=label('chatSendLabel','传音');
+}
+function runLocalAction(action){
+  if(!action)return;
+  if(action==='clear_terminal'){out.innerHTML='';return;}
+  if(['open_attributes','open_inventory','open_chat','open_map'].includes(action)){
+    workbench=true;
+    app.classList.remove('mode-term');
+    modeBtn.textContent='旧梦工作台';
+    modeBtn.classList.add('active');
+  }
+}
+function runButton(q){runLocalAction(q.action);send(q.command);}
+function renderPopups(items){
+  if(!items||!items.length)return;
+  const p=items[items.length-1];
+  popupHost.innerHTML='';
+  const card=document.createElement('div');card.className='popup-card';
+  const head=document.createElement('div');head.className='popup-head';head.append(document.createTextNode(p.title||'提示'));
+  const close=document.createElement('button');close.className='popup-close';close.textContent='关闭';close.onclick=()=>popupHost.innerHTML='';head.appendChild(close);card.appendChild(head);
+  const body=document.createElement('div');body.className='popup-body';body.textContent=p.text||'';card.appendChild(body);
+  const actions=document.createElement('div');actions.className='popup-actions';
+  for(const action of (p.actions||[])){const b=document.createElement('button');b.textContent=action.label||action.command||'执行';b.onclick=()=>{runButton(action);popupHost.innerHTML='';};actions.appendChild(b);}
+  if(actions.children.length)card.appendChild(actions);
+  popupHost.appendChild(card);
+}
+function chatLabel(id){
+  const channels=(uiProfile.workbench||{}).chatChannels||[];
+  const value=String(id||'all');
+  const hit=channels.find(c=>String(c.id||'')===value||(c.matches||[]).some(m=>String(m).toLowerCase()===value.toLowerCase()));
+  return hit&&hit.label?hit.label:value;
+}
+function directionForExit(directions,exit){
+  const value=String(exit||'').trim().toLowerCase();
+  return directions.find(d=>[d.id,d.command,...(d.matches||[])].some(k=>String(k||'').trim().toLowerCase()===value));
+}
+function directionPosition(d){
+  if(Number.isFinite(Number(d.dx))&&Number.isFinite(Number(d.dy)))return [Number(d.dx),Number(d.dy)];
+  const key=String(d.id||'').trim().toLowerCase();
+  return ({north:[0,-1],south:[0,1],east:[1,0],west:[-1,0],northeast:[1,-1],northwest:[-1,-1],southeast:[1,1],southwest:[-1,1]})[key]||null;
+}
+function createDirectionButton(direction,exit){
+  const b=document.createElement('button');
+  b.textContent=direction?direction.label:(exit||'·');
+  b.disabled=!direction;
+  if(direction){b.title=direction.command||direction.label;b.onclick=()=>runButton(direction);}
+  return b;
+}
+function renderCompass(room){
+  if(!room){compassEl.innerHTML='';return;}
+  const configured=((uiProfile.workbench||{}).directions||[]).filter(d=>d.visible!==false);
+  const exits=(room.exits||[]).map(e=>String(e));
+  const directions=configured.length?configured:exits.map((e,i)=>({id:e,label:e,command:e,matches:[e],order:i}));
+  compassEl.innerHTML='';
+  const placed=directions.map(d=>({d,pos:directionPosition(d)})).filter(item=>item.pos&&item.pos[0]>=-1&&item.pos[0]<=1&&item.pos[1]>=-1&&item.pos[1]<=1);
+  if(placed.length){
+    for(let row=-1;row<=1;row++)for(let col=-1;col<=1;col++){
+      const b=document.createElement('button');
+      if(row===0&&col===0){b.className='center-cell';b.textContent=room.name||'当前';b.onclick=()=>send((uiProfile.workbench||{}).commands?.look||'look');}
+      else{
+        const item=placed.find(value=>value.pos[0]===col&&value.pos[1]===row);
+        const d=item&&item.d;
+        const exit=d&&exits.find(e=>directionForExit([d],e));
+        const cell=createDirectionButton(d&&exit?d:null,exit);
+        compassEl.appendChild(cell);continue;
+      }
+      compassEl.appendChild(b);
+    }
+    for(const d of directions.filter(item=>!placed.some(value=>value.d===item))){
+      const exit=exits.find(e=>directionForExit([d],e));
+      if(exit)compassEl.appendChild(createDirectionButton(d,exit));
+    }
+    return;
+  }
+  const center=document.createElement('button');center.className='center-cell';center.textContent=room.name||'当前';center.onclick=()=>send((uiProfile.workbench||{}).commands?.look||'look');compassEl.appendChild(center);
+  for(const d of directions){const exit=exits.find(e=>directionForExit([d],e));if(exit)compassEl.appendChild(createDirectionButton(d,exit));}
+}
+function renderStats(attributes){
+  const panelId=(uiProfile.workbench||{}).statusPanelId||'status';
+  const panel=(uiProfile.panels||{})[panelId]||{};
+  const fields=(panel.fields||[]).filter(f=>f.visible!==false);
+  const entries=fields.length?fields.map(f=>[f.label||f.key,(attributes||{})[f.key],f.maxKey?((attributes||{})[f.maxKey]):null]):Object.entries(attributes||{}).slice(0,12).map(([k,v])=>[k,v,null]);
+  statsEl.innerHTML=entries.length?entries.map(([k,v,max])=>'<div class="stat"><span>'+esc(k)+'</span><b>'+esc(v==null?'—':(max==null||max==='')?v:(v+' / '+max))+'</b></div>').join(''):'<div style="color:var(--muted);font-size:12px">等待数据</div>';
+}
 function renderState(m){
+  applyProfile(m.profileUi);
   if(m.chatTemplate) chatTpl=m.chatTemplate;
   if(m.room){
     roomNameEl.textContent=m.room.name||'等待场景';
     roomDescEl.textContent=m.room.description||'等待区服返回当前场景。';
-    const ex=(m.room.exits||[]).map(e=>String(e).toLowerCase());
-    const slots=[['西北',['nw','northwest']],['北',['n','north']],['东北',['ne','northeast']],['西',['w','west']],['CENTER',[]],['东',['e','east']],['西南',['sw','southwest']],['南',['s','south']],['东南',['se','southeast']]];
-    compassEl.innerHTML='';
-    slots.forEach(([lbl,keys])=>{
-      const b=document.createElement('button');
-      if(lbl==='CENTER'){b.className='center-cell';b.textContent=m.room.name||'当前';b.onclick=()=>send('look');}
-      else{const hit=keys.find(k=>ex.includes(k));b.textContent=hit?lbl:'·';b.disabled=!hit;if(hit)b.onclick=()=>send(hit);}
-      compassEl.appendChild(b);
-    });
+    renderCompass(m.room);
   }
   if(m.attributes){
-    const ents=Object.entries(m.attributes);
-    statsEl.innerHTML=ents.length?ents.slice(0,12).map(([k,v])=>'<div class="stat"><span>'+esc(k)+'</span><b>'+esc(v)+'</b></div>').join(''):'<div style="color:var(--muted);font-size:12px">等待数据</div>';
+    renderStats(m.attributes);
   }
   if(m.inventory){
-    invEl.innerHTML=m.inventory.length?m.inventory.map(i=>'<div class="stat" style="margin-bottom:4px"><span>'+esc(i.name)+'</span><b>×'+esc(i.count)+'</b></div>').join(''):'暂无背包数据';
+    invEl.innerHTML=m.inventory.length?m.inventory.map(i=>'<div class="stat" style="margin-bottom:4px"><span>'+esc(i.name)+'</span><b>×'+esc(i.count)+'</b></div>').join(''):label('inventoryEmpty','暂无背包数据');
   }
   if(m.chats){
-    chatsEl.innerHTML=m.chats.length?m.chats.slice(-80).map(c=>'<div class="chat-item"><span class="chat-ch">['+esc(c.channel)+']</span> '+(c.sender?'<span class="chat-s">'+esc(c.sender)+'：</span>':'')+esc(c.text)+'</div>').join(''):'暂无聊天消息';
+    chatsEl.innerHTML=m.chats.length?m.chats.slice(-80).map(c=>'<div class="chat-item"><span class="chat-ch">['+esc(chatLabel(c.channel))+']</span> '+(c.sender?'<span class="chat-s">'+esc(c.sender)+'：</span>':'')+esc(c.text)+'</div>').join(''):label('chatEmpty','暂无聊天消息');
     chatsEl.scrollTop=chatsEl.scrollHeight;
   }
-  if(m.quickCommands){
+  if(m.popups)renderPopups(m.popups);
+  if(m.quickCommands||uiProfile.commands||((uiProfile.workbench||{}).topActions||[]).length){
     quickEl.innerHTML='';
     const seen=new Set();
-    const list=m.quickCommands.length?m.quickCommands:[{label:'看',command:'look'},{label:'状态',command:'score'},{label:'背包',command:'inventory'}];
-    list.forEach(q=>{if(seen.has(q.command))return;seen.add(q.command);const b=document.createElement('button');b.textContent=q.label;b.onclick=()=>send(q.command);quickEl.appendChild(b);});
+    const list=[...(m.quickCommands||[]),...(((uiProfile.workbench||{}).topActions)||[]),...(uiProfile.commands||[])];
+    list.forEach(q=>{if(!q.command||seen.has(q.command))return;seen.add(q.command);const b=document.createElement('button');b.textContent=q.label||q.command;b.onclick=()=>runButton(q);quickEl.appendChild(b);});
   }
 }
 const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?token=$escapedToken');

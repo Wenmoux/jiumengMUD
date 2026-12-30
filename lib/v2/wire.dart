@@ -111,7 +111,12 @@ class MudWireParser {
       final text = _decoder.decode(Uint8List.fromList(plain));
       plain.clear();
       addGenerated(
-        _textFramer.push(text, protocol: profile.protocol, receivedAt: now),
+        _textFramer.push(
+          text,
+          protocol: profile.protocol,
+          profile: profile,
+          receivedAt: now,
+        ),
       );
     }
 
@@ -236,6 +241,7 @@ class _MudWireTextFramer {
   List<MudWireFrame> push(
     String text, {
     required MudProtocol protocol,
+    required MudServerProfile profile,
     required DateTime receivedAt,
   }) {
     if (text.isEmpty) return const [];
@@ -285,7 +291,7 @@ class _MudWireTextFramer {
       if (isZjFrame ||
           protocol == MudProtocol.ansi ||
           !_looksLikeJson(_pending)) {
-        frames.add(_frameForText(_pending, protocol, receivedAt));
+        frames.add(_frameForText(_pending, protocol, profile, receivedAt));
         _pending = '';
       }
       break;
@@ -355,6 +361,7 @@ class _MudWireTextFramer {
   MudWireFrame _frameForText(
     String text,
     MudProtocol protocol,
+    MudServerProfile profile,
     DateTime receivedAt,
   ) {
     final match = RegExp(r'^\x1b(\d{3})([\s\S]*)$').firstMatch(text);
@@ -365,6 +372,7 @@ class _MudWireTextFramer {
     final events = MudProtocolEventMapper.fromZj(
       match.group(1)!,
       body,
+      profile: profile,
       receivedAt: receivedAt,
     );
     return MudWireFrame(

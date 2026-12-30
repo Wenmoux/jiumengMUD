@@ -324,6 +324,124 @@ class MudParserRule {
   }
 }
 
+class MudZjFieldDefinition {
+  const MudZjFieldDefinition({
+    this.source = 'text',
+    this.pattern,
+    this.group = 1,
+    this.transform,
+    this.fallback,
+  });
+
+  final String source;
+  final String? pattern;
+  final int group;
+  final String? transform;
+  final String? fallback;
+
+  factory MudZjFieldDefinition.fromJson(Object? value) {
+    if (value is String) {
+      return MudZjFieldDefinition(source: value);
+    }
+    final json = _objectMap(value);
+    return MudZjFieldDefinition(
+      source: _text(json['source'], 'text'),
+      pattern: _nullableText(json['pattern']),
+      group: _boundedInt(json['group'], 1, 0, 100),
+      transform: _nullableText(json['transform']),
+      fallback: json['fallback'] == null ? null : _text(json['fallback']),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'source': source,
+    if (pattern != null) 'pattern': pattern,
+    'group': group,
+    if (transform != null) 'transform': transform,
+    if (fallback != null) 'fallback': fallback,
+  };
+}
+
+class MudZjMessageDefinition {
+  const MudZjMessageDefinition({
+    required this.code,
+    required this.kind,
+    this.parser = 'text',
+    this.title,
+    this.type,
+    this.channel,
+    this.replace = false,
+    this.keyed = false,
+    this.separator = r'\$zj#',
+    this.actionSeparator = '|',
+    this.bodyPrefixPattern = r'^\$[\d,]+#',
+    this.fields = const {},
+    this.metadata = const {},
+  });
+
+  final String code;
+  final MudEventKind kind;
+  final String parser;
+  final String? title;
+  final String? type;
+  final String? channel;
+  final bool replace;
+  final bool keyed;
+  final String separator;
+  final String actionSeparator;
+  final String bodyPrefixPattern;
+  final Map<String, MudZjFieldDefinition> fields;
+  final Map<String, Object?> metadata;
+
+  factory MudZjMessageDefinition.fromJson(
+    String code,
+    Map<String, dynamic> json,
+  ) {
+    final rawFields = _objectMap(json['fields']);
+    return MudZjMessageDefinition(
+      code: code,
+      kind: mudEventKindFromJson(json['kind']),
+      parser: _text(json['parser'], 'text').trim().toLowerCase(),
+      title: _nullableText(json['title']),
+      type: _nullableText(json['type']),
+      channel: _nullableText(json['channel']),
+      replace: _boolean(json['replace']),
+      keyed: _boolean(json['keyed']),
+      separator: _text(json['separator'], r'\$zj#'),
+      actionSeparator: _text(json['actionSeparator'], '|'),
+      bodyPrefixPattern: _text(
+        json['bodyPrefixPattern'] ?? json['prefixPattern'],
+        r'^\$[\d,]+#',
+      ),
+      fields: Map.unmodifiable({
+        for (final entry in rawFields.entries)
+          entry.key: MudZjFieldDefinition.fromJson(entry.value),
+      }),
+      metadata: Map.unmodifiable(
+        Map<String, Object?>.from(_objectMap(json['metadata'])),
+      ),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'kind': kind.name,
+    'parser': parser,
+    if (title != null) 'title': title,
+    if (type != null) 'type': type,
+    if (channel != null) 'channel': channel,
+    if (replace) 'replace': true,
+    if (keyed) 'keyed': true,
+    'separator': separator,
+    'actionSeparator': actionSeparator,
+    'bodyPrefixPattern': bodyPrefixPattern,
+    if (fields.isNotEmpty)
+      'fields': {
+        for (final entry in fields.entries) entry.key: entry.value.toJson(),
+      },
+    if (metadata.isNotEmpty) 'metadata': metadata,
+  };
+}
+
 class MudPanelField {
   const MudPanelField({
     required this.key,
@@ -697,6 +815,7 @@ class MudServerProfile {
     this.layout = const MudLayoutDefinition(),
     this.workbench = const MudWorkbenchDefinition(),
     this.connectCommands = const [],
+    this.zjMappings = const {},
     this.metadata = const {},
   });
 
@@ -717,6 +836,7 @@ class MudServerProfile {
   final MudLayoutDefinition layout;
   final MudWorkbenchDefinition workbench;
   final List<String> connectCommands;
+  final Map<String, MudZjMessageDefinition> zjMappings;
   final Map<String, Object?> metadata;
 
   MudPanelDefinition? panelById(String id) {
@@ -732,12 +852,24 @@ class MudServerProfile {
     MudLineEnding.lf => '\n',
   };
 
+  MudZjMessageDefinition? zjMapping(String code) {
+    final normalized = code.trim().toLowerCase();
+    for (final entry in zjMappings.entries) {
+      if (entry.key.trim().toLowerCase() == normalized) return entry.value;
+    }
+    return null;
+  }
+
   factory MudServerProfile.fromJson(Map<String, dynamic> json) {
     final rawCommands = json['commands'] ?? json['bottomCommands'];
     final rawParsers = json['parsers'] ?? json['parserRules'];
     final rawPanels = json['panels'];
     final rawAutomations = json['automations'] ?? json['triggers'];
     final rawPlugins = json['plugins'] ?? json['scripts'];
+    final rawZjMappings =
+        json['zjMappings'] ??
+        _objectMap(json['protocolMappings'])['zj'] ??
+        _objectMap(json['wire'])['zj'];
     final rawEndpoint = _objectMap(json['endpoint']);
     if (rawEndpoint.isEmpty) {
       rawEndpoint.addAll({
@@ -804,6 +936,13 @@ class MudServerProfile {
         for (final item in _objectList(json['connectCommands']))
           if (_text(item).trim().isNotEmpty) _text(item),
       ],
+      zjMappings: Map.unmodifiable({
+        for (final entry in _objectMap(rawZjMappings).entries)
+          entry.key: MudZjMessageDefinition.fromJson(
+            entry.key,
+            _objectMap(entry.value),
+          ),
+      }),
       metadata: Map<String, Object?>.from(_objectMap(json['metadata'])),
     );
   }

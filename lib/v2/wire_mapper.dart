@@ -207,6 +207,116 @@ class MudProtocolEventMapper {
   static List<MudEvent> fromZj(
     String code,
     String body, {
+    MudServerProfile? profile,
+    DateTime? receivedAt,
+  }) {
+    final configured = profile?.zjMapping(code);
+    if (configured != null) {
+      return _fromConfiguredZj(configured, body, receivedAt: receivedAt);
+    }
+    return _fromLegacyZj(code, body, receivedAt: receivedAt);
+  }
+
+  static List<MudEvent> _fromConfiguredZj(
+    MudZjMessageDefinition definition,
+    String body, {
+    DateTime? receivedAt,
+  }) {
+    final cleanBody = MudAnsiTerminal.stripAnsi(body);
+    final parser = definition.parser;
+    final kind = definition.kind == MudEventKind.unknown
+        ? switch (parser) {
+            'stats' || 'status' => MudEventKind.status,
+            'commands' || 'shortcuts' => MudEventKind.shortcuts,
+            'popup' || 'dialog' => MudEventKind.popup,
+            'chat' => MudEventKind.chat,
+            'room' => MudEventKind.room,
+            'inventory' => MudEventKind.inventory,
+            _ => MudEventKind.text,
+          }
+        : definition.kind;
+    final fields = <String, String>{};
+    final data = <String, Object?>{...definition.metadata};
+
+    if (parser == 'stats' || parser == 'status') {
+      fields.addAll(
+        _zjStats(cleanBody, prefixPattern: definition.bodyPrefixPattern),
+      );
+    }
+    fields.addAll(_zjFields(definition, body, cleanBody));
+
+    if (parser == 'commands' || parser == 'shortcuts') {
+      final items = _pairCommands(
+        cleanBody,
+        keyed: definition.keyed,
+        separator: definition.separator,
+        prefixPattern: definition.bodyPrefixPattern,
+      );
+      data['items'] = items;
+      data['replace'] = definition.replace;
+      if (kind == MudEventKind.room) {
+        data['exits'] = [
+          for (final item in items)
+            _string(item['command'] ?? item['id'] ?? item['label']),
+        ];
+      }
+    } else if (parser == 'popup' || parser == 'dialog') {
+      data['actions'] = _popupCommands(
+        cleanBody,
+        separator: definition.separator,
+        actionSeparator: definition.actionSeparator,
+        prefixPattern: definition.bodyPrefixPattern,
+      );
+    } else if (kind == MudEventKind.room && fields['exits'] != null) {
+      data['exits'] = _splitExitNames(fields['exits']!);
+    }
+
+    final text = fields['text'] ?? cleanBody;
+    if (kind == MudEventKind.inventory && parser == 'inventory') {
+      return _configuredZjInventory(
+        definition,
+        cleanBody,
+        receivedAt: receivedAt,
+      );
+    }
+    if (kind == MudEventKind.shortcuts) {
+      return [
+        MudEvent(
+          kind: kind,
+          source: definition.code,
+          text: '',
+          fields: fields,
+          data: data,
+          receivedAt: receivedAt,
+        ),
+      ];
+    }
+    if (kind == MudEventKind.chat) {
+      fields.putIfAbsent('channel', () => definition.channel ?? 'all');
+    }
+    return [
+      MudEvent(
+        kind: kind,
+        source: definition.code,
+        text: text,
+        fields: {
+          ...fields,
+          if (kind == MudEventKind.popup && definition.title != null)
+            'title': definition.title!,
+          if (kind == MudEventKind.popup && definition.type != null)
+            'type': definition.type!,
+          if (kind == MudEventKind.chat && definition.channel != null)
+            'channel': definition.channel!,
+        },
+        data: data,
+        receivedAt: receivedAt,
+      ),
+    ];
+  }
+
+  static List<MudEvent> _fromLegacyZj(
+    String code,
+    String body, {
     DateTime? receivedAt,
   }) {
     final cleanBody = MudAnsiTerminal.stripAnsi(body);
@@ -227,7 +337,7 @@ class MudProtocolEventMapper {
             kind: MudEventKind.room,
             source: code,
             text: cleanBody,
-            data: {'exits': _pairCommands(cleanBody, keyed: true)},
+            data: {'exits': _pairExitNames(cleanBody, keyed: true)},
             receivedAt: receivedAt,
           ),
         ];
@@ -288,7 +398,12 @@ class MudProtocolEventMapper {
             source: code,
             text: cleanBody,
             fields: {'title': code, 'type': code == '020' ? 'menu' : 'dialog'},
-            data: {'actions': _popupCommands(cleanBody, code)},
+            data: {
+              'actions': _popupCommands(
+                cleanBody,
+                separator: code == '020' ? r'\$z2#' : r'\$zj#',
+              ),
+            },
             receivedAt: receivedAt,
           ),
         ];
@@ -312,6 +427,78 @@ class MudProtocolEventMapper {
           ),
         ];
     }
+  }
+
+  static Map<String, String> _zjFields(
+    MudZjMessageDefinition definition,
+    String body,
+    String cleanBody,
+  ) {
+    final fields = <String, String>{};
+    for (final entry in definition.fields.entries) {
+      final rule = entry.value;
+      final source = switch (rule.source.trim().toLowerCase()) {
+        'body' || 'raw' => body,
+        'code' => definition.code,
+        _ => cleanBody,
+      };
+      var value = source;
+      if (rule.pattern != null && rule.pattern!.isNotEmpty) {
+        try {
+          final match = RegExp(
+            rule.pattern!,
+            multiLine: true,
+          ).firstMatch(source);
+          if (match == null) {
+            value = rule.fallback ?? '';
+          } else {
+            value = match.group(rule.group) ?? rule.fallback ?? '';
+          }
+        } on FormatException {
+          value = rule.fallback ?? '';
+        }
+      } else if (rule.fallback != null && value.isEmpty) {
+        value = rule.fallback!;
+      }
+      value = _transformZjValue(value, rule.transform);
+      if (value.isNotEmpty) fields[entry.key] = value;
+    }
+    return fields;
+  }
+
+  static List<MudEvent> _configuredZjInventory(
+    MudZjMessageDefinition definition,
+    String body, {
+    DateTime? receivedAt,
+  }) {
+    final clean = _stripZjPrefix(body, definition.bodyPrefixPattern);
+    final rows = clean.split(RegExp(r'\r?\n'));
+    final events = <MudEvent>[];
+    for (final row in rows) {
+      if (row.trim().isEmpty) continue;
+      final fields = _zjFields(definition, row, row);
+      final name = fields['name'] ?? row.trim();
+      final eventFields = <String, String>{
+        ...fields,
+        'id': fields['id'] ?? name,
+        'name': name,
+        'count': fields['count'] ?? '1',
+      };
+      events.add(
+        MudEvent(
+          kind: MudEventKind.inventory,
+          source: definition.code,
+          text: name,
+          fields: eventFields,
+          data: {
+            ...definition.metadata,
+            'replace': events.isEmpty || definition.replace,
+          },
+          receivedAt: receivedAt,
+        ),
+      );
+    }
+    return events;
   }
 
   static MudEvent _roomEvent(
@@ -380,11 +567,26 @@ class MudProtocolEventMapper {
   static List<Map<String, Object?>> _pairCommands(
     String body, {
     bool keyed = false,
+    String separator = r'\$zj#',
+    String prefixPattern = r'^\$[\d,]+#',
   }) {
-    final clean = body.replaceFirst(RegExp(r'^\$[\d,]+#'), '');
+    final clean = _stripZjPrefix(body, prefixPattern);
+    RegExp splitPattern;
+    try {
+      splitPattern = RegExp(separator);
+    } on FormatException {
+      splitPattern = RegExp(r'\$zj#');
+    }
     return [
-      for (final item in clean.split('\$zj#'))
+      for (final item in clean.split(splitPattern))
         if (item.isNotEmpty) _commandMapFromPair(item, keyed: keyed),
+    ];
+  }
+
+  static List<String> _pairExitNames(String body, {bool keyed = false}) {
+    return [
+      for (final item in _pairCommands(body, keyed: keyed))
+        _string(item['command'] ?? item['id'] ?? item['label']),
     ];
   }
 
@@ -410,12 +612,22 @@ class MudProtocolEventMapper {
     return {'id': key, 'label': label, 'command': command};
   }
 
-  static List<Map<String, Object?>> _popupCommands(String body, String code) {
-    final separator = code == '020' ? '\$z2#' : '\$zj#';
+  static List<Map<String, Object?>> _popupCommands(
+    String body, {
+    String separator = r'\$zj#',
+    String actionSeparator = '|',
+    String prefixPattern = r'^\$[\d,]+#',
+  }) {
     final commands = <Map<String, Object?>>[];
-    for (final item
-        in body.replaceFirst(RegExp(r'^\$[\d,]+#'), '').split(separator)) {
-      final at = item.indexOf('|');
+    final clean = _stripZjPrefix(body, prefixPattern);
+    RegExp splitPattern;
+    try {
+      splitPattern = RegExp(separator);
+    } on FormatException {
+      splitPattern = RegExp(r'\$zj#');
+    }
+    for (final item in clean.split(splitPattern)) {
+      final at = item.indexOf(actionSeparator);
       if (at >= 0 && item.substring(at + 1).isNotEmpty) {
         commands.add({
           'id': item.substring(at + 1),
@@ -427,8 +639,11 @@ class MudProtocolEventMapper {
     return commands;
   }
 
-  static Map<String, String> _zjStats(String body) {
-    final clean = body.replaceFirst(RegExp(r'^\$[^#]*#'), '');
+  static Map<String, String> _zjStats(
+    String body, {
+    String prefixPattern = r'^\$[^#]*#',
+  }) {
+    final clean = _stripZjPrefix(body, prefixPattern);
     final fields = <String, String>{};
     for (final cell in clean.split('║')) {
       if (cell.isEmpty) continue;
@@ -452,6 +667,33 @@ class MudProtocolEventMapper {
       }
     }
     return fields;
+  }
+
+  static String _stripZjPrefix(String body, String pattern) {
+    try {
+      return body.replaceFirst(RegExp(pattern), '');
+    } on FormatException {
+      return body;
+    }
+  }
+
+  static String _transformZjValue(String value, String? transform) {
+    return switch (transform) {
+      'trim' => value.trim(),
+      'lower' || 'lowerAscii' => value.toLowerCase(),
+      'upper' => value.toUpperCase(),
+      'integer' => value.replaceAll(',', '').trim(),
+      'collapseSpaces' => value.trim().replaceAll(RegExp(r'\s+'), ' '),
+      _ => value,
+    };
+  }
+
+  static List<String> _splitExitNames(String value) {
+    return value
+        .split(RegExp(r'[,，、|/\\\s]+'))
+        .map((item) => item.trim())
+        .where((item) => item.isNotEmpty)
+        .toList(growable: false);
   }
 
   static Map<String, String> _scalarFields(Map<String, Object?> data) {
