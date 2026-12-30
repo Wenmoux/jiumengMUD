@@ -530,6 +530,8 @@ end
 
 如果系统可以找到 `cloudflared`，客户端会自动尝试启动 Cloudflare Quick Tunnel。没有 `cloudflared` 时仍保留本机地址。
 
+设置中心的「网络与远程」页面提供远程更新检查。客户端读取 GitHub Release 的 `latest.json`，比较当前版本与清单版本，显示 Windows 下载地址和 SHA-256。下载后由用户替换安装目录，客户端不会在连接区服或运行脚本时强制替换自身。
+
 ## 多账号和性能边界
 
 - 每个账号拥有独立的 TCP/WebSocket 连接、解码器、解析器、快照、自动化队列和插件状态。

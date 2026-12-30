@@ -13,6 +13,7 @@ class _MudSettingsCenterPage extends StatefulWidget {
     required this.mode,
     required this.palette,
     required this.remote,
+    this.update,
     required this.actions,
     this.onThemeChanged,
     this.onModeChanged,
@@ -23,6 +24,7 @@ class _MudSettingsCenterPage extends StatefulWidget {
   final MudViewMode mode;
   final MudChromePalette palette;
   final MudRemoteUiSnapshot remote;
+  final MudUpdateInfo? update;
   final MudWorkspaceActions actions;
   final ValueChanged<MudTerminalTheme>? onThemeChanged;
   final ValueChanged<MudViewMode>? onModeChanged;
@@ -35,6 +37,8 @@ class _MudSettingsCenterPageState extends State<_MudSettingsCenterPage> {
   late MudUiSettings _draft;
   late MudTerminalTheme _theme;
   late MudViewMode _mode;
+  MudUpdateInfo? _updateInfo;
+  bool _checkingUpdate = false;
   MudSettingsSection _section = MudSettingsSection.visual;
 
   static const _sections = <(MudSettingsSection, IconData, String)>[
@@ -51,6 +55,7 @@ class _MudSettingsCenterPageState extends State<_MudSettingsCenterPage> {
     _draft = widget.settings;
     _theme = widget.theme;
     _mode = widget.mode;
+    _updateInfo = widget.update;
   }
 
   void _update(MudUiSettings next) {
@@ -662,6 +667,8 @@ class _MudSettingsCenterPageState extends State<_MudSettingsCenterPage> {
                     _update(_draft.copyWith(reconnectDelaySec: v.round())),
               ),
               const SizedBox(height: 6),
+              _updateCard(palette),
+              const SizedBox(height: 12),
               _groupTitle('随机端口远程网页访问', palette),
             ],
           ),
@@ -675,6 +682,107 @@ class _MudSettingsCenterPageState extends State<_MudSettingsCenterPage> {
         ),
       ],
     );
+  }
+
+  Widget _updateCard(MudChromePalette palette) {
+    final info = _updateInfo;
+    final status = info == null
+        ? '尚未检查更新'
+        : info.hasError
+        ? '检查失败：${info.error}'
+        : info.available
+        ? '发现新版本 ${info.latestVersion}'
+        : '当前版本 ${info.currentVersion} 已是最新版本';
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: palette.sunken,
+        border: Border.all(
+          color: info?.available == true ? palette.secondary : palette.line,
+        ),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            info?.available == true
+                ? Icons.system_update_alt_outlined
+                : Icons.cloud_download_outlined,
+            size: 18,
+            color: info?.available == true ? palette.secondary : palette.muted,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '远程更新',
+                  style: TextStyle(
+                    color: palette.ink,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  status,
+                  style: TextStyle(color: palette.muted, fontSize: 11.5),
+                ),
+                if (info?.downloadSha256 != null) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    'SHA-256：${info!.downloadSha256}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: palette.muted,
+                      fontFamily: 'monospace',
+                      fontSize: 10,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Wrap(
+            spacing: 5,
+            children: [
+              OutlinedButton(
+                onPressed: _checkingUpdate ? null : _checkUpdate,
+                child: Text(_checkingUpdate ? '检查中' : '检查更新'),
+              ),
+              if (info?.downloadUrl != null)
+                OutlinedButton(
+                  onPressed: () {
+                    Clipboard.setData(
+                      ClipboardData(text: info!.downloadUrl.toString()),
+                    );
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(const SnackBar(content: Text('已复制更新下载地址')));
+                  },
+                  child: const Text('复制下载地址'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _checkUpdate() async {
+    final check = widget.actions.onCheckUpdate;
+    if (check == null || _checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    final result = await check();
+    if (!mounted) return;
+    setState(() {
+      _checkingUpdate = false;
+      _updateInfo = result;
+    });
   }
 
   Widget _groupTitle(String text, MudChromePalette palette) {

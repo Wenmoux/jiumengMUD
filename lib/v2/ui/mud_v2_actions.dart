@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 
 import '../protocol.dart';
 import '../remote_common.dart';
+import '../update.dart';
 import 'mud_ui_models.dart';
 
 class MudWorkspaceActions {
@@ -45,6 +46,7 @@ class MudWorkspaceActions {
     this.onStopRemote,
     this.onRefreshRemoteToken,
     this.onDisconnectRemoteClients,
+    this.onCheckUpdate,
   });
 
   final ValueChanged<String>? onSelectSession;
@@ -81,6 +83,7 @@ class MudWorkspaceActions {
   final Future<void> Function()? onStopRemote;
   final Future<MudRemoteAccessInfo?> Function()? onRefreshRemoteToken;
   final Future<void> Function()? onDisconnectRemoteClients;
+  final Future<MudUpdateInfo?> Function()? onCheckUpdate;
 }
 
 class MudRemoteClientStatus {

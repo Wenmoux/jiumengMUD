@@ -22,6 +22,7 @@ import 'remote.dart';
 import 'robot_store.dart';
 import 'session.dart';
 import 'transport.dart';
+import 'update.dart';
 import 'ui/mud_v2_workspace.dart';
 
 class JiumengV2App extends StatefulWidget {
@@ -78,6 +79,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   final _catalog = const MudProfileCatalog();
   final _registry = MudSessionRegistry();
   late final MudRemoteAccessService _remote;
+  late final MudUpdateService _updateService;
   List<MudServerProfile> _profiles = const [];
   final _sessions = <String, _MudSessionEntry>{};
   String? _activeSessionId;
@@ -86,6 +88,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   MudViewMode _mode = MudViewMode.jiumeng;
   MudTerminalTheme _theme = MudTerminalTheme.jiumeng;
   String? _remoteError;
+  MudUpdateInfo? _updateInfo;
   Timer? _inactiveRefreshTimer;
   bool _inactiveRefreshPending = false;
   bool _loading = true;
@@ -101,6 +104,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       _registry,
       commandHandler: _dispatchRemoteCommand,
     );
+    _updateService = createMudUpdateService();
     unawaited(_bootstrap());
   }
 
@@ -499,6 +503,18 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     await _sendForEntry(entry, command);
   }
 
+  Future<MudUpdateInfo?> _checkForUpdates() async {
+    final result = await _updateService.check(
+      manifestUri: Uri.parse(
+        'https://github.com/Wenmoux/jiumengMUD/releases/latest/download/latest.json',
+      ),
+      currentVersion: jiumengCurrentVersion,
+    );
+    _updateInfo = result;
+    if (mounted) _workspaceRevision.value++;
+    return result;
+  }
+
   Future<void> _rebuildAutomation(_MudSessionEntry entry) async {
     await entry.automation.dispose();
     entry.automation = MudAutomationEngine(
@@ -822,6 +838,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         }
       },
       onSettingsChanged: _updateSettings,
+      onCheckUpdate: _checkForUpdates,
       onClearTerminal: () {
         final entry = _activeSession;
         if (entry == null) return;
@@ -1116,6 +1133,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
                         current?.tracker.view ?? const MudSessionRuntimeView(),
                     diagnostics: current?.diagnostics ?? const [],
                     remote: _remoteSnapshot(),
+                    update: _updateInfo,
                     actions: _buildActions(),
                     error: current?.error,
                     sessions: _workspaceSessions(),

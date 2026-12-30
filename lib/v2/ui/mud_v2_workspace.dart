@@ -14,6 +14,7 @@ import '../diagnostics.dart';
 import '../events.dart';
 import '../protocol.dart';
 import '../session.dart';
+import '../update.dart';
 import 'mud_ansi_text.dart';
 import 'mud_dialogs.dart';
 import 'mud_runtime_tracker.dart';
@@ -55,6 +56,7 @@ class MudV2Workspace extends StatefulWidget {
     this.runtime = const MudSessionRuntimeView(),
     this.diagnostics = const [],
     this.remote = const MudRemoteUiSnapshot(),
+    this.update,
     this.actions = const MudWorkspaceActions(),
     this.error,
     this.sessions = const [],
@@ -79,6 +81,7 @@ class MudV2Workspace extends StatefulWidget {
   final MudSessionRuntimeView runtime;
   final List<MudProtocolDiagnostic> diagnostics;
   final MudRemoteUiSnapshot remote;
+  final MudUpdateInfo? update;
   final MudWorkspaceActions actions;
   final String? error;
   final List<MudWorkspaceSession> sessions;
@@ -245,6 +248,7 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
           mode: widget.mode,
           palette: palette,
           remote: widget.remote,
+          update: widget.update,
           actions: widget.actions,
           onThemeChanged: widget.onThemeChanged,
           onModeChanged: widget.onModeChanged,
