@@ -470,6 +470,12 @@ class MudSnapshot {
       }
       if (event.kind == MudEventKind.room) {
         final current = nextRoom ?? const MudRoomSnapshot();
+        final nextId = event.fields['id'] ?? current.id;
+        final nextName = event.fields['name'] ?? current.name;
+        if ((nextId.isNotEmpty && nextId != current.id) ||
+            (nextName.isNotEmpty && nextName != current.name)) {
+          mutableEntities().clear();
+        }
         final rawExits = event.data['exits'];
         final removeExit = event.data['removeExit'];
         final currentExits = event.data['clearExits'] == true
@@ -482,8 +488,8 @@ class MudSnapshot {
           );
         }
         nextRoom = MudRoomSnapshot(
-          id: event.fields['id'] ?? current.id,
-          name: event.fields['name'] ?? current.name,
+          id: nextId,
+          name: nextName,
           description: event.fields['description'] ?? current.description,
           exits: rawExits is List
               ? rawExits.map((item) => '$item').toList(growable: false)

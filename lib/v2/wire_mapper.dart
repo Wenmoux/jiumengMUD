@@ -1221,14 +1221,25 @@ class MudProtocolEventMapper {
 
   static List<Map<String, Object?>> _pairObjects(String body) {
     final values = _pairCommands(body, keyed: false);
-    return [
-      for (final item in values)
-        {
-          'id': item['command'] ?? item['label'] ?? '',
-          'name': item['label'] ?? '',
-          'kind': '人物',
-        },
-    ];
+    return [for (final item in values) _objectFromPair(item)];
+  }
+
+  static Map<String, Object?> _objectFromPair(Map<String, Object?> item) {
+    final target = _string(item['command'] ?? item['label']).trim();
+    final name = _string(item['label']).trim();
+    return {
+      'id': target,
+      'name': name,
+      'kind': '人物',
+      if (target.isNotEmpty)
+        'actions': [
+          {
+            'id': 'look_$target',
+            'label': '查看',
+            'command': 'look $target',
+          },
+        ],
+    };
   }
 
   static Map<String, String> _zjStats(
