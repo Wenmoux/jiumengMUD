@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'decoder.dart';
 import 'diagnostics.dart';
 import 'events.dart';
+import 'command_expander.dart';
 import 'parser.dart';
 import 'protocol.dart';
 import 'terminal.dart';
@@ -106,7 +107,21 @@ class MudSessionEngine {
   Future<void> sendCommand(String command) {
     final value = command.trim();
     if (value.isEmpty) return Future.value();
-    return _sendBytes(encodeCommand(value));
+    if (value.contains(';') || hasMudCommandMacro(value)) {
+      final commands = expandMudCommandMacro(value);
+      return _sendCommandBatch(commands);
+    }
+    return _sendSingleCommand(value);
+  }
+
+  Future<void> _sendCommandBatch(List<String> commands) async {
+    for (final command in commands) {
+      await _sendSingleCommand(command);
+    }
+  }
+
+  Future<void> _sendSingleCommand(String command) {
+    return _sendBytes(encodeCommand(command));
   }
 
   Future<void> _sendBytes(Uint8List bytes) {

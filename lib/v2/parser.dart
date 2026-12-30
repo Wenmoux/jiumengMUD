@@ -77,6 +77,16 @@ class MudParser {
         failedRules.add('${rule.id}:require');
         continue;
       }
+      if (rule.metadata['legacySections'] == true) {
+        final sectionEvents = _parseLegacySections(rule, text, receivedAt);
+        if (sectionEvents.isEmpty) {
+          failedRules.add('${rule.id}:sections');
+        } else {
+          matchedRules.add(rule.id);
+          events.addAll(sectionEvents);
+        }
+        continue;
+      }
       if (compiled.rowPattern != null) {
         final rows = _parseRows(compiled, text, receivedAt);
         if (rows.isEmpty) {
@@ -135,6 +145,92 @@ class MudParser {
       matchedRules: List.unmodifiable(matchedRules),
       failedRules: List.unmodifiable(failedRules),
     );
+  }
+
+  List<MudEvent> _parseLegacySections(
+    MudParserRule rule,
+    String text,
+    DateTime? receivedAt,
+  ) {
+    final headingPattern = '${rule.metadata['headingPattern'] ?? ''}'.trim();
+    if (headingPattern.isEmpty) return const [];
+    final titleGroup = int.tryParse('${rule.metadata['titleGroup'] ?? 1}') ?? 1;
+    final sections = rule.metadata['sections'];
+    if (sections is! Map) return const [];
+    final heading = _compile(headingPattern, true);
+    if (heading == null) return const [];
+    final headings = heading.allMatches(text).toList(growable: false);
+    if (headings.isEmpty) return const [];
+    final events = <MudEvent>[];
+    for (var index = 0; index < headings.length; index++) {
+      final current = headings[index];
+      final title = _safeGroup(current, titleGroup)?.trim() ?? '';
+      final section = sections[title];
+      if (section is! Map) continue;
+      final start = current.end;
+      final end = index + 1 < headings.length
+          ? headings[index + 1].start
+          : text.length;
+      final body = text.substring(start, end);
+      final declarationPattern = '${section['declarationPattern'] ?? ''}';
+      final declaration = _compile(declarationPattern, true);
+      if (declaration == null) continue;
+      final syntaxGroup = int.tryParse('${section['syntaxGroup'] ?? 1}') ?? 1;
+      final labelGroup = int.tryParse('${section['labelGroup'] ?? 2}') ?? 2;
+      final allowed = {
+        for (final item in section['allowedCommands'] is List
+            ? section['allowedCommands'] as List
+            : const [])
+          '$item'.trim().toLowerCase(),
+      };
+      final definitions = section['commandDeclarations'] is Map
+          ? section['commandDeclarations'] as Map
+          : const {};
+      final commands = <Map<String, Object?>>[];
+      for (final match in declaration.allMatches(body)) {
+        final syntax = _safeGroup(match, syntaxGroup)?.trim() ?? '';
+        final label = _safeGroup(match, labelGroup)?.trim() ?? syntax;
+        if (syntax.isEmpty ||
+            (allowed.isNotEmpty && !allowed.contains(syntax.toLowerCase()))) {
+          continue;
+        }
+        final rawDefinitions = definitions[syntax] ?? definitions[syntax.toLowerCase()];
+        final items = rawDefinitions is List ? rawDefinitions : const [];
+        final definition = items.isNotEmpty && items.first is Map
+            ? items.first as Map
+            : const {};
+        final command = '${definition['template'] ?? syntax}'.trim();
+        if (command.isEmpty) continue;
+        final item = <String, Object?>{
+          'id': '${rule.id}:$title:${commands.length}',
+          'label': label.isEmpty ? syntax : label,
+          'command': command,
+          'group': title,
+          if (definition['confirm'] == true) 'confirm': true,
+        };
+        if (definition['interactive'] == true) item['interactive'] = true;
+        if (definition['popup'] is Map) {
+          item['popup'] = Map<String, Object?>.from(
+            (definition['popup'] as Map).map(
+              (key, value) => MapEntry('$key', value),
+            ),
+          );
+        }
+        commands.add(item);
+      }
+      if (commands.isEmpty) continue;
+      events.add(
+        MudEvent(
+          kind: MudEventKind.shortcuts,
+          source: rule.id,
+          text: title,
+          fields: {'title': title},
+          data: {'items': commands, 'replace': true},
+          receivedAt: receivedAt,
+        ),
+      );
+    }
+    return events;
   }
 
   List<MudEvent> _parseRows(

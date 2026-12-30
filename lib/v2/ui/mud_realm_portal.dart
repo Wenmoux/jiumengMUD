@@ -67,6 +67,9 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
   MudServerProfile? _selected;
   var _register = false;
   var _accountCenter = false;
+  // 旧梦入口的默认路径是账号登录。内置区服与自定义区服通过“直接连接”进入，
+  // 避免应用启动时把选区目录误当成登录首页。
+  var _directDirectory = false;
   var _accountRosterVisible = false;
   var _rememberAccount = false;
   var _revealPasscode = false;
@@ -377,6 +380,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
   void _openCustomEntry() {
     setState(() {
       _accountCenter = false;
+      _directDirectory = true;
       _accountRosterVisible = false;
       _register = false;
       _accountProfiles = const [];
@@ -388,6 +392,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
   void _openDirectDirectory() {
     setState(() {
       _accountCenter = false;
+      _directDirectory = true;
       _accountRosterVisible = false;
       _customFormOpen = false;
       _register = false;
@@ -411,6 +416,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
         existing?.id ?? 'custom_${DateTime.now().microsecondsSinceEpoch}';
     final metadata = <String, Object?>{...?(existing?.metadata)}
       ..remove('passcode')
+      ..remove('endpointRequired')
       ..addAll({
         'custom': true,
         'account': _character.text.trim(),
@@ -506,7 +512,15 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
     });
     try {
       final error = await widget.onImportProfile(await file.readAsString());
-      if (error != null && mounted) setState(() => _error = error);
+      if (error != null && mounted) {
+        setState(() => _error = error);
+      } else if (mounted) {
+        setState(() {
+          _directDirectory = true;
+          _accountCenter = false;
+          _accountRosterVisible = false;
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _error = '$error');
     } finally {
@@ -522,6 +536,9 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
     final needsZj = auth == 'zj' || profile?.protocol == MudProtocol.zj;
     if (_accountRosterVisible && !_customFormOpen) {
       return _buildRealmRoster(palette);
+    }
+    if (!_directDirectory && !_customFormOpen) {
+      return _buildAccountEntryPage(palette);
     }
     if (_accountCenter && !_customFormOpen) {
       return _buildAccountEntryPage(palette);
@@ -735,6 +752,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
                 ? null
                 : (value) => setState(() {
                     _accountCenter = value.first;
+                    _directDirectory = true;
                     _error = null;
                     if (_accountCenter && _accountProfiles.isNotEmpty) {
                       _selected = _accountProfiles.first;
@@ -865,7 +883,10 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              if (!_accountCenter && profile.metadata['custom'] == true)
+              if (!_accountCenter &&
+                  (profile.metadata['custom'] == true ||
+                      profile.metadata['endpointRequired'] == true ||
+                      profile.metadata['legacyAdapter'] == true))
                 IconButton(
                   tooltip: '编辑区服',
                   onPressed: _busy ? null : () => _openCustomForm(profile),
@@ -1170,6 +1191,8 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
                 : () => setState(() {
                     _accountProfiles = const [];
                     _accountRosterVisible = false;
+                    _directDirectory = false;
+                    _accountCenter = false;
                     _selected = null;
                   }),
             icon: const Icon(Icons.swap_horiz, size: 15),

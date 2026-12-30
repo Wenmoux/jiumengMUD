@@ -1226,7 +1226,11 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             ];
           });
           unawaited(saveMudUserProfiles(_profiles));
-          await _selectProfile(profile, preserveUserMode: true);
+          // 旧梦 ANSI 适配包本身只有解析规则，没有连接地址。导入后留在
+          // 入口，让用户先填写区服主机和端口，再进入工作台。
+          if (profile.metadata['endpointRequired'] != true) {
+            await _selectProfile(profile, preserveUserMode: true);
+          }
           return null;
         } catch (error) {
           return '$error';
@@ -1654,9 +1658,6 @@ class _JiumengV2AppState extends State<JiumengV2App> {
                       onImportProfile: (jsonText) async {
                         final error = await _buildActions().onImportProfileJson
                             ?.call(jsonText);
-                        if (error == null && mounted) {
-                          setState(() => _portalVisible = false);
-                        }
                         return error;
                       },
                     );

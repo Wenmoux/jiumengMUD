@@ -356,7 +356,7 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
       }
       return 1;
     });
-    state.setGlobal('GetVar');
+    state.setGlobal('__mud_legacy_get_var');
     state.pushDartFunction((lua) {
       final key = lua.checkString(1) ?? '';
       final value = lua.checkString(2) ?? '';
@@ -424,18 +424,54 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
     normalized = normalized
         .replaceAll(
           'return v:gsub("^%s+", ""):gsub("%s+\$", "")',
-          'if v == "" then return "" end\n  return v:gsub("^%s+", ""):gsub("%s+\$", "")',
+          'if v == "" then return "" end\n  return string.match(v, "^%s*(.-)%s*\$") or v',
         )
         .replaceAll(
           'return value:gsub("^%s+", ""):gsub("%s+\$", "")',
-          'if value == "" then return "" end\n  return value:gsub("^%s+", ""):gsub("%s+\$", "")',
+          'if value == "" then return "" end\n  return string.match(value, "^%s*(.-)%s*\$") or value',
         );
+    // lua_dardo_plus 的模式引擎在非贪婪空前缀上会把下一次匹配位置
+    // 计算到字符串末尾之外。等价的否定字符类保留 Lua 语义并避开该边界。
+    normalized = normalized
+        .replaceAll('gmatch("(.-)|")', 'gmatch("([^|]*)|")')
+        .replaceAll('gmatch("(.-)\\n")', 'gmatch("([^\\n]*)\\n")');
+    normalized = normalized
+        .replaceAll('string.gmatch(', '__mud_gmatch(')
+        .replaceAllMapped(
+          RegExp(r'((?:\([^()\r\n]*\))|(?:[A-Za-z_][A-Za-z0-9_]*))\.gmatch\('),
+          (match) => '__mud_gmatch(${match.group(1)}, ',
+        );
+    // lua_dardo_plus 对 pcall(DartFunction, nonEmptyValue) 的返回栈处理
+    // 不稳定。旧梦脚本的 GetVar 桥接没有可恢复异常，直接保留双返回值语义。
+    normalized = normalized.replaceAll(
+      'pcall(GetVar, name)',
+      'true, GetVar(name)',
+    );
     return '''
 do
   local __mud_gsub = string.gsub
   string.gsub = function(value, pattern, replacement, count)
     if value == "" then return "", 0 end
+    if count == nil then return __mud_gsub(value, pattern, replacement) end
     return __mud_gsub(value, pattern, replacement, count)
+  end
+end
+function GetVar(key)
+  return __mud_legacy_get_var(key)
+end
+local function __mud_gmatch(value, pattern)
+  local index = 1
+  return function()
+    if index > string.len(value) then return nil end
+    local start_pos, end_pos, a, b, c, d, e, f = string.find(
+      value,
+      pattern,
+      index
+    )
+    if not start_pos then return nil end
+    index = (end_pos < index and index or end_pos) + 1
+    if a ~= nil then return a, b, c, d, e, f end
+    return value:sub(start_pos, end_pos)
   end
 end
 $normalized''';

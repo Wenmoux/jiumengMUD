@@ -1193,6 +1193,7 @@ class MudServerProfile {
   }
 
   factory MudServerProfile.fromJson(Map<String, dynamic> json) {
+    json = _normalizeLegacyAnsiAdapter(json);
     final rawCommands = json['commands'] ?? json['bottomCommands'];
     final rawCommandGroups =
         json['commandGroups'] ?? json['commandCategories'] ?? json['groups'];
@@ -1342,4 +1343,460 @@ class MudServerProfile {
       jsonDecode(source) as Map<String, dynamic>,
     );
   }
+}
+
+/// 把旧梦 ANSI 适配包转换为 V2 的通用区服配置。
+///
+/// 旧适配包仍是用户可导入的配置来源。字段和行解析可以直接投影到
+/// V2 事件模型，声明式命令则转换为可编辑的快捷命令。分段菜单保留原文
+/// 的显示路径，等待用户在 V2 的弹窗/命令规则中继续补充行为。
+Map<String, dynamic> _normalizeLegacyAnsiAdapter(Map<String, dynamic> source) {
+  if (source['format'] != 'jiumeng-ansi-adapter') return source;
+  final parsers = _objectMap(source['parsers']);
+  final commands = <Map<String, Object?>>[];
+  final commandIds = <String>{};
+  final convertedParsers = <Map<String, Object?>>[];
+  final commandGroups = <Map<String, Object?>>[];
+
+  Map<String, Object?> legacyParameterField(Object? raw) {
+    final parameter = _objectMap(raw);
+    final name = _text(parameter['name'], '参数');
+    final kind = _text(parameter['kind'], 'text').trim().toLowerCase();
+    final sourceKind = _text(parameter['source'], 'input').trim().toLowerCase();
+    final fieldKind = switch (kind) {
+      'integer' || 'number' || 'positiveint' => 'number',
+      'choice' || 'enum' => 'choice',
+      'message' => 'message',
+      _ => 'text',
+    };
+    final field = <String, Object?>{
+      'id': name,
+      'label': name,
+      'kind': fieldKind,
+      'required': parameter['optional'] != true,
+      if (sourceKind == 'server') 'placeholder': '填写区服返回的内容',
+    };
+    if (parameter['maximum'] is num) {
+      field['max'] = (parameter['maximum'] as num).toInt();
+      if (fieldKind == 'number') field['min'] = 1;
+    }
+    if (parameter['catalogKey'] != null) {
+      field['catalogKey'] = _text(parameter['catalogKey']);
+    }
+    if (parameter['query'] != null) {
+      field['query'] = _text(parameter['query']);
+    }
+    return field;
+  }
+
+  Map<String, Object?> legacyCommand(
+    String label,
+    Map<String, dynamic> definition, {
+    String? group,
+    String? fallbackCommand,
+    List<Map<String, Object?>> popupActions = const [],
+  }) {
+    final command = _text(definition['template'], fallbackCommand ?? label).trim();
+    final parameters = _objectList(definition['parameters']);
+    final fields = [
+      for (final parameter in parameters)
+        if (parameter is Map) legacyParameterField(parameter),
+    ];
+    final popup = <String, Object?>{
+      'title': label.trim().isEmpty ? command : label.trim(),
+      if (fields.isNotEmpty) 'fields': fields,
+      if (popupActions.isNotEmpty) 'actions': popupActions,
+      if (_text(definition['requirePattern']).isNotEmpty)
+        'notice': '输入需满足：${_text(definition['requirePattern'])}',
+      if (_text(definition['rejectPattern']).isNotEmpty)
+        'notice': '输入限制：${_text(definition['rejectPattern'])}',
+    };
+    return {
+      'id': 'legacy_${commandIds.length + 1}',
+      'label': label.trim().isEmpty ? command : label.trim(),
+      'command': command,
+      'group': group ?? '旧梦适配',
+      if (definition['confirm'] == true) 'confirm': true,
+      if (fields.isNotEmpty || popupActions.isNotEmpty) ...{
+        'interactive': true,
+        'popup': popup,
+      },
+    };
+  }
+
+  void addCommand(
+    String label,
+    String command, {
+    bool confirm = false,
+    List<dynamic> parameters = const [],
+    String? group,
+    String? requirePattern,
+    String? rejectPattern,
+  }) {
+    final normalized = command.trim();
+    if (normalized.isEmpty) return;
+    final signature = jsonEncode({
+      'command': normalized,
+      'parameters': parameters,
+      'requirePattern': requirePattern,
+      'rejectPattern': rejectPattern,
+    });
+    if (!commandIds.add(signature)) return;
+    final definition = <String, dynamic>{
+      'template': normalized,
+      'parameters': parameters,
+      'confirm': confirm,
+      if (requirePattern != null) 'requirePattern': requirePattern,
+      if (rejectPattern != null) 'rejectPattern': rejectPattern,
+    };
+    commands.add(
+      legacyCommand(
+        label,
+        definition,
+        group: group,
+        fallbackCommand: normalized,
+      )
+        ..['id'] = 'legacy_${commands.length + 1}',
+    );
+  }
+
+  String? transform(List<dynamic> values) {
+    for (final value in values) {
+      switch ('$value'.trim()) {
+        case 'trim':
+          return 'trim';
+        case 'collapseSpaces':
+          return 'collapseSpaces';
+        case 'lowerAscii':
+          return 'lower';
+        case 'upper':
+          return 'upper';
+        case 'positiveInt':
+          return 'integer';
+      }
+    }
+    return null;
+  }
+
+  Map<String, Object?> fieldMap(Object? raw) {
+    final result = <String, Object?>{};
+    if (raw is Map) {
+      for (final entry in raw.entries) {
+        final field = _objectMap(entry.value);
+        final pattern = _text(field['pattern']);
+        if (pattern.isEmpty) continue;
+        result['${entry.key}'] = {
+          'pattern': pattern,
+          'group': field['group'] is num ? (field['group'] as num).toInt() : 1,
+          if (transform(_objectList(field['transforms'])) != null)
+            'transform': transform(_objectList(field['transforms'])),
+        };
+      }
+    } else if (raw is List) {
+      for (final item in raw) {
+        final field = _objectMap(item);
+        final name = _text(field['name']);
+        final pattern = _text(field['pattern']);
+        if (name.isEmpty || pattern.isEmpty) continue;
+        result[name] = {
+          'pattern': pattern,
+          'group': field['group'] is num ? (field['group'] as num).toInt() : 1,
+          if (transform(_objectList(field['transforms'])) != null)
+            'transform': transform(_objectList(field['transforms'])),
+        };
+      }
+    }
+    return result;
+  }
+
+  for (final entry in parsers.entries) {
+    final parser = _objectMap(entry.value);
+    final kind = _text(parser['kind']).toLowerCase();
+    if (kind == 'sections') {
+      final sections = <String, Object?>{};
+      final refs = _objectMap(parser['sectionParserRefs']);
+      for (final section in refs.entries) {
+        final ref = _objectMap(parsers[section.value]);
+        if (_text(ref['kind']).toLowerCase() != 'declaredcommands') continue;
+        sections[section.key] = {
+          'declarationPattern': _text(ref['declarationPattern']),
+          'syntaxGroup': ref['syntaxGroup'] is num
+              ? (ref['syntaxGroup'] as num).toInt()
+              : 1,
+          'labelGroup': ref['labelGroup'] is num
+              ? (ref['labelGroup'] as num).toInt()
+              : 2,
+          'allowedCommands': _stringList(ref['allowedCommands']),
+          'commandDeclarations': {
+            for (final declaration in _objectMap(ref['commandDeclarations']).entries)
+              declaration.key: [
+                for (final item in _objectList(declaration.value))
+                  if (item is Map)
+                    legacyCommand(
+                      declaration.key,
+                      _objectMap(item),
+                      group: section.key,
+                    ),
+              ],
+          },
+        };
+      }
+      if (sections.isNotEmpty && _text(parser['headingPattern']).isNotEmpty) {
+        convertedParsers.add({
+          'id': _text(entry.key, 'legacy_sections'),
+          'kind': 'shortcuts',
+          'pattern': _text(parser['requirePattern'], _text(parser['headingPattern'])),
+          'metadata': {
+            'legacySections': true,
+            'headingPattern': _text(parser['headingPattern']),
+            'titleGroup': parser['titleGroup'] is num
+                ? (parser['titleGroup'] as num).toInt()
+                : 1,
+            'sections': sections,
+          },
+        });
+      }
+      continue;
+    }
+    if (kind == 'declaredcommands') {
+      final declarations = _objectMap(parser['commandDeclarations']);
+      for (final declaration in declarations.entries) {
+        final items = _objectList(declaration.value);
+        if (items.isEmpty) {
+          addCommand(declaration.key, declaration.key);
+          continue;
+        }
+        for (final item in items) {
+          final definition = _objectMap(item);
+          addCommand(
+            declaration.key,
+            _text(definition['template'], declaration.key),
+            confirm: definition['confirm'] == true,
+            parameters: _objectList(definition['parameters']),
+            requirePattern: _nullableText(definition['requirePattern']),
+            rejectPattern: _nullableText(definition['rejectPattern']),
+          );
+        }
+      }
+      for (final command in _stringList(parser['rootCommands'])) {
+        addCommand(command, command);
+      }
+      final numberedSources = _objectMap(parser['numberedSources']);
+      for (final item in numberedSources.entries) {
+        final source = _objectMap(item.value);
+        final parameter = _text(source['parameter'], '编号');
+        final command = item.key.replaceAll(
+          RegExp(r'<[^>]+>'),
+          '{$parameter}',
+        );
+        addCommand(
+          item.key,
+          command,
+          parameters: [
+            {
+              'name': parameter,
+              'kind': 'identifier',
+              'source': 'server',
+              'optional': false,
+              if (source['catalogKey'] != null)
+                'catalogKey': source['catalogKey'],
+              if (source['query'] != null) 'query': source['query'],
+            },
+          ],
+        );
+      }
+      if (_text(parser['catalogMode']).toLowerCase() == 'products') {
+        for (final raw in _stringList(parser['confirmCommands'])) {
+          final command = raw
+              .replaceAll(RegExp(r'<编号>'), '{编号}')
+              .replaceAll(RegExp(r'<数量>'), '{数量}')
+              .replaceAll('[数量]', '{数量}');
+          final parameters = <Map<String, Object?>>[
+            if (command.contains('{编号}') || raw.contains('编号'))
+              {
+                'name': '编号',
+                'kind': 'identifier',
+                'source': 'server',
+                'optional': false,
+                'catalogKey': 'products',
+                'query': 'sgshop',
+              },
+            if (command.contains('{数量}'))
+              {
+                'name': '数量',
+                'kind': 'integer',
+                'source': 'input',
+                'optional': true,
+              },
+          ];
+          addCommand(
+            raw,
+            command,
+            confirm: true,
+            parameters: parameters,
+          );
+        }
+      }
+      continue;
+    }
+    if (kind != 'fields' && kind != 'rows') continue;
+    final fields = fieldMap(parser['fields']);
+    for (final reference in [
+      _text(parser['fieldParserRef']),
+      _text(parser['itemParserRef']),
+    ]) {
+      if (reference.isEmpty) continue;
+      fields.addAll(fieldMap(_objectMap(parsers[reference])['fields']));
+    }
+    if (fields.isEmpty && kind == 'fields') continue;
+    final id = _text(entry.key, 'legacy_rule');
+    final firstField = fields.values.firstOrNull as Map<String, Object?>?;
+    convertedParsers.add({
+      'id': id,
+      'kind': kind == 'rows'
+          ? (_text(entry.key).contains(RegExp(r'bag|item|inventory|roster|shop'))
+                ? 'inventory'
+                : 'attribute')
+          : 'status',
+      if (_text(parser['pattern']).isNotEmpty)
+        'pattern': _text(parser['pattern'])
+      else if (_text(parser['requirePattern']).isNotEmpty)
+        'pattern': _text(parser['requirePattern'])
+      else if (firstField != null)
+        'pattern': firstField['pattern'],
+      if (_text(parser['rowPattern']).isNotEmpty)
+        'rowPattern': _text(parser['rowPattern']),
+      if (fields.isNotEmpty) 'fields': fields,
+      if (kind == 'rows') 'replace': true,
+    });
+  }
+
+  final scope = _objectMap(source['scope']);
+  final profiles = _stringList(scope['profiles']);
+  final rawMenus = source['menus'];
+  if (rawMenus is List) {
+    for (final rawMenu in rawMenus) {
+      if (rawMenu is! Map) continue;
+      final menu = _objectMap(rawMenu);
+      final menuCommands = <Map<String, Object?>>[];
+      for (final rawCommand in _objectList(menu['commands'])) {
+        final item = _objectMap(rawCommand);
+        final command = _text(item['command']).trim();
+        if (command.isEmpty || command.startsWith('_ansi_group')) continue;
+        final converted = legacyCommand(
+          _text(item['name'], command),
+          {'template': command},
+          group: _text(menu['name'], '旧梦适配'),
+        );
+        menuCommands.add(converted);
+        final signature = jsonEncode({'command': command, 'menu': menu['id']});
+        if (commandIds.add(signature)) {
+          commands.add(
+            {
+              ...converted,
+              'id': 'legacy_${commands.length + 1}',
+            },
+          );
+        }
+      }
+      if (menuCommands.isNotEmpty) {
+        commandGroups.add({
+          'id': _text(menu['id'], 'legacy_group'),
+          'label': _text(menu['name'], '旧梦适配'),
+          if (menu['listOnly'] == true) 'collapsed': true,
+          'commands': menuCommands,
+        });
+      }
+    }
+  }
+
+  final refreshCommandsByFamily = <String, String>{};
+  for (final rawRule in _objectList(source['rules'])) {
+    final rule = _objectMap(rawRule);
+    final family = _text(rule['family']);
+    final refresh = _text(rule['refreshCommand']);
+    if (family.isNotEmpty && refresh.isNotEmpty) {
+      refreshCommandsByFamily[family] = refresh;
+    }
+  }
+  for (final rawRule in _objectList(source['rules'])) {
+    final rule = _objectMap(rawRule);
+    final match = _objectMap(rule['match']);
+    final family = _text(rule['family'], _text(rule['id'], '旧梦操作'));
+    final title = _text(_objectMap(rule['presentation'])['title'], family);
+    final actions = <Map<String, Object?>>[];
+    for (final rawAction in _objectList(rule['actions'])) {
+      final action = _objectMap(rawAction);
+      final command = _text(
+        action['command'],
+        refreshCommandsByFamily[_text(action['family'])] ?? '',
+      );
+      if (command.trim().isEmpty) continue;
+      actions.add({
+        'id': _text(action['id'], command),
+        'label': _text(action['name'], command),
+        'command': command,
+      });
+    }
+    final exact = _stringList(match['exact']);
+    for (final command in exact) {
+      final definition = <String, dynamic>{
+        'template': command,
+        if (actions.isNotEmpty) 'actions': actions,
+      };
+      final converted = legacyCommand(
+        title,
+        definition,
+        group: '旧梦适配',
+        popupActions: actions,
+      );
+      final signature = jsonEncode({'command': command, 'rule': rule['id']});
+      if (commandIds.add(signature)) {
+        commands.add({...converted, 'id': 'legacy_${commands.length + 1}'});
+      }
+    }
+    final template = _text(match['template']);
+    if (template.isNotEmpty) {
+      final parameters = _objectList(match['parameters']);
+      final convertedTemplate = template.replaceAllMapped(
+        RegExp(r'\{([A-Za-z0-9_\u3400-\u9fff]+)\}'),
+        (match) => '{${match.group(1)}}',
+      );
+      final definition = <String, dynamic>{
+        'template': convertedTemplate,
+        'parameters': parameters,
+      };
+      final converted = legacyCommand(
+        title,
+        definition,
+        group: '旧梦适配',
+        popupActions: actions,
+      );
+      final signature = jsonEncode({'command': convertedTemplate, 'rule': rule['id']});
+      if (commandIds.add(signature)) {
+        commands.add({...converted, 'id': 'legacy_${commands.length + 1}'});
+      }
+    }
+  }
+  return {
+    'id': _text(source['id'], 'legacy-ansi-adapter'),
+    'name': _text(source['name'], _text(source['id'], '旧梦 ANSI 适配')),
+    'protocol': 'ansi',
+    'encoding': 'auto',
+    'transport': 'tcp',
+    'lineEnding': 'crlf',
+    'endpoint': {'host': '', 'port': 0},
+    'commandGroups': commandGroups,
+    'commands': commands,
+    'parsers': convertedParsers,
+    'metadata': {
+      'legacyAdapter': true,
+      'legacyAdapterId': _text(source['id']),
+      'legacyAdapterProfile': profiles.isEmpty ? '' : profiles.first,
+      'legacyAdapterParserCount': parsers.length,
+      'legacyAdapterMenuCount': _objectList(source['menus']).length,
+      'endpointRequired': true,
+      'custom': true,
+    },
+  };
 }
