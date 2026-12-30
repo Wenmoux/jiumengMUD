@@ -6,6 +6,8 @@ import 'protocol.dart';
 typedef MudCommandSender = Future<void> Function(String command);
 
 class MudAutomationEngine {
+  static const _maxPendingFrames = 64;
+
   MudAutomationEngine({
     required this.rules,
     required this.send,
@@ -21,6 +23,8 @@ class MudAutomationEngine {
   final _patternCache = <String, RegExp?>{};
   final _timers = <Timer>[];
   Future<void> _tail = Future.value();
+  int _pendingFrameCount = 0;
+  bool _frameOverflowNotified = false;
   bool _disposed = false;
 
   void start() {
@@ -44,7 +48,25 @@ class MudAutomationEngine {
   }
 
   Future<void> onFrame(MudFrame frame) {
-    return _enqueue(() => _handleFrame(frame));
+    if (_disposed || !_hasPotentialTrigger(frame.cleanText)) {
+      return Future.value();
+    }
+    if (_pendingFrameCount >= _maxPendingFrames) {
+      if (!_frameOverflowNotified) {
+        _frameOverflowNotified = true;
+        notice?.call('触发器处理过慢，已跳过过期文本帧');
+      }
+      return Future.value();
+    }
+    _pendingFrameCount++;
+    return _enqueue(() async {
+      try {
+        await _handleFrame(frame);
+      } finally {
+        _pendingFrameCount--;
+        if (_pendingFrameCount == 0) _frameOverflowNotified = false;
+      }
+    });
   }
 
   Future<bool> interceptCommand(String command) async {
@@ -82,6 +104,14 @@ class MudAutomationEngine {
       await _run(rule, match, frame.cleanText);
       if (rule.stopPropagation) break;
     }
+  }
+
+  bool _hasPotentialTrigger(String source) {
+    for (final rule in rules) {
+      if (!rule.enabled || rule.kind != MudAutomationKind.trigger) continue;
+      if (_match(rule.pattern, source) != null) return true;
+    }
+    return false;
   }
 
   Future<void> _run(
