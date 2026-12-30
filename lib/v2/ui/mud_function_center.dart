@@ -1859,12 +1859,36 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
   /// 年度报告 / 战报页（满足 A.5 空状态与指标展示要求）
   Widget _buildReportSection(BuildContext context) {
     final palette = widget.palette;
-    final m = widget.runtime.metrics;
-    final topEntries = m.topCommands.entries.toList()
+    final session = widget.runtime.metrics;
+    final stored = _reportRange == '本次会话'
+        ? null
+        : widget.runtime.chronicle.forLabel(_reportRange);
+    final commandCount = stored?.commands ?? session.commandCount;
+    final triggerHits = stored?.triggerHits ?? session.triggerHits;
+    final robotRuns = stored?.robotRuns ?? session.robotRuns;
+    final combatEvents = stored?.combatEvents ?? session.combatEvents;
+    final errorCount = stored?.errorCount ?? session.errorCount;
+    final kills = stored?.kills ?? 0;
+    final deaths = stored?.deaths ?? 0;
+    final chatSent = stored?.chatSent ?? 0;
+    final roomCount = stored?.rooms.length ?? 0;
+    final connectedSeconds =
+        stored?.connectedSeconds ?? session.connectedSeconds;
+    final topCommands = stored?.topCommands ?? session.topCommands;
+    final topEntries = topCommands.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    final durationLabel = m.connectedSeconds < 60
-        ? '${m.connectedSeconds} 秒'
-        : '${(m.connectedSeconds / 60).toStringAsFixed(1)} 分钟';
+    final durationLabel = connectedSeconds < 60
+        ? '$connectedSeconds 秒'
+        : '${(connectedSeconds / 60).toStringAsFixed(1)} 分钟';
+    final empty = commandCount == 0 &&
+        triggerHits == 0 &&
+        robotRuns == 0 &&
+        combatEvents == 0 &&
+        errorCount == 0 &&
+        connectedSeconds == 0 &&
+        kills == 0 &&
+        deaths == 0 &&
+        chatSent == 0;
 
     return ListView(
       padding: const EdgeInsets.all(14),
@@ -1883,14 +1907,15 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
               ],
             ),
             const Spacer(),
-            if (!m.isEmpty)
+            if (!empty)
               OutlinedButton.icon(
                 onPressed: () {
                   final text =
                       '【旧梦 V2 战报 · $_reportRange】\n'
-                      '发令数：${m.commandCount} · 触发命中：${m.triggerHits} · '
-                      '机器人轮次：${m.robotRuns} · 战斗记录：${m.combatEvents} · '
-                      '在线时长：$durationLabel · 异常：${m.errorCount}';
+                      '发令数：$commandCount · 触发命中：$triggerHits · '
+                      '机器人轮次：$robotRuns · 战斗记录：$combatEvents · '
+                      '击杀：$kills · 死亡：$deaths · 传音：$chatSent · '
+                      '房间：$roomCount · 在线时长：$durationLabel · 异常：$errorCount';
                   Clipboard.setData(ClipboardData(text: text));
                   ScaffoldMessenger.of(context)
                       .showSnackBar(const SnackBar(content: Text('已复制战报摘要')));
@@ -1901,7 +1926,7 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
           ],
         ),
         const SizedBox(height: 12),
-        if (m.isEmpty)
+        if (empty)
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
@@ -1934,16 +1959,18 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _kpiCard('累计命令', '${m.commandCount}', palette),
-              _kpiCard('触发命中', '${m.triggerHits}', palette),
-              _kpiCard('机器人轮次', '${m.robotRuns}', palette),
-              _kpiCard('战斗事件', '${m.combatEvents}', palette),
+              _kpiCard('累计命令', '$commandCount', palette),
+              _kpiCard('触发命中', '$triggerHits', palette),
+              _kpiCard('机器人轮次', '$robotRuns', palette),
+              _kpiCard('战斗事件', '$combatEvents', palette),
+              _kpiCard('击杀 / 死亡', '$kills / $deaths', palette),
+              _kpiCard('传音 / 房间', '$chatSent / $roomCount', palette),
               _kpiCard('在线时长', durationLabel, palette),
               _kpiCard(
                 '异常记录',
-                '${m.errorCount}',
+                '$errorCount',
                 palette,
-                danger: m.errorCount > 0,
+                danger: errorCount > 0,
               ),
             ],
           ),

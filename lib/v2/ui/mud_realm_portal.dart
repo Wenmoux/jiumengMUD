@@ -66,9 +66,9 @@ class MudRealmPortal extends StatefulWidget {
 class _MudRealmPortalState extends State<MudRealmPortal> {
   MudServerProfile? _selected;
   var _register = false;
-  var _accountCenter = false;
-  // 旧梦入口的默认路径是账号登录。内置区服与自定义区服通过“直接连接”进入，
-  // 避免应用启动时把选区目录误当成登录首页。
+  // 旧梦首页复用旧版状态机。启动时显示内置区服名册与账号登录卡，
+  // 登录成功后切换为账号区服名册，直接连接与自定义配置从同一页切换。
+  var _accountCenter = true;
   var _directDirectory = false;
   var _accountRosterVisible = false;
   var _accountRosterIsRemote = false;

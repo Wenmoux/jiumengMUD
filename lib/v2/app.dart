@@ -14,6 +14,7 @@ import 'automation.dart';
 import 'account_service.dart';
 import 'account_store.dart';
 import 'catalog.dart';
+import 'chronicle.dart';
 import 'diagnostics.dart';
 import 'events.dart';
 import 'gps_v4.dart';
@@ -92,6 +93,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   final _catalog = const MudProfileCatalog();
   final _accountService = MudAccountService();
   final _registry = MudSessionRegistry();
+  late final MudChronicleStore _chronicle;
   late final MudRemoteAccessService _remote;
   late final MudUpdateService _updateService;
   List<MudServerProfile> _profiles = const [];
@@ -118,6 +120,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   @override
   void initState() {
     super.initState();
+    _chronicle = createMudChronicleStore();
     _remote = createMudRemoteAccessService(
       _registry,
       commandHandler: _dispatchRemoteCommand,
@@ -139,10 +142,12 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     }
     unawaited(_remote.stop());
     unawaited(_registry.dispose());
+    unawaited(_chronicle.flush());
     super.dispose();
   }
 
   Future<void> _bootstrap() async {
+    await _chronicle.load();
     final loadedSettings = await loadMudUiSettings();
     if (!mounted) return;
     _settings = loadedSettings;
@@ -287,6 +292,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           profile: profile,
           sendCommand: (cmd) => _sendForEntry(entry, cmd),
           onUpdated: () => _queueRefresh(entry),
+          chronicle: _chronicle,
           robots: savedRobots,
           v4Map: v4Map,
         )..configureLimits(

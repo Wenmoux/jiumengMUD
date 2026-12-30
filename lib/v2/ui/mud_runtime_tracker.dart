@@ -9,6 +9,7 @@ import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
 
+import '../chronicle.dart';
 import '../events.dart';
 import '../protocol.dart';
 import '../regex.dart';
@@ -28,6 +29,7 @@ class MudSessionRuntimeTracker {
     required this.sessionId,
     required this.profile,
     required this.sendCommand,
+    this.chronicle,
     this.onUpdated,
     List<MudRobotPlan> robots = const [],
     MudV4GpsMap? v4Map,
@@ -49,6 +51,7 @@ class MudSessionRuntimeTracker {
   final String sessionId;
   final MudServerProfile profile;
   final Future<void> Function(String command) sendCommand;
+  final MudChronicleStore? chronicle;
   final VoidCallback? onUpdated;
 
   MudV4GpsMap? _v4Map;
@@ -77,6 +80,7 @@ class MudSessionRuntimeTracker {
   DateTime? _connectedAt;
   String? _lastMoveDirection;
   String? _lastRoomId;
+  String? _lastChronicleRoomKey;
   String? _lastSendError;
   int _logSeq = 0;
   int _navStepIndex = 0;
@@ -111,6 +115,7 @@ class MudSessionRuntimeTracker {
     variables: UnmodifiableListView(_variables.values),
     gps: _gps,
     metrics: _currentMetrics(),
+    chronicle: chronicle?.snapshot() ?? const MudChronicleSnapshot(),
     entities: UnmodifiableListView(_entities),
     sceneActions: UnmodifiableListView(_sceneActions),
     inCombat: _inCombat,
@@ -146,6 +151,7 @@ class MudSessionRuntimeTracker {
     }
     if (isError) {
       _metrics = _metrics.copyWith(errorCount: _metrics.errorCount + 1);
+      chronicle?.recordError(DateTime.now());
     }
     _notify();
   }
@@ -184,11 +190,15 @@ class MudSessionRuntimeTracker {
 
   void onPhaseChanged(MudSessionPhase phase) {
     if (phase == MudSessionPhase.connected) {
+      final firstConnected = _connectedAt == null;
       _connectedAt ??= DateTime.now();
-      final realmCounts = Map<String, int>.from(_metrics.realmSessions);
-      realmCounts[profile.name] = (realmCounts[profile.name] ?? 0) + 1;
-      _metrics = _metrics.copyWith(realmSessions: realmCounts);
-      addLog(MudLogCategory.network, profile.name, '会话已连接');
+      if (firstConnected) {
+        final realmCounts = Map<String, int>.from(_metrics.realmSessions);
+        realmCounts[profile.name] = (realmCounts[profile.name] ?? 0) + 1;
+        _metrics = _metrics.copyWith(realmSessions: realmCounts);
+        chronicle?.recordSessionStart(DateTime.now());
+        addLog(MudLogCategory.network, profile.name, '会话已连接');
+      }
     } else if (phase == MudSessionPhase.closed ||
         phase == MudSessionPhase.failed ||
         phase == MudSessionPhase.idle) {
@@ -197,6 +207,7 @@ class MudSessionRuntimeTracker {
         _metrics = _metrics.copyWith(
           connectedSeconds: _metrics.connectedSeconds + elapsed,
         );
+        chronicle?.recordSessionEnd(elapsed, DateTime.now());
         _connectedAt = null;
       }
       if (phase == MudSessionPhase.failed) {
@@ -226,6 +237,10 @@ class MudSessionRuntimeTracker {
     }
     final verb = trimmed.split(RegExp(r'\s+')).first;
     _topCommands[verb] = (_topCommands[verb] ?? 0) + 1;
+    chronicle?.recordCommand(trimmed, DateTime.now());
+    if (_isChatCommand(trimmed)) {
+      chronicle?.recordChat(DateTime.now());
+    }
     _metrics = _metrics.copyWith(
       commandCount: _metrics.commandCount + 1,
       topCommands: Map<String, int>.from(_topCommands),
@@ -247,11 +262,26 @@ class MudSessionRuntimeTracker {
       if (combatActive is bool) _inCombat = combatActive;
     }
     if (text.isNotEmpty) {
+      final now = DateTime.now();
       if (RegExp(r'(击中|招式|想杀死你|气血受损|开始战斗|发起攻击)').hasMatch(text)) {
         _inCombat = true;
         _metrics = _metrics.copyWith(combatEvents: _metrics.combatEvents + 1);
+        chronicle?.recordCombat(now);
       } else if (RegExp(r'(战斗结束|离开了战斗|不再攻击|打坐完毕)').hasMatch(text)) {
         _inCombat = false;
+      }
+      if (_matchesChroniclePattern('kill', text, const [
+        r'你.{0,8}(杀死|击杀|击毙|斩杀)',
+        r'(杀死|击杀|击毙|斩杀).{0,12}你',
+      ])) {
+        chronicle?.recordKill(now);
+      }
+      if (_matchesChroniclePattern('death', text, const [
+        r'你被.{0,12}(杀死|击杀|击毙|斩杀)',
+        r'你已经死亡',
+        r'你死了',
+      ])) {
+        chronicle?.recordDeath(now);
       }
       for (final rule in _rules) {
         if (!rule.enabled ||
@@ -264,6 +294,7 @@ class MudSessionRuntimeTracker {
         if (expression?.hasMatch(text) == true) {
           _triggerHits[rule.id] = (_triggerHits[rule.id] ?? 0) + 1;
           _metrics = _metrics.copyWith(triggerHits: _metrics.triggerHits + 1);
+          chronicle?.recordTrigger(DateTime.now());
           addLog(
             MudLogCategory.trigger,
             rule.name,
@@ -291,6 +322,15 @@ class MudSessionRuntimeTracker {
     if (roomChanged) {
       _updateGpsFromSnapshot(frame.snapshot);
       _gpsRoom = frame.snapshot.room;
+      final room = frame.snapshot.room;
+      final roomKey = '${room?.id ?? ''}\u0000${room?.name ?? ''}'.trim();
+      if (room != null && roomKey.isNotEmpty && roomKey != _lastChronicleRoomKey) {
+        _lastChronicleRoomKey = roomKey;
+        chronicle?.recordRoom(
+          room.name.trim().isEmpty ? room.id : room.name,
+          DateTime.now(),
+        );
+      }
     }
     if (frame.snapshot.mapData != null) {
       _updateGpsFromMap(frame.snapshot.mapData!);
@@ -505,6 +545,7 @@ class MudSessionRuntimeTracker {
     }
     final nextRun = plan.runCount + 1;
     _metrics = _metrics.copyWith(robotRuns: _metrics.robotRuns + 1);
+    chronicle?.recordRobot(DateTime.now());
     if (plan.maxRuns > 0 && nextRun >= plan.maxRuns) {
       _robots[index] = plan.copyWith(
         status: MudRobotStatus.idle,
@@ -964,6 +1005,54 @@ class MudSessionRuntimeTracker {
       'in',
       'out',
     }.contains(cmd.toLowerCase());
+  }
+
+  bool _isChatCommand(String command) {
+    final templates = <String>[
+      if (profile.workbench.commands['chat'] != null)
+        profile.workbench.commands['chat']!,
+      for (final channel in profile.workbench.chatChannels)
+        if (channel.sendCommand != null) channel.sendCommand!,
+    ];
+    final normalized = command.trim().toLowerCase();
+    for (final template in templates) {
+      final source = template.trim().toLowerCase();
+      if (source.isEmpty) continue;
+      final marker = source.indexOf('{text}');
+      final dollarMarker = source.indexOf('\$txt');
+      final cut = marker >= 0
+          ? marker
+          : dollarMarker >= 0
+          ? dollarMarker
+          : -1;
+      if (cut >= 0 && normalized.startsWith(source.substring(0, cut).trim())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _matchesChroniclePattern(
+    String key,
+    String text,
+    List<String> fallback,
+  ) {
+    final configured = profile.metadata['chroniclePatterns'];
+    final raw = configured is Map ? configured[key] : null;
+    final patterns = raw is List
+        ? [for (final item in raw) '$item'.trim()]
+        : raw is String
+        ? [raw.trim()]
+        : fallback;
+    for (final source in patterns) {
+      if (source.isEmpty) continue;
+      try {
+        if (RegExp(source).hasMatch(text)) return true;
+      } on FormatException {
+        if (text.contains(source)) return true;
+      }
+    }
+    return false;
   }
 
   (int, int) _directionDelta(String? dir) {

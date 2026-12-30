@@ -6,6 +6,7 @@
  */
 import 'dart:convert';
 
+import '../chronicle.dart';
 import '../events.dart';
 import '../protocol.dart';
 import '../session.dart';
@@ -749,6 +750,7 @@ class MudSessionRuntimeView {
     this.busyLabel = '',
     this.lastSendError,
     this.variables = const [],
+    this.chronicle = const MudChronicleSnapshot(),
   });
 
   final List<String> commandHistory;
@@ -766,6 +768,7 @@ class MudSessionRuntimeView {
   final String busyLabel;
   final String? lastSendError;
   final List<MudRuntimeVariable> variables;
+  final MudChronicleSnapshot chronicle;
 
   int get activeTriggerCount => rules
       .where((r) => r.enabled && r.kind == MudAutomationKind.trigger)
