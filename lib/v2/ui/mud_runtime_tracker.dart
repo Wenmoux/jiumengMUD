@@ -56,6 +56,7 @@ class MudSessionRuntimeTracker {
   final Map<String, int> _topCommands = {};
   final Map<String, Timer> _robotTimers = {};
   final _rulePatternCache = <String, _CachedTrackerPattern>{};
+  final _robotPatternCache = <String, _CachedTrackerPattern>{};
 
   MudGpsState _gps = const MudGpsState();
   MudChronicleMetrics _metrics = const MudChronicleMetrics();
@@ -307,12 +308,14 @@ class MudSessionRuntimeTracker {
     } else {
       _robots.add(plan);
     }
+    _robotPatternCache.remove(plan.id);
     addLog(MudLogCategory.robot, plan.name, '已保存机器人方案');
   }
 
   void deleteRobot(String id) {
     stopRobot(id);
     _robots.removeWhere((r) => r.id == id);
+    _robotPatternCache.remove(id);
     _notify();
   }
 
@@ -410,13 +413,8 @@ class MudSessionRuntimeTracker {
           plan.waitingReceipt.trim().isEmpty) {
         continue;
       }
-      try {
-        if (RegExp(plan.waitingReceipt, multiLine: true).hasMatch(text)) {
-          _stepRobotNext(plan.id);
-        }
-      } on FormatException {
-        // 忽略非法正则
-      }
+      final expression = _robotExpression(plan);
+      if (expression?.hasMatch(text) == true) _stepRobotNext(plan.id);
     }
   }
 
@@ -816,6 +814,21 @@ class MudSessionRuntimeTracker {
       expression = null;
     }
     _rulePatternCache[rule.id] = _CachedTrackerPattern(pattern, expression);
+    return expression;
+  }
+
+  RegExp? _robotExpression(MudRobotPlan plan) {
+    final pattern = plan.waitingReceipt.trim();
+    if (pattern.isEmpty) return null;
+    final cached = _robotPatternCache[plan.id];
+    if (cached?.source == pattern) return cached!.expression;
+    RegExp? expression;
+    try {
+      expression = RegExp(pattern, multiLine: true);
+    } on FormatException {
+      expression = null;
+    }
+    _robotPatternCache[plan.id] = _CachedTrackerPattern(pattern, expression);
     return expression;
   }
 

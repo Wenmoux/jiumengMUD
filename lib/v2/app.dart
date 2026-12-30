@@ -16,6 +16,7 @@ import 'diagnostics.dart';
 import 'events.dart';
 import 'plugins.dart';
 import 'profile_store.dart';
+import 'profile_validator.dart';
 import 'protocol.dart';
 import 'remote.dart';
 import 'robot_store.dart';
@@ -516,6 +517,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       layout: profile.layout,
       workbench: profile.workbench,
       connectCommands: profile.connectCommands,
+      zjMappings: profile.zjMappings,
       metadata: profile.metadata,
     );
   }
@@ -710,15 +712,23 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         unawaited(saveMudUserProfiles(_profiles));
       },
       onTestProfile: (profile) async {
+        final validation = validateMudServerProfile(profile);
+        if (!validation.isValid) return validation.format();
         if (profile.transport == MudTransportKind.simulator) {
-          return '模拟线路可用，无需网络连接。';
+          return '${validation.format()}\n模拟线路可用，无需网络连接。';
         }
-        if (profile.endpoint.host.trim().isEmpty ||
-            (profile.transport == MudTransportKind.tcp &&
-                profile.endpoint.port <= 0)) {
-          return '配置不完整：请先填写有效的服务器地址和端口。';
+        final probe = MudSessionEngine(profile);
+        try {
+          await probe
+              .connect(sendConnectCommands: false)
+              .timeout(const Duration(seconds: 5));
+          await probe.close();
+          return '${validation.format()}\n网络握手成功：${profile.endpoint.host}:${profile.endpoint.port}';
+        } catch (error) {
+          return '${validation.format()}\n网络握手失败：$error';
+        } finally {
+          await probe.dispose();
         }
-        return '配置校验通过：${profile.endpoint.host}:${profile.endpoint.port} (${profile.protocol.name.toUpperCase()} / ${profile.encoding.name.toUpperCase()})';
       },
       onSettingsChanged: _updateSettings,
       onClearTerminal: () {

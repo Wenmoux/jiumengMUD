@@ -57,7 +57,10 @@ class MudSessionEngine {
 
   bool get isConnected => _phase == MudSessionPhase.connected;
 
-  Future<void> connect({MudTransport? transport}) async {
+  Future<void> connect({
+    MudTransport? transport,
+    bool sendConnectCommands = true,
+  }) async {
     _ensureOpen();
     if (_phase == MudSessionPhase.connected ||
         _phase == MudSessionPhase.connecting) {
@@ -82,8 +85,10 @@ class MudSessionEngine {
     try {
       await selected.connect();
       _setPhase(MudSessionPhase.connected);
-      for (final command in profile.connectCommands) {
-        await sendCommand(command);
+      if (sendConnectCommands) {
+        for (final command in profile.connectCommands) {
+          await sendCommand(command);
+        }
       }
     } catch (error) {
       _errors.add(error);
