@@ -39,7 +39,11 @@ jobs:
       - name: Format check
         shell: bash
         run: |
-          dart format --output=none --set-exit-if-changed lib test
+          format_paths=(lib)
+          if [[ -d test ]]; then
+            format_paths+=(test)
+          fi
+          dart format --output=none --set-exit-if-changed "${format_paths[@]}"
 
       - name: Static analysis
         shell: bash
@@ -107,7 +111,13 @@ jobs:
           fi
 
       - name: Run Flutter tests
-        run: flutter test --no-pub
+        shell: bash
+        run: |
+          if [[ -d test ]]; then
+            flutter test --no-pub
+          else
+            echo 'No repository test directory. Local tests remain excluded from the release branch.'
+          fi
 
   windows:
     name: Build Windows package
