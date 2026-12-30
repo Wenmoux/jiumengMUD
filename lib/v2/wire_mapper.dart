@@ -1225,7 +1225,8 @@ class MudProtocolEventMapper {
   }
 
   static Map<String, Object?> _objectFromPair(Map<String, Object?> item) {
-    final target = _string(item['command'] ?? item['label']).trim();
+    final command = _string(item['command'] ?? item['label']).trim();
+    final target = command.replaceFirst(RegExp(r'^look\s+'), '').trim();
     final name = _string(item['label']).trim();
     return {
       'id': target,
@@ -1236,7 +1237,7 @@ class MudProtocolEventMapper {
           {
             'id': 'look_$target',
             'label': '查看',
-            'command': 'look $target',
+            'command': command.startsWith('look ') ? command : 'look $target',
           },
         ],
     };
