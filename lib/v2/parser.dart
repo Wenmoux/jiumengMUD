@@ -6,6 +6,7 @@
  */
 import 'events.dart';
 import 'protocol.dart';
+import 'regex.dart';
 
 class _CompiledMudParserRule {
   _CompiledMudParserRule(this.rule)
@@ -199,7 +200,11 @@ class MudParser {
 RegExp? _compile(String? pattern, bool caseSensitive) {
   if (pattern == null || pattern.isEmpty) return null;
   try {
-    return RegExp(pattern, multiLine: true, caseSensitive: caseSensitive);
+    return compileMudRegExp(
+      pattern,
+      multiLine: true,
+      caseSensitive: caseSensitive,
+    );
   } on FormatException {
     return null;
   }

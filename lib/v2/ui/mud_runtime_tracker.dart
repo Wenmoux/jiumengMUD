@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart';
 
 import '../events.dart';
 import '../protocol.dart';
+import '../regex.dart';
 import '../session.dart';
 import 'mud_ui_models.dart';
 
@@ -809,7 +810,7 @@ class MudSessionRuntimeTracker {
     if (cached?.source == pattern) return cached!.expression;
     RegExp? expression;
     try {
-      expression = RegExp(pattern, multiLine: true);
+      expression = compileMudRegExp(pattern, multiLine: true);
     } on FormatException {
       expression = null;
     }
@@ -824,7 +825,7 @@ class MudSessionRuntimeTracker {
     if (cached?.source == pattern) return cached!.expression;
     RegExp? expression;
     try {
-      expression = RegExp(pattern, multiLine: true);
+      expression = compileMudRegExp(pattern, multiLine: true);
     } on FormatException {
       expression = null;
     }

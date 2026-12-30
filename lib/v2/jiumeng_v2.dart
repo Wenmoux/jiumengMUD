@@ -7,6 +7,7 @@ export 'parser.dart';
 export 'plugins.dart';
 export 'profile_validator.dart';
 export 'protocol.dart';
+export 'regex.dart';
 export 'remote.dart';
 export 'session.dart';
 export 'terminal.dart';

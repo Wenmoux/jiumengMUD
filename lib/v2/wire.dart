@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'decoder.dart';
 import 'events.dart';
 import 'protocol.dart';
+import 'regex.dart';
 import 'terminal.dart';
 
 part 'wire_mapper.dart';

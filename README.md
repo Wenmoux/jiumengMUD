@@ -15,6 +15,7 @@ flutter run
 - `lib/v2/decoder.dart` 支持 UTF-8、GBK、Latin-1 和自动编码。
 - `lib/v2/terminal.dart` 处理 ANSI 控制序列、分片输入和行尾。
 - `lib/v2/parser.dart` 用正则把 ANSI 文本转成统一事件。
+- `lib/v2/regex.dart` 统一编译区服正则，兼容 `(?m)`、`(?i)` 和 `(?s)` 前缀。
 - `lib/v2/events.dart` 保存属性、背包、聊天、房间、弹窗和终端快照。
 - `lib/v2/profile_validator.dart` 校验区服 JSON 的连接、正则、ZJ、面板、聊天、方向、自动化和插件字段。
 - `lib/v2/wire.dart` 过滤 Telnet/IAC，解析 GMCP、ZJ 数字帧和 JSON 帧，再映射为统一事件。
@@ -113,6 +114,8 @@ flutter run
 | `zjMappings` | object | ZJ 数字编号到统一事件的映射。每个区服可以自行定义编号、解析器、字段和弹窗动作。 |
 
 `endpoint` 也可以写在顶层，使用 `ip` 作为 `host` 的兼容字段。
+
+模板配置可以在 `metadata.endpointRequired` 写入 `true`。这类配置允许暂时不填写地址，连接前需要补全 `host` 和 `port`。
 
 ### 旧梦工作台配置
 
@@ -304,6 +307,7 @@ ZJ 编号写在顶层 `zjMappings`。键是服务端发送的三位编号，值�
 - `replace` 让背包等集合先清空再写入。
 - `caseSensitive` 控制大小写。
 - `priority` 控制规则顺序。
+- 正则支持常见的 `(?m)` 多行、`(?i)` 忽略大小写和 `(?s)` 点号匹配换行前缀。
 - `transform` 支持 `trim`、`lower`、`upper`、`integer` 和 `collapseSpaces`。
 
 ANSI、GBK、UTF-8 和 ZJ 配置都进入同一个 `MudEvent` 模型。UI 不按区服复制页面。

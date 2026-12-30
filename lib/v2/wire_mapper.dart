@@ -573,7 +573,7 @@ class MudProtocolEventMapper {
     final clean = _stripZjPrefix(body, prefixPattern);
     RegExp splitPattern;
     try {
-      splitPattern = RegExp(separator);
+      splitPattern = compileMudRegExp(separator);
     } on FormatException {
       splitPattern = RegExp(r'\$zj#');
     }
@@ -622,7 +622,7 @@ class MudProtocolEventMapper {
     final clean = _stripZjPrefix(body, prefixPattern);
     RegExp splitPattern;
     try {
-      splitPattern = RegExp(separator);
+      splitPattern = compileMudRegExp(separator);
     } on FormatException {
       splitPattern = RegExp(r'\$zj#');
     }
@@ -671,7 +671,7 @@ class MudProtocolEventMapper {
 
   static String _stripZjPrefix(String body, String pattern) {
     try {
-      return body.replaceFirst(RegExp(pattern), '');
+      return body.replaceFirst(compileMudRegExp(pattern), '');
     } on FormatException {
       return body;
     }

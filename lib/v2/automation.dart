@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'events.dart';
 import 'protocol.dart';
+import 'regex.dart';
 
 typedef MudCommandSender = Future<void> Function(String command);
 
@@ -159,7 +160,7 @@ class MudAutomationEngine {
 
   RegExp? _compilePattern(String pattern) {
     try {
-      final expression = RegExp(pattern, multiLine: true);
+      final expression = compileMudRegExp(pattern, multiLine: true);
       _patternCache[pattern] = expression;
       return expression;
     } on FormatException {

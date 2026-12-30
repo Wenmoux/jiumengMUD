@@ -5,6 +5,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import 'protocol.dart';
+import 'regex.dart';
 
 enum MudProfileIssueSeverity { error, warning }
 
@@ -78,7 +79,7 @@ MudProfileValidationResult validateMudServerProfile(MudServerProfile profile) {
   void checkPattern(String path, String? pattern) {
     if (pattern == null || pattern.isEmpty) return;
     try {
-      RegExp(pattern, multiLine: true);
+      compileMudRegExp(pattern, multiLine: true);
     } on FormatException catch (exception) {
       error(path, '正则无效：${exception.message}');
     }
@@ -99,20 +100,29 @@ MudProfileValidationResult validateMudServerProfile(MudServerProfile profile) {
 
   if (profile.id.trim().isEmpty) error('id', '区服编号不能为空');
   if (profile.name.trim().isEmpty) error('name', '区服名称不能为空');
+  final endpointDeferred = profile.metadata['endpointRequired'] == true;
   if (profile.transport == MudTransportKind.tcp &&
       profile.endpoint.host.trim().isEmpty) {
-    error('endpoint.host', 'TCP 配置必须填写服务器地址');
+    endpointDeferred
+        ? warning('endpoint.host', '这是待填写模板，连接前需要填写服务器地址')
+        : error('endpoint.host', 'TCP 配置必须填写服务器地址');
   }
   if (profile.transport == MudTransportKind.tcp && profile.endpoint.port <= 0) {
-    error('endpoint.port', 'TCP 配置必须填写有效端口');
+    endpointDeferred
+        ? warning('endpoint.port', '这是待填写模板，连接前需要填写有效端口')
+        : error('endpoint.port', 'TCP 配置必须填写有效端口');
   }
   if (profile.transport == MudTransportKind.websocket &&
       profile.endpoint.host.trim().isEmpty) {
-    error('endpoint.host', 'WebSocket 配置必须填写服务器地址');
+    endpointDeferred
+        ? warning('endpoint.host', '这是待填写模板，连接前需要填写服务器地址')
+        : error('endpoint.host', 'WebSocket 配置必须填写服务器地址');
   }
   if (profile.transport == MudTransportKind.websocket &&
       profile.endpoint.port <= 0) {
-    error('endpoint.port', 'WebSocket 配置必须填写有效端口');
+    endpointDeferred
+        ? warning('endpoint.port', '这是待填写模板，连接前需要填写有效端口')
+        : error('endpoint.port', 'WebSocket 配置必须填写有效端口');
   }
   if (profile.protocol == MudProtocol.auto) {
     warning('protocol', '自动协议会依赖帧内容识别，建议明确填写 ansi、zj 或 gmcp');

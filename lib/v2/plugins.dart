@@ -12,6 +12,7 @@ import 'package:lua_dardo_plus/lua.dart';
 
 import 'events.dart';
 import 'protocol.dart';
+import 'regex.dart';
 
 typedef MudPluginCommand = Future<void> Function(String command);
 typedef MudPluginBroadcast = void Function(String channel, Object? payload);
@@ -311,7 +312,7 @@ class _MudJavaScriptRule {
     required this.commands,
     required this.cooldownMs,
     required this.stopPropagation,
-  }) : expression = RegExp(pattern, multiLine: true);
+  }) : expression = compileMudRegExp(pattern, multiLine: true);
 
   final String id;
   final String pattern;
