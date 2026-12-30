@@ -480,8 +480,12 @@ function on_load() {
 | `mud_send(command)` | `command: string` | 通过当前会话异步发送一条命令。 |
 | `mud_get(key)` | `key: string` | 读取当前会话快照字段，例如 `hp`、`room.name`。 |
 | `mud_log(message)` | `message: string` | 在当前会话显示客户端提示。 |
+| `mud_snapshot()` | 无 | 返回当前属性、房间、背包和聊天快照表。 |
 | `mud_timer(ms, callback)` | `ms: integer`、`callback: function` | 创建一次性定时器并返回编号。 |
 | `mud_timer_cancel(id)` | `id: integer` | 取消定时器。 |
+| `mud_broadcast(channel, payload)` | `channel: string`、`payload: any` | 写入当前会话的脚本广播日志。Lua 载荷按字符串读取。 |
+| `mud_notify(message)` | `message: string` | 写入当前会话插件提示。 |
+| `mud_world_info()` | 无 | 返回区服、地址、协议、编码和连接状态表。 |
 
 ### JavaScript API
 
@@ -503,13 +507,13 @@ function on_load() {
 | `mud.notify(message)` | `message: string` | 写入当前会话插件提示。 |
 | `mud.worldInfo()` | 无 | 读取区服、地址、协议、编码和连接状态。 |
 
-每个会话拥有独立的 Lua 或 JavaScript 状态。每个插件运行时串行执行自己的回调，不阻塞其他账号。JavaScript 运行时使用内嵌 QuickJS，并通过 `mud` 宿主 API 访问当前会话。
+每个会话拥有独立的 Lua 或 JavaScript 状态。每个插件运行时串行执行自己的回调，不阻塞其他账号。JavaScript 运行时使用内嵌 QuickJS，并通过 `mud` 宿主 API 访问当前会话。Lua 和 JavaScript 都可以读取统一快照与连接信息。
 
 当前 JavaScript 基础运行时使用内嵌 QuickJS。它适合触发器、别名、定时器和区服脚本，启动路径短，账号隔离直接由客户端维护。Node.js 适合后续高级插件 Worker，例如使用 npm 生态、文件工具或长时间运行的复杂插件。Node.js Worker 通过 JSON-RPC 接入统一 `mud` API，并拥有独立进程、超时和崩溃恢复边界。区服脚本保持 QuickJS 与 Lua 的轻量运行路径，Node.js 作为可选高级运行时接入。
 
 ## 远程网页
 
-桌面端点击“开启远程”后，客户端在本机绑定随机端口，并生成 token。网页端通过 WebSocket 读取会话列表、终端输出、属性、背包和聊天，也可以按会话发送命令。
+桌面端点击“开启远程”后，客户端在本机绑定随机端口，并生成 token。网页端通过 WebSocket 读取会话列表、终端输出、属性、背包和聊天，也可以按会话发送命令。网页命令进入桌面端相同的命令分发链路，会执行别名、插件命令钩子、自动化记录和本地回显。
 
 如果系统可以找到 `cloudflared`，客户端会自动尝试启动 Cloudflare Quick Tunnel。没有 `cloudflared` 时仍保留本机地址。
 

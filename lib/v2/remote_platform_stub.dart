@@ -31,5 +31,6 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
 }
 
 MudRemoteAccessService createMudRemoteAccessService(
-  MudSessionRegistry registry,
-) => MudRemoteAccessServiceImpl(registry);
+  MudSessionRegistry registry, {
+  MudRemoteCommandHandler? commandHandler,
+}) => MudRemoteAccessServiceImpl(registry);

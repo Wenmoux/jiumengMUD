@@ -26,6 +26,11 @@ class MudRemoteClientInfo {
   final DateTime connectedAt;
 }
 
+typedef MudRemoteCommandHandler = Future<void> Function(
+  String sessionId,
+  String command,
+);
+
 abstract interface class MudRemoteAccessService {
   bool get isRunning;
 

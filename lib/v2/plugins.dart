@@ -154,6 +154,34 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
     state.setGlobal('mud_get');
 
     state.pushDartFunction((lua) {
+      _pushLuaValue(lua, host.readSnapshot());
+      return 1;
+    });
+    state.setGlobal('mud_snapshot');
+
+    state.pushDartFunction((lua) {
+      final channel = lua.checkString(1) ?? '';
+      final payload = lua.isNoneOrNil(2) ? null : lua.toString2(2);
+      host.broadcast(channel, payload);
+      lua.pushBoolean(true);
+      return 1;
+    });
+    state.setGlobal('mud_broadcast');
+
+    state.pushDartFunction((lua) {
+      final message = lua.checkString(1) ?? '';
+      if (message.isNotEmpty) host.notice(message);
+      return 0;
+    });
+    state.setGlobal('mud_notify');
+
+    state.pushDartFunction((lua) {
+      _pushLuaValue(lua, host.worldInfo());
+      return 1;
+    });
+    state.setGlobal('mud_world_info');
+
+    state.pushDartFunction((lua) {
       final milliseconds = lua.checkInteger(1) ?? 0;
       if (!lua.isFunction(2) || milliseconds <= 0) {
         lua.pushInteger(0);
@@ -283,6 +311,51 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
       state.pushString(entry.value);
       state.setField(-2, entry.key);
     }
+  }
+
+  void _pushLuaValue(LuaState state, Object? value, {int depth = 0}) {
+    if (value == null) {
+      state.pushNil();
+      return;
+    }
+    if (depth >= 8) {
+      state.pushString('$value');
+      return;
+    }
+    if (value is bool) {
+      state.pushBoolean(value);
+      return;
+    }
+    if (value is int) {
+      state.pushInteger(value);
+      return;
+    }
+    if (value is num) {
+      state.pushNumber(value.toDouble());
+      return;
+    }
+    if (value is String) {
+      state.pushString(value);
+      return;
+    }
+    if (value is Map) {
+      state.newTable();
+      for (final entry in value.entries) {
+        _pushLuaValue(state, entry.value, depth: depth + 1);
+        state.setField(-2, '${entry.key}');
+      }
+      return;
+    }
+    if (value is Iterable) {
+      state.newTable();
+      var index = 1;
+      for (final item in value) {
+        _pushLuaValue(state, item, depth: depth + 1);
+        state.setI(-2, index++);
+      }
+      return;
+    }
+    state.pushString('$value');
   }
 
   void _throwIfLuaFailed(LuaState state, ThreadStatus status) {

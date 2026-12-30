@@ -97,7 +97,10 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   @override
   void initState() {
     super.initState();
-    _remote = createMudRemoteAccessService(_registry);
+    _remote = createMudRemoteAccessService(
+      _registry,
+      commandHandler: _dispatchRemoteCommand,
+    );
     unawaited(_bootstrap());
   }
 
@@ -483,6 +486,12 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     await _sendForEntry(entry, command);
   }
 
+  Future<void> _dispatchRemoteCommand(String sessionId, String command) async {
+    final entry = _sessions[sessionId];
+    if (entry == null) throw StateError('会话不存在：$sessionId');
+    await _sendForEntry(entry, command);
+  }
+
   Future<void> _rebuildAutomation(_MudSessionEntry entry) async {
     await entry.automation.dispose();
     entry.automation = MudAutomationEngine(
@@ -586,12 +595,41 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   }
 
   String? _readPluginValue(_MudSessionEntry entry, String key) {
-    if (key == 'room.name') return entry.snapshot.room?.name;
-    return entry.snapshot.attributes[key];
+    final value = _lookupPluginValue(entry.snapshot, key);
+    return value == null ? null : '$value';
+  }
+
+  Object? _lookupPluginValue(MudSnapshot snapshot, String key) {
+    final normalized = key.trim();
+    if (normalized.isEmpty) return null;
+    if (snapshot.attributes.containsKey(normalized)) {
+      return snapshot.attributes[normalized];
+    }
+    if (normalized == 'room.id') return snapshot.room?.id;
+    if (normalized == 'room.name') return snapshot.room?.name;
+    if (normalized == 'room.description') return snapshot.room?.description;
+    if (normalized == 'room.exits') return snapshot.room?.exits.join(' ');
+    final values = _snapshotPluginMap(snapshot);
+    Object? current = values;
+    for (final segment in normalized.split('.')) {
+      if (current is Map) {
+        current = current[segment];
+      } else if (current is List) {
+        final index = int.tryParse(segment);
+        if (index == null || index < 0 || index >= current.length) return null;
+        current = current[index];
+      } else {
+        return null;
+      }
+    }
+    return current;
   }
 
   Map<String, Object?> _readPluginSnapshot(_MudSessionEntry entry) {
-    final snapshot = entry.snapshot;
+    return _snapshotPluginMap(entry.snapshot);
+  }
+
+  Map<String, Object?> _snapshotPluginMap(MudSnapshot snapshot) {
     return {
       'revision': snapshot.revision,
       'attributes': snapshot.attributes,
@@ -620,6 +658,50 @@ class _JiumengV2AppState extends State<JiumengV2App> {
             'channel': item.channel,
             'sender': item.sender,
             'text': item.text,
+            'receivedAt': item.receivedAt?.toIso8601String(),
+          },
+      ],
+      'quickCommands': [
+        for (final item in snapshot.quickCommands)
+          {
+            'id': item.id,
+            'label': item.label,
+            'command': item.command,
+            'group': item.group,
+            'action': item.action,
+          },
+      ],
+      'popups': [
+        for (final item in snapshot.popups)
+          {
+            'id': item.id,
+            'title': item.title,
+            'text': item.text,
+            'kind': item.kind,
+            'actions': [
+              for (final action in item.actions)
+                {
+                  'id': action.id,
+                  'label': action.label,
+                  'command': action.command,
+                  'group': action.group,
+                  'action': action.action,
+                },
+            ],
+          },
+      ],
+      'terminalLines': [
+        for (final item in snapshot.terminalLines)
+          {'text': item.text, 'raw': item.raw},
+      ],
+      'events': [
+        for (final item in snapshot.events)
+          {
+            'kind': item.kind.name,
+            'source': item.source,
+            'text': item.text,
+            'fields': item.fields,
+            'data': item.data,
             'receivedAt': item.receivedAt?.toIso8601String(),
           },
       ],

@@ -23,9 +23,10 @@ class _ConnectedClient {
 }
 
 class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
-  MudRemoteAccessServiceImpl(this.registry);
+  MudRemoteAccessServiceImpl(this.registry, {this.commandHandler});
 
   final MudSessionRegistry registry;
+  final MudRemoteCommandHandler? commandHandler;
   final _random = Random.secure();
   final _clients = <String, _ConnectedClient>{};
   HttpServer? _server;
@@ -184,7 +185,11 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
         if (session == null || command.isEmpty) continue;
         client.selectedSessionId = id;
         try {
-          await session.sendCommand(command);
+          if (commandHandler != null) {
+            await commandHandler!(id, command);
+          } else {
+            await session.sendCommand(command);
+          }
         } catch (error) {
           socket.add(jsonEncode({'type': 'error', 'message': '$error'}));
         }
@@ -737,5 +742,6 @@ themeSel.onchange=()=>{document.body.dataset.theme=themeSel.value==='paper'?'':t
 }
 
 MudRemoteAccessService createMudRemoteAccessService(
-  MudSessionRegistry registry,
-) => MudRemoteAccessServiceImpl(registry);
+  MudSessionRegistry registry, {
+  MudRemoteCommandHandler? commandHandler,
+}) => MudRemoteAccessServiceImpl(registry, commandHandler: commandHandler);
