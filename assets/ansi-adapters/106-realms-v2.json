@@ -1,0 +1,80 @@
+[
+  {
+    "id": "realm-zfxx",
+    "name": "一区·争锋修仙",
+    "protocol": "zj",
+    "transport": "tcp",
+    "encoding": "utf8",
+    "endpoint": { "host": "106.52.84.40", "port": 6001 },
+    "metadata": { "legacyRealmId": "zfxx", "auth": "zj", "note": "正式服 · 修仙江湖" }
+  },
+  {
+    "id": "realm-xkx",
+    "name": "二区·侠客行",
+    "protocol": "zj",
+    "transport": "tcp",
+    "encoding": "utf8",
+    "endpoint": { "host": "106.52.84.40", "port": 9001 },
+    "metadata": { "legacyRealmId": "xkx", "auth": "zj", "note": "正式服 · 侠客江湖" }
+  },
+  {
+    "id": "realm-dtxy",
+    "name": "三区·九州书剑录",
+    "protocol": "zj",
+    "transport": "tcp",
+    "encoding": "utf8",
+    "endpoint": { "host": "106.52.84.40", "port": 8001 },
+    "metadata": { "legacyRealmId": "dtxy", "auth": "zj", "note": "正式服 · 九州江湖" }
+  },
+  {
+    "id": "realm-wdxt-test",
+    "name": "四区·测试",
+    "protocol": "zj",
+    "transport": "tcp",
+    "encoding": "utf8",
+    "endpoint": { "host": "106.52.84.40", "port": 5001 },
+    "metadata": { "legacyRealmId": "wdxt-test", "auth": "zj", "note": "武动试境 · 另立名号" }
+  },
+  {
+    "id": "realm-zfxx-test",
+    "name": "五区·测试",
+    "protocol": "zj",
+    "transport": "tcp",
+    "encoding": "utf8",
+    "endpoint": { "host": "106.52.84.40", "port": 7001 },
+    "metadata": { "legacyRealmId": "zfxx-test", "auth": "zj", "note": "争锋试境 · 另立名号" }
+  },
+  {
+    "id": "realm-xianlv-test",
+    "name": "六区·仙侣情缘",
+    "protocol": "ansi",
+    "transport": "tcp",
+    "encoding": "utf8",
+    "endpoint": { "host": "106.52.84.40", "port": 10001 },
+    "metadata": {
+      "legacyRealmId": "xianlv-test",
+      "auth": "manual",
+      "gameProtocol": "zmud",
+      "adapter": "text-mud",
+      "note": "仙侣试境 · 独立建号 · 持续完善"
+    }
+  },
+  {
+    "id": "realm-nitan",
+    "name": "七区·泥潭江湖",
+    "protocol": "zj",
+    "transport": "tcp",
+    "encoding": "utf8",
+    "endpoint": { "host": "106.52.84.40", "port": 11001 },
+    "metadata": { "legacyRealmId": "nitan", "auth": "zj", "note": "泥潭江湖 · 独立建号" }
+  },
+  {
+    "id": "realm-hxxy",
+    "name": "八区·幻想西游",
+    "protocol": "zj",
+    "transport": "tcp",
+    "encoding": "utf8",
+    "endpoint": { "host": "106.52.84.40", "port": 12001 },
+    "metadata": { "legacyRealmId": "hxxy", "auth": "zj", "note": "西游试境 · 原生文字 · 移植测试" }
+  }
+]

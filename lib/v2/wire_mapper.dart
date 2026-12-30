@@ -365,6 +365,57 @@ class MudProtocolEventMapper {
             receivedAt: receivedAt,
           ),
         ];
+      case '005':
+        return [
+          MudEvent(
+            kind: MudEventKind.unknown,
+            source: code,
+            text: cleanBody,
+            data: {'objects': _pairObjects(cleanBody)},
+            receivedAt: receivedAt,
+          ),
+        ];
+      case '905':
+        return [
+          MudEvent(
+            kind: MudEventKind.unknown,
+            source: code,
+            text: cleanBody,
+            data: {'removeObject': cleanBody.trim()},
+            receivedAt: receivedAt,
+          ),
+        ];
+      case '903':
+        return [
+          MudEvent(
+            kind: MudEventKind.room,
+            source: code,
+            text: '',
+            data: {'removeExit': cleanBody.trim()},
+            receivedAt: receivedAt,
+          ),
+        ];
+      case '913':
+        return [
+          MudEvent(
+            kind: MudEventKind.room,
+            source: code,
+            text: '',
+            data: const {'clearExits': true, 'exits': <String>[]},
+            receivedAt: receivedAt,
+          ),
+        ];
+      case '011':
+      case '286':
+        return [
+          MudEvent(
+            kind: MudEventKind.unknown,
+            source: code,
+            text: cleanBody,
+            data: {'map': cleanBody},
+            receivedAt: receivedAt,
+          ),
+        ];
       case '012':
         return [
           MudEvent(
@@ -372,6 +423,45 @@ class MudProtocolEventMapper {
             source: code,
             text: cleanBody,
             fields: _zjStats(cleanBody),
+            receivedAt: receivedAt,
+          ),
+        ];
+      case '014':
+        return [
+          MudEvent(
+            kind: MudEventKind.popup,
+            source: code,
+            text: '服务端请求执行一条指令。',
+            fields: {'title': '服务端请求', 'type': 'request'},
+            data: {
+              'actions': [
+                {
+                  'id': 'zj_request_$code',
+                  'label': '执行请求',
+                  'command': cleanBody,
+                },
+              ],
+            },
+            receivedAt: receivedAt,
+          ),
+        ];
+      case '017':
+        return [
+          MudEvent(
+            kind: MudEventKind.unknown,
+            source: code,
+            text: cleanBody,
+            data: {'combatActive': false},
+            receivedAt: receivedAt,
+          ),
+        ];
+      case '022':
+        return [
+          MudEvent(
+            kind: MudEventKind.unknown,
+            source: code,
+            text: cleanBody,
+            data: {'objectHp': cleanBody},
             receivedAt: receivedAt,
           ),
         ];
@@ -389,8 +479,6 @@ class MudProtocolEventMapper {
       case '007':
       case '008':
       case '009':
-      case '010':
-      case '013':
       case '020':
         return [
           MudEvent(
@@ -404,6 +492,29 @@ class MudProtocolEventMapper {
                 separator: code == '020' ? r'\$z2#' : r'\$zj#',
               ),
             },
+            receivedAt: receivedAt,
+          ),
+        ];
+      case '010':
+        final confirmation = _zjConfirmation(cleanBody);
+        return [
+          MudEvent(
+            kind: MudEventKind.popup,
+            source: code,
+            text: confirmation['title'] as String,
+            fields: {'title': '确认行事', 'type': 'confirmation'},
+            data: confirmation,
+            receivedAt: receivedAt,
+          ),
+        ];
+      case '013':
+        return [
+          MudEvent(
+            kind: MudEventKind.popup,
+            source: code,
+            text: cleanBody,
+            fields: {'title': code, 'type': 'dialog'},
+            data: {'actions': _popupCommands(cleanBody, separator: r'\$zj#')},
             receivedAt: receivedAt,
           ),
         ];
@@ -637,6 +748,55 @@ class MudProtocolEventMapper {
       }
     }
     return commands;
+  }
+
+  static Map<String, Object?> _zjConfirmation(String payload) {
+    final hasDh = payload.contains(r'$dh#');
+    final parts = payload.split(hasDh ? r'$dh#' : r'$zj#');
+    final orders = <String>[];
+    String? cancel;
+    var titleParts = <String>[];
+    for (final part in parts) {
+      if (part.startsWith('ok11.')) {
+        orders.add(part.substring(5));
+      } else if (part.startsWith('no11.')) {
+        cancel = part.substring(5);
+      } else if (part.startsWith('numb.')) {
+        continue;
+      } else {
+        titleParts.add(part);
+      }
+    }
+    if (!hasDh && parts.length > 1 && orders.isEmpty) {
+      orders.add(parts[1]);
+      titleParts = [parts.first];
+    }
+    final title = titleParts
+        .join('\n')
+        .replaceAll(r'$br#', '\n')
+        .replaceAll(r'$exp#', '经验：')
+        .replaceAll(r'$god#', '金钱：')
+        .replaceAll(r'$obj#', '物品：');
+    return {
+      'confirmationOrders': orders,
+      if (cancel != null) 'cancelCommand': cancel,
+      'quantity':
+          orders.any((order) => order.contains(r'$N')) ||
+          parts.any((part) => part.startsWith('numb.')),
+      'title': title.isEmpty ? '请确认当前操作' : title,
+    };
+  }
+
+  static List<Map<String, Object?>> _pairObjects(String body) {
+    final values = _pairCommands(body, keyed: false);
+    return [
+      for (final item in values)
+        {
+          'id': item['command'] ?? item['label'] ?? '',
+          'name': item['label'] ?? '',
+          'kind': '人物',
+        },
+    ];
   }
 
   static Map<String, String> _zjStats(

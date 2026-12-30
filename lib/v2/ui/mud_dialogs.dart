@@ -633,42 +633,167 @@ Future<MudCommand?> showMudCommandEditorDialog(
   }
 }
 
-Future<MudCommand?> showMudServerPopupDialog(
+Future<List<MudCommand>> showMudServerPopupDialog(
   BuildContext context, {
   required MudChromePalette palette,
   required MudPopup popup,
 }) {
-  return showDialog<MudCommand>(
+  final inputMarker = popup.text.indexOf(r'$txt#');
+  final hasInput = inputMarker >= 0;
+  final hasConfirmation = popup.confirmationOrders.isNotEmpty;
+  final commandMarker = hasInput
+      ? popup.text.lastIndexOf(r'$zj#', inputMarker)
+      : -1;
+  final inputTemplate = hasInput
+      ? popup.text
+            .substring(
+              commandMarker >= 0 ? commandMarker + r'$zj#'.length : 0,
+              inputMarker,
+            )
+            .trim()
+      : '';
+  final displayText = hasInput
+      ? popup.text
+            .substring(0, commandMarker >= 0 ? commandMarker : inputMarker)
+            .trim()
+      : popup.text;
+  final inputController = TextEditingController();
+  final quantityController = TextEditingController(text: '1');
+  return showDialog<List<MudCommand>>(
     context: context,
-    builder: (ctx) => MudDialogShell(
-      palette: palette,
-      title: popup.title.isEmpty ? '江湖提示' : popup.title,
-      icon: Icons.mail_outline,
-      maxWidth: 520,
-      content: SelectableText(
-        popup.text.isEmpty ? '服务端未返回正文内容。' : popup.text,
-        style: TextStyle(
-          color: palette.ink,
-          fontFamily: 'monospace',
-          fontSize: 13,
-          height: 1.5,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModalState) => MudDialogShell(
+        palette: palette,
+        title: popup.title.isEmpty ? '江湖提示' : popup.title,
+        icon: Icons.mail_outline,
+        maxWidth: 520,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SelectableText(
+              displayText.isEmpty ? '服务端未返回正文内容。' : displayText,
+              style: TextStyle(
+                color: palette.ink,
+                fontFamily: 'monospace',
+                fontSize: 13,
+                height: 1.5,
+              ),
+            ),
+            if (hasInput) ...[
+              const SizedBox(height: 10),
+              TextField(
+                controller: inputController,
+                autofocus: true,
+                maxLines: popup.kind == 'input' ? 4 : 1,
+                onChanged: (_) => setModalState(() {}),
+                style: TextStyle(
+                  color: palette.ink,
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                ),
+                decoration: InputDecoration(
+                  labelText: '请输入内容',
+                  filled: true,
+                  fillColor: palette.terminal,
+                  border: OutlineInputBorder(
+                    borderSide: BorderSide(color: palette.line),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+            ],
+            if (hasConfirmation && popup.quantity) ...[
+              const SizedBox(height: 10),
+              TextField(
+                controller: quantityController,
+                keyboardType: TextInputType.number,
+                style: TextStyle(color: palette.ink, fontFamily: 'monospace'),
+                decoration: InputDecoration(
+                  labelText: '数量',
+                  filled: true,
+                  fillColor: palette.terminal,
+                  border: OutlineInputBorder(
+                    borderSide: BorderSide(color: palette.line),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
+        actions: [
+          if (hasConfirmation)
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop([
+                if (popup.cancelCommand != null)
+                  MudCommand(
+                    id: 'popup_cancel',
+                    label: '取消',
+                    command: popup.cancelCommand!,
+                  ),
+              ]),
+              child: const Text('取消'),
+            ),
+          for (final action in popup.actions)
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop([action]),
+              child: Text(action.label),
+            ),
+          if (hasInput)
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.accent,
+                foregroundColor: palette.toolbar,
+              ),
+              onPressed: inputController.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.of(ctx).pop([
+                      MudCommand(
+                        id: 'popup_input',
+                        label: '提交输入',
+                        command: '$inputTemplate${inputController.text}',
+                      ),
+                    ]),
+              child: const Text('提交'),
+            ),
+          if (hasConfirmation)
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: palette.accent,
+                foregroundColor: palette.toolbar,
+              ),
+              onPressed: () {
+                final quantity = int.tryParse(quantityController.text.trim());
+                if (popup.quantity && (quantity == null || quantity < 1)) {
+                  return;
+                }
+                Navigator.of(ctx).pop([
+                  for (final order in popup.confirmationOrders)
+                    MudCommand(
+                      id: 'popup_confirm',
+                      label: '确认',
+                      command: popup.quantity
+                          ? order.replaceAll(r'$N', '$quantity')
+                          : order,
+                    ),
+                ]);
+              },
+              child: const Text('确认'),
+            ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: palette.accent,
+              foregroundColor: palette.toolbar,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(const <MudCommand>[]),
+            child: const Text('返回'),
+          ),
+        ],
       ),
-      actions: [
-        for (final action in popup.actions)
-          OutlinedButton(
-            onPressed: () => Navigator.of(ctx).pop(action),
-            child: Text(action.label),
-          ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: palette.accent,
-            foregroundColor: palette.toolbar,
-          ),
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('返回'),
-        ),
-      ],
     ),
-  );
+  ).then((value) => value ?? const <MudCommand>[]).whenComplete(() {
+    inputController.dispose();
+    quantityController.dispose();
+  });
 }

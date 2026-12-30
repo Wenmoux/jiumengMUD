@@ -726,29 +726,40 @@ List<MudRoomEntity> extractRoomEntities(
   MudServerProfile? profile,
 ) {
   final found = <String, MudRoomEntity>{};
-  for (final event in snapshot.events.reversed) {
+  final objectEvents = snapshot.events.where(
+    (event) =>
+        event.data['entities'] is List ||
+        event.data['objects'] is List ||
+        event.data['removeObject'] != null,
+  );
+  for (final event in objectEvents) {
     final rawEntities = event.data['entities'] ?? event.data['objects'];
     if (rawEntities is List) {
+      found.clear();
       for (final item in rawEntities) {
         if (item is Map) {
           final name = '${item['name'] ?? item['label'] ?? ''}'.trim();
           final id = '${item['id'] ?? name}'.trim();
           if (name.isEmpty) continue;
-          found.putIfAbsent(
-            id,
-            () => MudRoomEntity(
-              id: id,
-              name: name,
-              kind: '${item['kind'] ?? item['type'] ?? '人物'}',
-              status: '${item['status'] ?? ''}',
-              isSelf: item['isSelf'] == true,
-              hostile: item['hostile'] == true,
-              actions: _defaultEntityActions(id, name),
-            ),
+          found[id] = MudRoomEntity(
+            id: id,
+            name: name,
+            kind: '${item['kind'] ?? item['type'] ?? '人物'}',
+            status: '${item['status'] ?? ''}',
+            isSelf: item['isSelf'] == true,
+            hostile: item['hostile'] == true,
+            actions: _defaultEntityActions(id, name),
           );
         }
       }
-      if (found.isNotEmpty) break;
+    }
+    final removed = '${event.data['removeObject'] ?? ''}'.trim();
+    if (removed.isNotEmpty) {
+      found.remove(removed);
+      found.removeWhere(
+        (id, entity) =>
+            id.toLowerCase() == removed.toLowerCase() || entity.name == removed,
+      );
     }
   }
   if (found.isEmpty) {

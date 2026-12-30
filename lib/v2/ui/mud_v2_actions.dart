@@ -11,6 +11,20 @@ import '../remote_common.dart';
 import '../update.dart';
 import 'mud_ui_models.dart';
 
+class MudRealmCredentials {
+  const MudRealmCredentials({
+    this.account = '',
+    this.passcode = '',
+    this.verify = '',
+    this.register = false,
+  });
+
+  final String account;
+  final String passcode;
+  final String verify;
+  final bool register;
+}
+
 class MudWorkspaceActions {
   const MudWorkspaceActions({
     this.onSelectSession,
@@ -19,6 +33,7 @@ class MudWorkspaceActions {
     this.onDisconnectSession,
     this.onNewSessionForProfile,
     this.onSelectProfile,
+    this.onEnterProfile,
     this.onImportProfileJson,
     this.onSaveProfile,
     this.onDeleteProfile,
@@ -57,6 +72,11 @@ class MudWorkspaceActions {
   final ValueChanged<String>? onDisconnectSession;
   final ValueChanged<MudServerProfile>? onNewSessionForProfile;
   final ValueChanged<MudServerProfile>? onSelectProfile;
+  final Future<void> Function(
+    MudServerProfile profile,
+    MudRealmCredentials credentials,
+  )?
+  onEnterProfile;
   final Future<String?> Function(String jsonText)? onImportProfileJson;
   final ValueChanged<MudServerProfile>? onSaveProfile;
   final ValueChanged<String>? onDeleteProfile;

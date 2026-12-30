@@ -470,6 +470,9 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           'title': popup.title,
           'text': popup.text,
           'kind': popup.kind,
+          'confirmationOrders': popup.confirmationOrders,
+          if (popup.cancelCommand != null) 'cancelCommand': popup.cancelCommand,
+          'quantity': popup.quantity,
           'actions': [for (final action in popup.actions) action.toJson()],
         },
     ];

@@ -82,6 +82,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   late final MudUpdateService _updateService;
   List<MudServerProfile> _profiles = const [];
   final _sessions = <String, _MudSessionEntry>{};
+  final _pendingRealmCredentials = <String, MudRealmCredentials>{};
   StreamSubscription<MudRemoteAccessInfo?>? _remoteChanges;
   String? _activeSessionId;
   var _sessionSequence = 0;
@@ -93,6 +94,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   Timer? _inactiveRefreshTimer;
   bool _inactiveRefreshPending = false;
   bool _loading = true;
+  bool _portalVisible = true;
   final _workspaceRevision = ValueNotifier<int>(0);
 
   _MudSessionEntry? get _activeSession =>
@@ -148,9 +150,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         _profiles = profiles;
         _loading = false;
       });
-      if (profiles.isNotEmpty) {
-        await _selectProfile(profiles.first, preserveUserMode: true);
-      }
+      _portalVisible = true;
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -333,7 +333,11 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       _inactiveRefreshPending = true;
       if (_inactiveRefreshTimer != null) return;
       _inactiveRefreshTimer = Timer(
-        Duration(milliseconds: _settings.multiAccountRefreshMs),
+        Duration(
+          milliseconds: _settings.multiAccountRefreshMs < 500
+              ? 500
+              : _settings.multiAccountRefreshMs,
+        ),
         () {
           _inactiveRefreshTimer = null;
           if (!_inactiveRefreshPending || !mounted) return;
@@ -378,13 +382,15 @@ class _JiumengV2AppState extends State<JiumengV2App> {
   Future<void> _showMudPopup(MudPopup popup) async {
     if (!mounted) return;
     final palette = MudChromePalette.from(context, _theme);
-    final command = await showMudServerPopupDialog(
+    final commands = await showMudServerPopupDialog(
       context,
       palette: palette,
       popup: popup,
     );
-    if (command != null && command.command.trim().isNotEmpty) {
-      await _dispatchCommand(command.command);
+    for (final command in commands) {
+      if (command.command.trim().isNotEmpty) {
+        await _dispatchCommand(command.command);
+      }
     }
   }
 
@@ -447,9 +453,52 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       } else {
         await entry.engine.connect();
       }
+      final credentials = _pendingRealmCredentials.remove(entry.id);
+      if (credentials != null) {
+        await _sendRealmCredentials(entry, credentials);
+      }
     } catch (error) {
       entry.error = '$error';
       if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _enterFromPortal(
+    MudServerProfile profile,
+    MudRealmCredentials credentials,
+  ) async {
+    await _selectProfile(profile, preserveUserMode: true);
+    final entry = _sessions.values.cast<_MudSessionEntry?>().firstWhere(
+      (item) => item?.profile.id == profile.id,
+      orElse: () => null,
+    );
+    if (entry == null) return;
+    _pendingRealmCredentials[entry.id] = credentials;
+    _portalVisible = false;
+    if (mounted) setState(() {});
+    if (entry.phase == MudSessionPhase.connected) {
+      final pending = _pendingRealmCredentials.remove(entry.id);
+      if (pending != null) await _sendRealmCredentials(entry, pending);
+    } else {
+      await _connectEntry(entry);
+    }
+  }
+
+  Future<void> _sendRealmCredentials(
+    _MudSessionEntry entry,
+    MudRealmCredentials credentials,
+  ) async {
+    final auth = '${entry.profile.metadata['auth'] ?? ''}'.toLowerCase();
+    if (credentials.register && auth != 'zj') {
+      await _sendForEntry(entry, 'new');
+    } else if (credentials.verify.trim().isNotEmpty) {
+      await _sendForEntry(entry, credentials.verify.trim());
+    } else if (credentials.account.trim().isNotEmpty &&
+        credentials.passcode.isNotEmpty) {
+      await _sendForEntry(
+        entry,
+        '${credentials.account}║${credentials.passcode}║1║1',
+      );
     }
   }
 
@@ -796,6 +845,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
       },
       onSelectProfile: (profile) =>
           unawaited(_selectProfile(profile, preserveUserMode: true)),
+      onEnterProfile: (profile, credentials) async {
+        await _enterFromPortal(profile, credentials);
+      },
       onNewSessionForProfile: (profile) => unawaited(
         _selectProfile(profile, newSession: true, preserveUserMode: true),
       ),
@@ -1180,6 +1232,21 @@ class _JiumengV2AppState extends State<JiumengV2App> {
                 valueListenable: _workspaceRevision,
                 builder: (context, _, _) {
                   final current = _activeSession;
+                  if (_portalVisible && current == null) {
+                    return MudRealmPortal(
+                      profiles: _profiles,
+                      palette: MudChromePalette.from(context, _theme),
+                      onEnter: _enterFromPortal,
+                      onImportProfile: (jsonText) async {
+                        final error = await _buildActions().onImportProfileJson
+                            ?.call(jsonText);
+                        if (error == null && mounted) {
+                          setState(() => _portalVisible = false);
+                        }
+                        return error;
+                      },
+                    );
+                  }
                   return MudV2Workspace(
                     snapshot: current?.snapshot ?? const MudSnapshot(),
                     profile: current?.profile,

@@ -116,6 +116,20 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
     super.dispose();
   }
 
+  Future<void> _importJsonText(String json) async {
+    if (json.trim().isEmpty || !mounted) return;
+    final err = await widget.actions.onImportProfileJson?.call(json);
+    if (!mounted) return;
+    if (err != null) {
+      await showMudErrorDialog(
+        context,
+        palette: widget.palette,
+        title: '区服配置无效',
+        message: err,
+      );
+    }
+  }
+
   Future<void> _importJson() async {
     final json = await showMudInputDialog(
       context,
@@ -126,15 +140,25 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
       confirmLabel: '导入配置',
       maxLines: 10,
     );
-    if (json == null || json.trim().isEmpty || !mounted) return;
-    final err = await widget.actions.onImportProfileJson?.call(json);
-    if (!mounted) return;
-    if (err != null) {
+    if (json != null) await _importJsonText(json);
+  }
+
+  Future<void> _importJsonFile() async {
+    final file = await openFile(
+      acceptedTypeGroups: [
+        const XTypeGroup(label: '区服 JSON 配置', extensions: ['json']),
+      ],
+    );
+    if (file == null) return;
+    try {
+      await _importJsonText(await file.readAsString());
+    } catch (error) {
+      if (!mounted) return;
       await showMudErrorDialog(
         context,
         palette: widget.palette,
-        title: '区服配置无效',
-        message: err,
+        title: '读取区服配置失败',
+        message: '$error',
       );
     }
   }
@@ -294,6 +318,117 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
     }
   }
 
+  Future<void> _enterProfile(
+    MudServerProfile profile, {
+    bool register = false,
+  }) async {
+    final auth = '${profile.metadata['auth'] ?? ''}'.toLowerCase();
+    final needsZjCredentials =
+        auth == 'zj' || profile.protocol == MudProtocol.zj;
+    final accountCtrl = TextEditingController();
+    final passcodeCtrl = TextEditingController();
+    final verifyCtrl = TextEditingController(
+      text: '${profile.metadata['verify'] ?? ''}',
+    );
+    try {
+      final credentials = await showDialog<MudRealmCredentials>(
+        context: context,
+        builder: (ctx) => MudDialogShell(
+          palette: widget.palette,
+          title: register
+              ? '注册并进入 · ${profile.name}'
+              : '登录并进入 · ${profile.name}',
+          icon: register
+              ? Icons.person_add_alt_1_outlined
+              : Icons.login_outlined,
+          maxWidth: 480,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${profile.endpoint.host}:${profile.endpoint.port} · '
+                '${profile.encoding.name.toUpperCase()} · '
+                '${needsZjCredentials ? 'ZJ 登录' : '按服务端提示'}',
+                style: TextStyle(color: widget.palette.muted, fontSize: 11.5),
+              ),
+              const SizedBox(height: 10),
+              _labeledField(
+                '角色账号',
+                accountCtrl,
+                widget.palette,
+                mono: true,
+                hint: needsZjCredentials ? 'ZJ 账号' : '可留空，连接后按提示填写',
+              ),
+              const SizedBox(height: 8),
+              _labeledField(
+                '角色口令',
+                passcodeCtrl,
+                widget.palette,
+                mono: true,
+                obscure: true,
+                hint: '只在本次连接中使用',
+              ),
+              if (needsZjCredentials) ...[
+                const SizedBox(height: 8),
+                _labeledField(
+                  'ZJ 校验串（可选）',
+                  verifyCtrl,
+                  widget.palette,
+                  mono: true,
+                  hint: '填写后优先发送校验串',
+                ),
+              ],
+              const SizedBox(height: 8),
+              Text(
+                register
+                    ? '注册流程由区服协议决定。连接后会发送注册入口，后续提示在终端中完成。'
+                    : '账号口令不会写入区服 JSON，也不会写入本地配置。',
+                style: TextStyle(color: widget.palette.muted, fontSize: 11.5),
+              ),
+            ],
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: widget.palette.accent,
+                foregroundColor: widget.palette.toolbar,
+              ),
+              onPressed: () {
+                if (needsZjCredentials &&
+                    verifyCtrl.text.trim().isEmpty &&
+                    (accountCtrl.text.trim().isEmpty ||
+                        passcodeCtrl.text.isEmpty)) {
+                  return;
+                }
+                Navigator.of(ctx).pop(
+                  MudRealmCredentials(
+                    account: accountCtrl.text.trim(),
+                    passcode: passcodeCtrl.text,
+                    verify: verifyCtrl.text.trim(),
+                    register: register,
+                  ),
+                );
+              },
+              child: Text(register ? '注册并连接' : '连接区服'),
+            ),
+          ],
+        ),
+      );
+      if (credentials != null) {
+        await widget.actions.onEnterProfile?.call(profile, credentials);
+      }
+    } finally {
+      accountCtrl.dispose();
+      passcodeCtrl.dispose();
+      verifyCtrl.dispose();
+    }
+  }
+
   void _exportProfile(MudServerProfile profile) {
     final json = const JsonEncoder.withIndent('  ')
         .convert(encodeMudServerProfile(profile));
@@ -354,6 +489,11 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
                 onPressed: _importJson,
                 icon: const Icon(Icons.upload_file_outlined, size: 15),
                 label: const Text('导入配置'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _importJsonFile,
+                icon: const Icon(Icons.folder_open_outlined, size: 15),
+                label: const Text('读取文件'),
               ),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
@@ -447,23 +587,21 @@ class _MudProfilesViewState extends State<_MudProfilesView> {
                                   foregroundColor: palette.toolbar,
                                   minimumSize: const Size(64, 32),
                                 ),
-                                onPressed: () {
-                                  widget.actions.onSelectProfile?.call(profile);
-                                  widget.onClose?.call();
+                                onPressed: () async {
+                                  await _enterProfile(profile);
+                                  if (mounted) widget.onClose?.call();
                                 },
                                 child: const Text('连接'),
                               ),
                               OutlinedButton(
                                 style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(74, 32),
+                                  minimumSize: const Size(86, 32),
                                 ),
-                                onPressed: () {
-                                  widget.actions.onNewSessionForProfile?.call(
-                                    profile,
-                                  );
-                                  widget.onClose?.call();
+                                onPressed: () async {
+                                  await _enterProfile(profile, register: true);
+                                  if (mounted) widget.onClose?.call();
                                 },
-                                child: const Text('新建会话'),
+                                child: const Text('注册并连接'),
                               ),
                               OutlinedButton(
                                 style: OutlinedButton.styleFrom(
@@ -1915,6 +2053,7 @@ Widget _labeledField(
   MudChromePalette palette, {
   String? hint,
   bool mono = false,
+  bool obscure = false,
   int maxLines = 1,
 }) {
   return Column(
@@ -1924,6 +2063,7 @@ Widget _labeledField(
       const SizedBox(height: 4),
       TextField(
         controller: ctrl,
+        obscureText: obscure,
         minLines: maxLines,
         maxLines: maxLines,
         style: TextStyle(

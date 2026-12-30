@@ -197,6 +197,10 @@ class MudSessionRuntimeTracker {
     }
 
     final text = frame.cleanText;
+    for (final event in frame.events) {
+      final combatActive = event.data['combatActive'];
+      if (combatActive is bool) _inCombat = combatActive;
+    }
     if (text.isNotEmpty) {
       if (RegExp(r'(击中|招式|想杀死你|气血受损|开始战斗|发起攻击)').hasMatch(text)) {
         _inCombat = true;

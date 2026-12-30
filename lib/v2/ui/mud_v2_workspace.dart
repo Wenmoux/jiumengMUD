@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:file_selector/file_selector.dart';
 
 import '../diagnostics.dart';
 import '../events.dart';
@@ -44,6 +45,7 @@ part 'mud_stage_overlay.dart';
 part 'mud_subpages.dart';
 part 'mud_function_center.dart';
 part 'mud_settings_center.dart';
+part 'mud_realm_portal.dart';
 
 class MudV2Workspace extends StatefulWidget {
   const MudV2Workspace({
@@ -133,7 +135,7 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
 
   void _scheduleFunctionCenterRefresh() {
     if (_functionCenterRefreshTimer != null) return;
-    _functionCenterRefreshTimer = Timer(const Duration(milliseconds: 200), () {
+    _functionCenterRefreshTimer = Timer(const Duration(milliseconds: 350), () {
       _functionCenterRefreshTimer = null;
       if (mounted) _functionCenterRevision.value++;
     });
@@ -594,78 +596,202 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
       onStopRobots: _stopAllRobots,
     );
 
-    if (widget.mode == MudViewMode.terminal) {
-      return Padding(
-        padding: EdgeInsets.all(widget.settings.panelGap),
-        child: terminalWidget,
-      );
-    }
+    return _P3WorkbenchFrame(
+      snapshot: widget.snapshot,
+      profile: widget.profile,
+      layout: layout,
+      palette: palette,
+      settings: widget.settings,
+      runtime: widget.runtime,
+      onCommand: widget.onCommand,
+      onOpenMap: _openMapPage,
+      onGpsStop: widget.actions.onGpsStop,
+      child: terminalWidget,
+    );
+  }
+}
 
-    // 通用工作台模式（桌面三栏 / 平板两栏 / 手机上下分栏）
-    final wideWorkbench =
-        constraints.maxWidth >=
-        920 +
-            (layout.showLeftPanel ? layout.leftPanelWidth : 0) +
-            (layout.showRightPanel ? layout.rightPanelWidth : 0);
-    if (!wideWorkbench && constraints.maxWidth < 780) {
-      return Column(
-        children: [
-          Expanded(child: terminalWidget),
-          SizedBox(
-            height: 250,
-            child: _SidePanels(
-              snapshot: widget.snapshot,
-              profile: widget.profile,
-              layout: layout,
-              palette: palette,
-              onCommand: widget.onCommand,
-            ),
+/// 终端模式与通用模式共用的 P3 工作台外壳。
+///
+/// 中央内容由模式决定，外围栏位始终保持同一套结构。这样 ANSI、GBK、UTF-8、
+/// ZJ 和 GMCP 只需要向 MudSnapshot 提供统一数据，界面不会再因协议类型改变尺寸。
+class _P3WorkbenchFrame extends StatelessWidget {
+  const _P3WorkbenchFrame({
+    required this.snapshot,
+    required this.profile,
+    required this.layout,
+    required this.palette,
+    required this.settings,
+    required this.runtime,
+    required this.child,
+    this.onCommand,
+    this.onOpenMap,
+    this.onGpsStop,
+  });
+
+  final MudSnapshot snapshot;
+  final MudServerProfile? profile;
+  final MudLayoutDefinition layout;
+  final MudChromePalette palette;
+  final MudUiSettings settings;
+  final MudSessionRuntimeView runtime;
+  final Widget child;
+  final ValueChanged<String>? onCommand;
+  final VoidCallback? onOpenMap;
+  final VoidCallback? onGpsStop;
+
+  double _leftWidth() {
+    final configured = settings.leftRailWidth > 0
+        ? settings.leftRailWidth
+        : layout.leftPanelWidth.toDouble();
+    return configured.clamp(200.0, 340.0);
+  }
+
+  double _rightWidth() {
+    final configured = settings.rightRailWidth > 0
+        ? settings.rightRailWidth
+        : layout.rightPanelWidth.toDouble();
+    return configured.clamp(244.0, 400.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = settings.panelGap;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 780) {
+          return _buildPortrait(gap);
+        }
+        final showLeft = layout.showLeftPanel && constraints.maxWidth >= 1060;
+        final rightWidth = _rightWidth();
+        return Padding(
+          padding: EdgeInsets.all(gap),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showLeft) ...[
+                SizedBox(
+                  width: _leftWidth(),
+                  child: _LeftPanels(
+                    snapshot: snapshot,
+                    profile: profile,
+                    palette: palette,
+                    onCommand: onCommand,
+                  ),
+                ),
+                SizedBox(width: gap),
+              ],
+              Expanded(child: child),
+              if (layout.showRightPanel) ...[
+                SizedBox(width: gap),
+                SizedBox(
+                  width: rightWidth,
+                  child: _P3RightRail(
+                    snapshot: snapshot,
+                    profile: profile,
+                    layout: layout,
+                    palette: palette,
+                    settings: settings,
+                    runtime: runtime,
+                    onCommand: onCommand,
+                    onOpenMap: onOpenMap,
+                    onGpsStop: onGpsStop,
+                  ),
+                ),
+              ],
+            ],
           ),
-        ],
-      );
-    }
-    if (!wideWorkbench) {
-      return Row(
+        );
+      },
+    );
+  }
+
+  Widget _buildPortrait(double gap) {
+    return Padding(
+      padding: EdgeInsets.all(gap),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: terminalWidget),
-          if (layout.showRightPanel)
+          Expanded(child: child),
+          if (layout.showRightPanel) ...[
+            SizedBox(height: gap),
             SizedBox(
-              width: layout.rightPanelWidth.toDouble(),
-              child: _SidePanels(
-                snapshot: widget.snapshot,
-                profile: widget.profile,
+              height: 300,
+              child: _P3RightRail(
+                snapshot: snapshot,
+                profile: profile,
                 layout: layout,
                 palette: palette,
-                onCommand: widget.onCommand,
+                settings: settings,
+                runtime: runtime,
+                onCommand: onCommand,
+                onOpenMap: onOpenMap,
+                onGpsStop: onGpsStop,
+                compact: true,
               ),
             ),
+          ],
         ],
-      );
-    }
-    return Row(
+      ),
+    );
+  }
+}
+
+class _P3RightRail extends StatelessWidget {
+  const _P3RightRail({
+    required this.snapshot,
+    required this.profile,
+    required this.layout,
+    required this.palette,
+    required this.settings,
+    required this.runtime,
+    this.onCommand,
+    this.onOpenMap,
+    this.onGpsStop,
+    this.compact = false,
+  });
+
+  final MudSnapshot snapshot;
+  final MudServerProfile? profile;
+  final MudLayoutDefinition layout;
+  final MudChromePalette palette;
+  final MudUiSettings settings;
+  final MudSessionRuntimeView runtime;
+  final ValueChanged<String>? onCommand;
+  final VoidCallback? onOpenMap;
+  final VoidCallback? onGpsStop;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final gap = settings.panelGap;
+    final mapHeight = compact ? 132.0 : 178.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (layout.showLeftPanel)
-          SizedBox(
-            width: layout.leftPanelWidth.toDouble(),
-            child: _LeftPanels(
-              snapshot: widget.snapshot,
-              profile: widget.profile,
-              palette: palette,
-              onCommand: widget.onCommand,
-            ),
+        Expanded(
+          child: _SidePanels(
+            snapshot: snapshot,
+            profile: profile,
+            layout: layout,
+            palette: palette,
+            onCommand: onCommand,
           ),
-        Expanded(child: terminalWidget),
-        if (layout.showRightPanel)
-          SizedBox(
-            width: layout.rightPanelWidth.toDouble(),
-            child: _SidePanels(
-              snapshot: widget.snapshot,
-              profile: widget.profile,
-              layout: layout,
-              palette: palette,
-              onCommand: widget.onCommand,
-            ),
+        ),
+        SizedBox(height: gap),
+        SizedBox(
+          height: mapHeight,
+          child: _NativeMiniMap(
+            room: snapshot.room,
+            profile: profile,
+            palette: palette,
+            gps: runtime.gps,
+            compact: compact,
+            onCommand: onCommand,
+            onOpenMap: onOpenMap,
+            onGpsStop: onGpsStop,
           ),
+        ),
       ],
     );
   }

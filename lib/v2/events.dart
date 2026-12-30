@@ -67,6 +67,9 @@ class MudPopup {
     required this.text,
     this.kind = 'info',
     this.actions = const [],
+    this.confirmationOrders = const [],
+    this.cancelCommand,
+    this.quantity = false,
   });
 
   final String id;
@@ -74,6 +77,9 @@ class MudPopup {
   final String text;
   final String kind;
   final List<MudCommand> actions;
+  final List<String> confirmationOrders;
+  final String? cancelCommand;
+  final bool quantity;
 }
 
 class MudRoomSnapshot {
@@ -197,6 +203,17 @@ class MudSnapshot {
                         MudCommand.fromJson(Map<String, dynamic>.from(item)),
                   ]
                 : const [],
+            confirmationOrders: [
+              for (final item
+                  in event.data['confirmationOrders'] is List
+                      ? event.data['confirmationOrders'] as List
+                      : const [])
+                if ('$item'.trim().isNotEmpty) '$item',
+            ],
+            cancelCommand: event.data['cancelCommand'] == null
+                ? null
+                : '${event.data['cancelCommand']}',
+            quantity: event.data['quantity'] == true,
           ),
         );
       }
@@ -220,13 +237,23 @@ class MudSnapshot {
       if (event.kind == MudEventKind.room) {
         final current = nextRoom ?? const MudRoomSnapshot();
         final rawExits = event.data['exits'];
+        final removeExit = event.data['removeExit'];
+        final currentExits = event.data['clearExits'] == true
+            ? <String>[]
+            : List<String>.of(current.exits);
+        if (removeExit is String && removeExit.trim().isNotEmpty) {
+          currentExits.removeWhere(
+            (exit) =>
+                exit.trim().toLowerCase() == removeExit.trim().toLowerCase(),
+          );
+        }
         nextRoom = MudRoomSnapshot(
           id: event.fields['id'] ?? current.id,
           name: event.fields['name'] ?? current.name,
           description: event.fields['description'] ?? current.description,
           exits: rawExits is List
               ? rawExits.map((item) => '$item').toList(growable: false)
-              : current.exits,
+              : currentExits,
         );
       }
     }

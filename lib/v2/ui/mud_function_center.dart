@@ -472,6 +472,51 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
                       ),
                     ),
                     const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final file = await openFile(
+                          acceptedTypeGroups: [
+                            const XTypeGroup(
+                              label: 'Lua / JavaScript 插件',
+                              extensions: ['lua', 'js', 'mjs'],
+                            ),
+                          ],
+                        );
+                        if (file == null) return;
+                        final name = file.name.trim();
+                        final extension = name.contains('.')
+                            ? name.split('.').last.toLowerCase()
+                            : '';
+                        final nextLanguage = extension == 'lua'
+                            ? MudScriptLanguage.lua
+                            : MudScriptLanguage.javascript;
+                        try {
+                          final source = await file.readAsString();
+                          setModalState(() {
+                            if (nameCtrl.text.trim().isEmpty) {
+                              nameCtrl.text = name.replaceFirst(
+                                RegExp(r'\.[^.]+$'),
+                                '',
+                              );
+                            }
+                            lang = nextLanguage;
+                            sourceTemplate = source;
+                            sourceCtrl.text = source;
+                          });
+                        } catch (error) {
+                          if (!ctx.mounted) return;
+                          await showMudErrorDialog(
+                            ctx,
+                            palette: widget.palette,
+                            title: '读取插件文件失败',
+                            message: '$error',
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.folder_open_outlined, size: 15),
+                      label: const Text('选择文件'),
+                    ),
+                    const SizedBox(width: 10),
                     _enumPicker<MudScriptLanguage>(
                       label: '脚本语言',
                       value: lang,
