@@ -26,6 +26,18 @@ class _CompiledMudParserRule {
   final Map<String, RegExp?> fieldPatterns;
 }
 
+class MudParseResult {
+  const MudParseResult({
+    required this.events,
+    required this.matchedRules,
+    required this.failedRules,
+  });
+
+  final List<MudEvent> events;
+  final List<String> matchedRules;
+  final List<String> failedRules;
+}
+
 class MudParser {
   MudParser(this.rules)
     : _compiledRules = [for (final rule in rules) _CompiledMudParserRule(rule)];
@@ -34,18 +46,47 @@ class MudParser {
   final List<_CompiledMudParserRule> _compiledRules;
 
   List<MudEvent> parse(String text, {DateTime? receivedAt}) {
-    if (text.isEmpty) return const [];
+    return parseWithTrace(text, receivedAt: receivedAt).events;
+  }
+
+  MudParseResult parseWithTrace(String text, {DateTime? receivedAt}) {
+    if (text.isEmpty) {
+      return const MudParseResult(
+        events: [],
+        matchedRules: [],
+        failedRules: [],
+      );
+    }
     final events = <MudEvent>[];
+    final matchedRules = <String>{};
+    final failedRules = <String>{};
     for (final compiled in _compiledRules) {
       final rule = compiled.rule;
-      if (!_requiredTextMatches(compiled, text)) continue;
+      if ((rule.pattern != null && compiled.pattern == null) ||
+          (rule.rowPattern != null && compiled.rowPattern == null) ||
+          (rule.requirePattern != null && compiled.requirePattern == null) ||
+          (rule.emptyPattern != null && compiled.emptyPattern == null)) {
+        failedRules.add('${rule.id}:invalid_pattern');
+        continue;
+      }
+      if (!_requiredTextMatches(compiled, text)) {
+        failedRules.add('${rule.id}:require');
+        continue;
+      }
       if (compiled.rowPattern != null) {
-        events.addAll(_parseRows(compiled, text, receivedAt));
+        final rows = _parseRows(compiled, text, receivedAt);
+        if (rows.isEmpty) {
+          failedRules.add('${rule.id}:row');
+        } else {
+          matchedRules.add(rule.id);
+          events.addAll(rows);
+        }
         continue;
       }
       final match = compiled.pattern?.firstMatch(text);
       if (match == null) {
         if (compiled.emptyPattern?.hasMatch(text) == true) {
+          matchedRules.add(rule.id);
           events.add(
             MudEvent(
               kind: rule.kind,
@@ -55,9 +96,12 @@ class MudParser {
               receivedAt: receivedAt,
             ),
           );
+        } else {
+          failedRules.add('${rule.id}:pattern');
         }
         continue;
       }
+      matchedRules.add(rule.id);
       events.add(
         MudEvent(
           kind: rule.kind,
@@ -79,7 +123,11 @@ class MudParser {
         ),
       );
     }
-    return List.unmodifiable(events);
+    return MudParseResult(
+      events: List.unmodifiable(events),
+      matchedRules: List.unmodifiable(matchedRules),
+      failedRules: List.unmodifiable(failedRules),
+    );
   }
 
   List<MudEvent> _parseRows(

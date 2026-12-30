@@ -117,22 +117,32 @@ class MudSnapshot {
     Iterable<MudTerminalLine> lines = const [],
   }) {
     final incomingEvents = List<MudEvent>.of(incoming);
-    final nextAttributes = <String, String>{...attributes};
-    final nextInventory = [...inventory];
-    final nextChats = [...chats];
-    final nextPopups = [...popups];
-    final nextQuickCommands = [...quickCommands];
-    final nextLines = [...terminalLines, ...lines];
-    final nextEvents = [...events, ...incomingEvents];
+    Map<String, String>? nextAttributes;
+    List<MudInventoryItem>? nextInventory;
+    List<MudChatMessage>? nextChats;
+    List<MudPopup>? nextPopups;
+    List<MudCommand>? nextQuickCommands;
+    List<MudTerminalLine>? nextLines;
+    List<MudEvent>? nextEvents;
     MudRoomSnapshot? nextRoom = room;
+
+    Map<String, String> mutableAttributes() =>
+        nextAttributes ??= Map<String, String>.from(attributes);
+    List<MudInventoryItem> mutableInventory() =>
+        nextInventory ??= List<MudInventoryItem>.of(inventory);
+    List<MudChatMessage> mutableChats() =>
+        nextChats ??= List<MudChatMessage>.of(chats);
+    List<MudPopup> mutablePopups() => nextPopups ??= List<MudPopup>.of(popups);
+    List<MudCommand> mutableQuickCommands() =>
+        nextQuickCommands ??= List<MudCommand>.of(quickCommands);
 
     for (final event in incomingEvents) {
       if (event.kind == MudEventKind.status ||
           event.kind == MudEventKind.attribute) {
-        nextAttributes.addAll(event.fields);
+        mutableAttributes().addAll(event.fields);
       }
       if (event.kind == MudEventKind.chat) {
-        nextChats.add(
+        mutableChats().add(
           MudChatMessage(
             channel: event.fields['channel'] ?? 'all',
             sender: event.fields['sender'],
@@ -150,17 +160,19 @@ class MudSnapshot {
           location: event.fields['location'] ?? 'inventory',
           fields: UnmodifiableMapView(Map<String, String>.from(event.fields)),
         );
-        if (event.data['replace'] == true) nextInventory.clear();
-        nextInventory.removeWhere((current) => current.id == item.id);
-        nextInventory.add(item);
+        final target = mutableInventory();
+        if (event.data['replace'] == true) target.clear();
+        target.removeWhere((current) => current.id == item.id);
+        target.add(item);
       }
       if (event.kind == MudEventKind.popup) {
         final rawActions = event.data['actions'];
-        nextPopups.add(
+        final target = mutablePopups();
+        target.add(
           MudPopup(
             id:
                 event.fields['id'] ??
-                '${event.source}:${event.receivedAt?.microsecondsSinceEpoch ?? nextPopups.length}',
+                '${event.source}:${event.receivedAt?.microsecondsSinceEpoch ?? target.length}',
             title: event.fields['title'] ?? event.source,
             text: event.fields['text'] ?? event.text,
             kind: event.fields['type'] ?? 'info',
@@ -183,8 +195,9 @@ class MudSnapshot {
             commands.add(MudCommand.fromJson(Map<String, dynamic>.from(item)));
           }
         }
-        if (event.data['replace'] == true) nextQuickCommands.clear();
-        nextQuickCommands.addAll(commands);
+        final target = mutableQuickCommands();
+        if (event.data['replace'] == true) target.clear();
+        target.addAll(commands);
       }
       if (event.kind == MudEventKind.room) {
         final current = nextRoom ?? const MudRoomSnapshot();
@@ -200,14 +213,33 @@ class MudSnapshot {
       }
     }
 
+    if (lines.isNotEmpty) {
+      nextLines = _tail([...terminalLines, ...lines], maxTerminalLines);
+    }
+    if (incomingEvents.isNotEmpty) {
+      nextEvents = _tail([...events, ...incomingEvents], maxEvents);
+    }
+
     return MudSnapshot(
-      attributes: UnmodifiableMapView(nextAttributes),
-      inventory: List.unmodifiable(_tail(nextInventory, maxInventory)),
-      chats: List.unmodifiable(_tail(nextChats, maxChats)),
-      popups: List.unmodifiable(_tail(nextPopups, maxPopups)),
-      quickCommands: List.unmodifiable(nextQuickCommands),
-      terminalLines: List.unmodifiable(_tail(nextLines, maxTerminalLines)),
-      events: List.unmodifiable(_tail(nextEvents, maxEvents)),
+      attributes: nextAttributes == null
+          ? attributes
+          : UnmodifiableMapView(nextAttributes!),
+      inventory: nextInventory == null
+          ? inventory
+          : List.unmodifiable(nextInventory!),
+      chats: nextChats == null
+          ? chats
+          : List.unmodifiable(_tail(nextChats!, maxChats)),
+      popups: nextPopups == null
+          ? popups
+          : List.unmodifiable(_tail(nextPopups!, maxPopups)),
+      quickCommands: nextQuickCommands == null
+          ? quickCommands
+          : List.unmodifiable(nextQuickCommands!),
+      terminalLines: nextLines == null
+          ? terminalLines
+          : List.unmodifiable(nextLines),
+      events: nextEvents == null ? events : List.unmodifiable(nextEvents),
       room: nextRoom,
       revision: revision + 1,
     );

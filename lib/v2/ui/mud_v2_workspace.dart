@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../diagnostics.dart';
 import '../events.dart';
 import '../protocol.dart';
 import '../session.dart';
@@ -51,6 +52,7 @@ class MudV2Workspace extends StatefulWidget {
     this.theme = MudTerminalTheme.jiumeng,
     this.settings = const MudUiSettings(),
     this.runtime = const MudSessionRuntimeView(),
+    this.diagnostics = const [],
     this.remote = const MudRemoteUiSnapshot(),
     this.actions = const MudWorkspaceActions(),
     this.error,
@@ -74,6 +76,7 @@ class MudV2Workspace extends StatefulWidget {
   final MudTerminalTheme theme;
   final MudUiSettings settings;
   final MudSessionRuntimeView runtime;
+  final List<MudProtocolDiagnostic> diagnostics;
   final MudRemoteUiSnapshot remote;
   final MudWorkspaceActions actions;
   final String? error;
@@ -198,6 +201,7 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
           profiles: widget.profiles,
           sessions: widget.sessions,
           runtime: widget.runtime,
+          diagnostics: widget.diagnostics,
           actions: widget.actions,
           onCommand: widget.onCommand,
         ),

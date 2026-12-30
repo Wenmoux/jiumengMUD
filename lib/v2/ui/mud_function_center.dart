@@ -15,6 +15,7 @@ class _MudFunctionCenterPage extends StatefulWidget {
     required this.profiles,
     required this.sessions,
     required this.runtime,
+    required this.diagnostics,
     required this.actions,
     this.onCommand,
   });
@@ -26,6 +27,7 @@ class _MudFunctionCenterPage extends StatefulWidget {
   final List<MudServerProfile> profiles;
   final List<MudWorkspaceSession> sessions;
   final MudSessionRuntimeView runtime;
+  final List<MudProtocolDiagnostic> diagnostics;
   final MudWorkspaceActions actions;
   final ValueChanged<String>? onCommand;
 
@@ -45,6 +47,7 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
     (MudFunctionSection.aliases, Icons.shortcut_outlined, '别名'),
     (MudFunctionSection.timers, Icons.timer_outlined, '定时器'),
     (MudFunctionSection.logs, Icons.receipt_long_outlined, '运行日志'),
+    (MudFunctionSection.diagnostics, Icons.bug_report_outlined, '协议诊断'),
     (MudFunctionSection.gps, Icons.map_outlined, 'GPS 地图'),
     (MudFunctionSection.report, Icons.bar_chart_outlined, '战报统计'),
     (MudFunctionSection.profiles, Icons.dns_outlined, '区服配置'),
@@ -217,6 +220,7 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
       ),
       MudFunctionSection.robots => _buildRobotsSection(context),
       MudFunctionSection.logs => _buildLogsSection(context),
+      MudFunctionSection.diagnostics => _buildDiagnosticsSection(context),
       MudFunctionSection.gps => _MudGpsMapView(
         gps: widget.runtime.gps,
         room: widget.snapshot.room,
@@ -1373,6 +1377,202 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
                 ),
         ),
       ],
+    );
+  }
+
+  Widget _buildDiagnosticsSection(BuildContext context) {
+    final palette = widget.palette;
+    final diagnostics = widget.diagnostics;
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '记录最近 ${diagnostics.length} 个协议帧，辅助校准区服 JSON 与正则规则',
+                  style: TextStyle(color: palette.muted, fontSize: 12),
+                ),
+              ),
+              OutlinedButton(
+                onPressed: diagnostics.isEmpty
+                    ? null
+                    : () {
+                        Clipboard.setData(
+                          ClipboardData(
+                            text: const JsonEncoder.withIndent('  ').convert([
+                              for (final item in diagnostics) item.toJson(),
+                            ]),
+                          ),
+                        );
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('已复制协议诊断记录')),
+                        );
+                      },
+                child: const Text('复制记录'),
+              ),
+              const SizedBox(width: 6),
+              OutlinedButton(
+                onPressed: diagnostics.isEmpty
+                    ? null
+                    : widget.actions.onClearDiagnostics,
+                child: const Text('清空'),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: diagnostics.isEmpty
+              ? const _EmptyPanel(text: '暂无协议帧，连接区服后这里会显示解码与规则命中过程')
+              : ListView.builder(
+                  reverse: true,
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+                  itemCount: diagnostics.length,
+                  itemBuilder: (context, index) {
+                    final item = diagnostics[diagnostics.length - index - 1];
+                    final title = item.source.trim().isEmpty
+                        ? item.frameKind.toUpperCase()
+                        : item.source;
+                    final status = item.hasFailures
+                        ? '规则未命中 ${item.failedRules.length} 条'
+                        : item.hasEvents
+                        ? '已生成 ${item.eventKinds.join('、')} 事件'
+                        : '未生成统一事件';
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 7),
+                      color: palette.panel,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(4),
+                        side: BorderSide(color: palette.line),
+                      ),
+                      child: ExpansionTile(
+                        tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+                        childrenPadding: const EdgeInsets.fromLTRB(
+                          10,
+                          0,
+                          10,
+                          10,
+                        ),
+                        iconColor: palette.accent,
+                        collapsedIconColor: palette.muted,
+                        title: Row(
+                          children: [
+                            _tagChip(
+                              item.frameKind.toUpperCase(),
+                              palette.secondary,
+                              palette.secondarySoft,
+                            ),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: palette.ink,
+                                  fontFamily: 'monospace',
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        subtitle: Text(
+                          '${item.inputBytes} 字节 · ${_formatChatTime(item.receivedAt)} · $status',
+                          style: TextStyle(
+                            color: item.hasFailures
+                                ? palette.danger
+                                : palette.muted,
+                            fontSize: 11,
+                          ),
+                        ),
+                        children: [
+                          _diagnosticBlock('原始字节', item.inputHex, palette),
+                          _diagnosticBlock('解码文本预览', item.decodedText, palette),
+                          _diagnosticBlock(
+                            'ANSI 清理文本预览',
+                            item.cleanText,
+                            palette,
+                          ),
+                          _diagnosticBlock(
+                            '命中规则',
+                            item.matchedRules.isEmpty
+                                ? '无'
+                                : item.matchedRules.join('\n'),
+                            palette,
+                          ),
+                          if (item.failedRules.isNotEmpty)
+                            _diagnosticBlock(
+                              '失败规则',
+                              item.failedRules.join('\n'),
+                              palette,
+                              danger: true,
+                            ),
+                          if (item.fields.isNotEmpty)
+                            _diagnosticBlock(
+                              '写入字段',
+                              item.fields.entries
+                                  .map(
+                                    (entry) => '${entry.key} = ${entry.value}',
+                                  )
+                                  .join('\n'),
+                              palette,
+                            ),
+                          _diagnosticBlock(
+                            '快照版本',
+                            '${item.snapshotRevision}',
+                            palette,
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _diagnosticBlock(
+    String label,
+    String value,
+    MudChromePalette palette, {
+    bool danger = false,
+  }) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 5),
+      padding: const EdgeInsets.all(7),
+      decoration: BoxDecoration(
+        color: palette.terminal,
+        border: Border.all(
+          color: danger ? palette.danger.withValues(alpha: 0.55) : palette.line,
+        ),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: danger ? palette.danger : palette.muted,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 3),
+          SelectableText(
+            value.isEmpty ? '（空）' : value,
+            style: TextStyle(
+              color: danger ? palette.danger : palette.ink,
+              fontFamily: 'monospace',
+              fontSize: 11,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

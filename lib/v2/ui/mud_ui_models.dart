@@ -25,6 +25,7 @@ enum MudFunctionSection {
   aliases,
   timers,
   logs,
+  diagnostics,
   gps,
   report,
   profiles,

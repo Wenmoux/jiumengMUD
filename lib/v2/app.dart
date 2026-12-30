@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 
 import 'automation.dart';
 import 'catalog.dart';
+import 'diagnostics.dart';
 import 'events.dart';
 import 'plugins.dart';
 import 'profile_store.dart';
@@ -46,6 +47,7 @@ class _MudSessionEntry {
   late final MudPluginManager plugins;
   final subscriptions = <StreamSubscription<dynamic>>[];
   MudSnapshot snapshot = const MudSnapshot();
+  List<MudProtocolDiagnostic> diagnostics = const [];
   MudSessionPhase phase = MudSessionPhase.idle;
   String? error;
   bool refreshQueued = false;
@@ -163,6 +165,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     }
     final sessionId = _newSessionId(profile.id);
     final engine = MudSessionEngine(profile);
+    engine.diagnosticsEnabled = false;
     final savedRobots = await loadMudUserRobots(profile.id);
     late final _MudSessionEntry entry;
     final tracker =
@@ -263,6 +266,12 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         _queueRefresh(entry);
       }),
     );
+    entry.subscriptions.add(
+      engine.diagnostics.listen((_) {
+        entry.diagnostics = engine.diagnosticHistory;
+        _queueRefresh(entry);
+      }),
+    );
     automation.start();
     await _loadPlugins(profile, entry);
     _activateSession(sessionId, preserveUserMode: true);
@@ -281,6 +290,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     final session = _sessions[id];
     if (session == null) return;
     _activeSessionId = id;
+    for (final item in _sessions.values) {
+      item.engine.diagnosticsEnabled = item.id == id;
+    }
     if (!preserveUserMode) {
       _mode = session.profile.viewMode;
       _theme = session.profile.terminalTheme;
@@ -742,6 +754,13 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         setState(() {});
       },
       onClearLogs: () => _activeSession?.tracker.clearLogs(),
+      onClearDiagnostics: () {
+        final entry = _activeSession;
+        if (entry == null) return;
+        entry.engine.clearDiagnostics();
+        entry.diagnostics = const [];
+        if (mounted) setState(() {});
+      },
       onToggleRule: (ruleId, enabled) {
         final entry = _activeSession;
         if (entry == null) return;
@@ -990,6 +1009,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
                 theme: _theme,
                 settings: _settings,
                 runtime: active?.tracker.view ?? const MudSessionRuntimeView(),
+                diagnostics: active?.diagnostics ?? const [],
                 remote: _remoteSnapshot(),
                 actions: _buildActions(),
                 error: active?.error,

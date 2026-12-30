@@ -1,6 +1,7 @@
 export 'automation.dart';
 export 'catalog.dart';
 export 'decoder.dart';
+export 'diagnostics.dart';
 export 'events.dart';
 export 'parser.dart';
 export 'plugins.dart';

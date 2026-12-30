@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'decoder.dart';
+import 'diagnostics.dart';
 import 'events.dart';
 import 'parser.dart';
 import 'protocol.dart';
@@ -26,13 +27,18 @@ class MudSessionEngine {
   final _frames = StreamController<MudFrame>.broadcast();
   final _phases = StreamController<MudSessionPhase>.broadcast();
   final _errors = StreamController<Object>.broadcast();
+  final _diagnostics = StreamController<MudProtocolDiagnostic>.broadcast();
 
   MudTransport? _transport;
   StreamSubscription<Uint8List>? _incoming;
   MudSnapshot _snapshot = const MudSnapshot();
+  final _diagnosticHistory = <MudProtocolDiagnostic>[];
   MudSessionPhase _phase = MudSessionPhase.idle;
   Future<void> _sendTail = Future.value();
   bool _disposed = false;
+
+  /// 只让当前查看的会话收集诊断，避免多账号后台会话重复保存原文。
+  bool diagnosticsEnabled = true;
 
   MudSnapshot get snapshot => _snapshot;
 
@@ -43,6 +49,11 @@ class MudSessionEngine {
   Stream<MudSessionPhase> get phases => _phases.stream;
 
   Stream<Object> get errors => _errors.stream;
+
+  Stream<MudProtocolDiagnostic> get diagnostics => _diagnostics.stream;
+
+  List<MudProtocolDiagnostic> get diagnosticHistory =>
+      List.unmodifiable(_diagnosticHistory);
 
   bool get isConnected => _phase == MudSessionPhase.connected;
 
@@ -128,11 +139,26 @@ class MudSessionEngine {
       final lines = text.isEmpty
           ? const <MudTerminalLine>[]
           : _terminal.append(text);
-      final events = isText
-          ? _parser.parse(cleanText, receivedAt: now)
-          : wireFrame.events;
-      if (lines.isEmpty && events.isEmpty) continue;
+      final parseResult = isText
+          ? _parser.parseWithTrace(cleanText, receivedAt: now)
+          : null;
+      final events = parseResult?.events ?? wireFrame.events;
+      if (lines.isEmpty && events.isEmpty) {
+        _recordDiagnostic(
+          bytes,
+          wireFrame,
+          parseResult: parseResult,
+          snapshotRevision: _snapshot.revision,
+        );
+        continue;
+      }
       _snapshot = _snapshot.apply(events, lines: lines);
+      _recordDiagnostic(
+        bytes,
+        wireFrame,
+        parseResult: parseResult,
+        snapshotRevision: _snapshot.revision,
+      );
       _frames.add(
         MudFrame(
           text: text,
@@ -144,6 +170,10 @@ class MudSessionEngine {
         ),
       );
     }
+  }
+
+  void clearDiagnostics() {
+    _diagnosticHistory.clear();
   }
 
   void feedText(String text, {DateTime? receivedAt}) {
@@ -187,6 +217,27 @@ class MudSessionEngine {
     await _frames.close();
     await _phases.close();
     await _errors.close();
+    await _diagnostics.close();
+  }
+
+  void _recordDiagnostic(
+    Uint8List input,
+    MudWireFrame frame, {
+    MudParseResult? parseResult,
+    required int snapshotRevision,
+  }) {
+    if (!diagnosticsEnabled) return;
+    final diagnostic = MudProtocolDiagnostic.fromFrame(
+      input: input,
+      frame: frame,
+      parseResult: parseResult,
+      snapshotRevision: snapshotRevision,
+    );
+    _diagnosticHistory.add(diagnostic);
+    if (_diagnosticHistory.length > 200) {
+      _diagnosticHistory.removeRange(0, _diagnosticHistory.length - 200);
+    }
+    if (!_diagnostics.isClosed) _diagnostics.add(diagnostic);
   }
 
   MudTransport _transportForProfile() {
