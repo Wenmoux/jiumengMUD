@@ -20,6 +20,7 @@ class _ConnectedClient {
   final MudRemoteClientInfo info;
   final WebSocket socket;
   String? selectedSessionId;
+  int selectedRevision = 0;
 }
 
 class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
@@ -150,6 +151,14 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       if (frame != null) {
         if (client.selectedSessionId != update.id) return;
         final engine = registry[update.id];
+        if (engine == null) return;
+        if (client.selectedRevision > 0 &&
+            frame.snapshot.revision > client.selectedRevision + 1) {
+          client.selectedRevision = engine.snapshot.revision;
+          socket.add(jsonEncode(_snapshotJson(update.id, engine)));
+          return;
+        }
+        client.selectedRevision = frame.snapshot.revision;
         socket.add(jsonEncode(_frameJson(update.id, frame, engine)));
       } else if (update.phase != null || update.sessionChanged) {
         socket.add(jsonEncode(_sessionListJson()));
@@ -161,6 +170,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       final session = registry[id];
       if (session != null) {
         client.selectedSessionId = id;
+        client.selectedRevision = session.snapshot.revision;
         socket.add(jsonEncode(_snapshotJson(id, session)));
       }
     }
@@ -174,6 +184,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
           final session = registry[id];
           if (session != null) {
             client.selectedSessionId = id;
+            client.selectedRevision = session.snapshot.revision;
             socket.add(jsonEncode(_snapshotJson(id, session)));
           }
           continue;
@@ -246,26 +257,43 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
     if (includeRoom) payload['room'] = _roomJson(snapshot);
     if (includeAttributes) payload['attributes'] = snapshot.attributes;
     if (includeInventory) {
-      payload['inventory'] = [
-        for (final item in snapshot.inventory)
-          {
-            'id': item.id,
-            'name': item.name,
-            'count': item.count,
-            'category': item.category,
-          },
-      ];
+      final replace = frame.events.any(
+        (event) =>
+            event.kind == MudEventKind.inventory &&
+            event.data['replace'] == true,
+      );
+      if (replace) {
+        payload['inventoryReplace'] = true;
+        payload['inventory'] = _inventoryJson(snapshot);
+      } else {
+        payload['inventoryDelta'] = _inventoryDeltaJson(snapshot, frame.events);
+      }
     }
     if (includeQuickCommands) {
-      payload['quickCommands'] = _quickCommandsJson(snapshot, engine);
+      final replace = frame.events.any(
+        (event) =>
+            event.kind == MudEventKind.shortcuts &&
+            event.data['replace'] == true,
+      );
+      if (replace) {
+        payload['quickCommandsReplace'] = true;
+        payload['quickCommands'] = _quickCommandsJson(snapshot, engine);
+      } else {
+        payload['quickCommandsDelta'] = _quickCommandsDeltaJson(frame.events);
+      }
     }
     if (includeChats) {
-      payload['chats'] = [
-        for (final chat in snapshot.chats)
-          {'channel': chat.channel, 'sender': chat.sender, 'text': chat.text},
+      payload['chatsDelta'] = [
+        for (final event in frame.events)
+          if (event.kind == MudEventKind.chat) _chatJson(event),
       ];
     }
-    if (includePopups) payload['popups'] = _popupsJson(snapshot);
+    if (includePopups) {
+      payload['popupsDelta'] = [
+        for (final event in frame.events)
+          if (event.kind == MudEventKind.popup) _popupJson(event),
+      ];
+    }
     return payload;
   }
 
@@ -284,15 +312,7 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       ],
       'room': _roomJson(snapshot),
       'attributes': snapshot.attributes,
-      'inventory': [
-        for (final item in snapshot.inventory)
-          {
-            'id': item.id,
-            'name': item.name,
-            'count': item.count,
-            'category': item.category,
-          },
-      ],
+      'inventory': [..._inventoryJson(snapshot)],
       'quickCommands': _quickCommandsJson(snapshot, session),
       'chats': [
         for (final chat in snapshot.chats)
@@ -313,6 +333,70 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
       'exits': room.exits,
     };
   }
+
+  List<Map<String, Object?>> _inventoryJson(MudSnapshot snapshot) => [
+    for (final item in snapshot.inventory)
+      {
+        'id': item.id,
+        'name': item.name,
+        'count': item.count,
+        'category': item.category,
+      },
+  ];
+
+  List<Map<String, Object?>> _inventoryDeltaJson(
+    MudSnapshot snapshot,
+    Iterable<MudEvent> events,
+  ) {
+    final ids = <String>{
+      for (final event in events)
+        if (event.kind == MudEventKind.inventory)
+          event.fields['id'] ?? event.fields['name'] ?? event.text,
+    };
+    return [
+      for (final item in snapshot.inventory)
+        if (ids.contains(item.id))
+          {
+            'id': item.id,
+            'name': item.name,
+            'count': item.count,
+            'category': item.category,
+          },
+    ];
+  }
+
+  List<Map<String, Object?>> _quickCommandsDeltaJson(
+    Iterable<MudEvent> events,
+  ) {
+    return [
+      for (final event in events)
+        if (event.kind == MudEventKind.shortcuts && event.data['items'] is List)
+          for (final item in event.data['items'] as List)
+            if (item is Map)
+              MudCommand.fromJson(Map<String, dynamic>.from(item)).toJson(),
+    ];
+  }
+
+  Map<String, Object?> _chatJson(MudEvent event) => {
+    'channel': event.fields['channel'] ?? 'all',
+    if (event.fields['sender'] != null) 'sender': event.fields['sender'],
+    'text': event.fields['text'] ?? event.text,
+  };
+
+  Map<String, Object?> _popupJson(MudEvent event) => {
+    'id':
+        event.fields['id'] ??
+        '${event.source}:${event.receivedAt?.microsecondsSinceEpoch ?? 0}',
+    'title': event.fields['title'] ?? event.source,
+    'text': event.fields['text'] ?? event.text,
+    'kind': event.fields['type'] ?? 'info',
+    'actions': [
+      if (event.data['actions'] is List)
+        for (final item in event.data['actions'] as List)
+          if (item is Map)
+            MudCommand.fromJson(Map<String, dynamic>.from(item)).toJson(),
+    ],
+  };
 
   List<Map<String, Object?>> _quickCommandsJson(
     MudSnapshot snapshot,
@@ -559,6 +643,8 @@ header button.active{background:var(--accent-soft);color:var(--accent);border-co
 <script>
 const app=document.getElementById('app'),out=document.getElementById('out'),cmd=document.getElementById('cmd'),sel=document.getElementById('session'),statusEl=document.getElementById('status'),statsEl=document.getElementById('stats'),invEl=document.getElementById('inv'),chatsEl=document.getElementById('chats'),quickEl=document.getElementById('quick'),compassEl=document.getElementById('compass'),roomNameEl=document.getElementById('roomName'),roomDescEl=document.getElementById('roomDesc'),modeBtn=document.getElementById('modeBtn'),themeSel=document.getElementById('themeSel'),statsTitleEl=document.getElementById('statsTitle'),inventoryTitleEl=document.getElementById('inventoryTitle'),mapTitleEl=document.getElementById('mapTitle'),chatTitleEl=document.getElementById('chatTitle'),chatInputEl=document.getElementById('chatInput'),chatSendEl=document.getElementById('chatSend'),popupHost=document.getElementById('popupHost');
 let session='',chatTpl='say {text}',hist=[],hIdx=-1,workbench=false,uiProfile={};
+let remoteRevision=0;
+let remoteState={room:null,attributes:{},inventory:[],quickCommands:[],chats:[],popups:[]};
 const ansiColors=['#545049','#d86b60','#7ec48c','#e0be6c','#72a9db','#c989d6','#6ec6c2','#e6dfd2'];
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
 function ansiHtml(line){
@@ -580,6 +666,18 @@ function ansiHtml(line){
   return outHtml;
 }
 function send(c){if(!c||!session)return;ws.send(JSON.stringify({type:'command',session,command:c}));}
+function has(m,key){return Object.prototype.hasOwnProperty.call(m,key);}
+function mergeById(current,delta){
+  const next=[...current];
+  for(const item of (delta||[])){
+    const id=String(item.id||item.command||item.label||'');
+    const index=next.findIndex(value=>String(value.id||value.command||value.label||'')===id);
+    if(index>=0)next[index]=item;else next.push(item);
+  }
+  return next;
+}
+function resetRemoteState(){remoteState={room:null,attributes:{},inventory:[],quickCommands:[],chats:[],popups:[]};}
+function requestSnapshot(){if(session)ws.send(JSON.stringify({type:'snapshot',session}));}
 function label(key,fallback){return (((uiProfile.workbench||{}).labels||{})[key]||fallback);}
 function applyProfile(p){
   if(!p)return;
@@ -681,26 +779,35 @@ function renderStats(attributes){
 function renderState(m){
   applyProfile(m.profileUi);
   if(m.chatTemplate) chatTpl=m.chatTemplate;
-  if(m.room){
-    roomNameEl.textContent=m.room.name||'等待场景';
-    roomDescEl.textContent=m.room.description||'等待区服返回当前场景。';
-    renderCompass(m.room);
+  if(has(m,'room')) remoteState.room=m.room;
+  if(m.attributes) remoteState.attributes={...remoteState.attributes,...m.attributes};
+  if(m.inventory) remoteState.inventory=m.inventory;
+  if(m.inventoryDelta) remoteState.inventory=mergeById(remoteState.inventory,m.inventoryDelta);
+  if(m.quickCommands) remoteState.quickCommands=m.quickCommands;
+  if(m.quickCommandsDelta) remoteState.quickCommands=mergeById(remoteState.quickCommands,m.quickCommandsDelta);
+  if(m.chats) remoteState.chats=m.chats;
+  if(m.chatsDelta) remoteState.chats=[...remoteState.chats,...m.chatsDelta].slice(-200);
+  if(m.popups) remoteState.popups=m.popups;
+  if(m.popupsDelta) remoteState.popups=[...remoteState.popups,...m.popupsDelta].slice(-32);
+  const room=remoteState.room;
+  if(room){
+    roomNameEl.textContent=room.name||'等待场景';
+    roomDescEl.textContent=room.description||'等待区服返回当前场景。';
+    renderCompass(room);
+  }else{
+    roomNameEl.textContent='等待场景';
+    roomDescEl.textContent='等待区服返回当前场景。';
+    compassEl.innerHTML='';
   }
-  if(m.attributes){
-    renderStats(m.attributes);
-  }
-  if(m.inventory){
-    invEl.innerHTML=m.inventory.length?m.inventory.map(i=>'<div class="stat" style="margin-bottom:4px"><span>'+esc(i.name)+'</span><b>×'+esc(i.count)+'</b></div>').join(''):label('inventoryEmpty','暂无背包数据');
-  }
-  if(m.chats){
-    chatsEl.innerHTML=m.chats.length?m.chats.slice(-80).map(c=>'<div class="chat-item"><span class="chat-ch">['+esc(chatLabel(c.channel))+']</span> '+(c.sender?'<span class="chat-s">'+esc(c.sender)+'：</span>':'')+esc(c.text)+'</div>').join(''):label('chatEmpty','暂无聊天消息');
-    chatsEl.scrollTop=chatsEl.scrollHeight;
-  }
-  if(m.popups)renderPopups(m.popups);
-  if(m.quickCommands||uiProfile.commands||((uiProfile.workbench||{}).topActions||[]).length){
+  renderStats(remoteState.attributes);
+  invEl.innerHTML=remoteState.inventory.length?remoteState.inventory.map(i=>'<div class="stat" style="margin-bottom:4px"><span>'+esc(i.name)+'</span><b>×'+esc(i.count)+'</b></div>').join(''):label('inventoryEmpty','暂无背包数据');
+  chatsEl.innerHTML=remoteState.chats.length?remoteState.chats.slice(-80).map(c=>'<div class="chat-item"><span class="chat-ch">['+esc(chatLabel(c.channel))+']</span> '+(c.sender?'<span class="chat-s">'+esc(c.sender)+'：</span>':'')+esc(c.text)+'</div>').join(''):label('chatEmpty','暂无聊天消息');
+  chatsEl.scrollTop=chatsEl.scrollHeight;
+  if(m.popups||m.popupsDelta)renderPopups(remoteState.popups);
+  if(m.quickCommands||m.quickCommandsDelta||uiProfile.commands||((uiProfile.workbench||{}).topActions||[]).length){
     quickEl.innerHTML='';
     const seen=new Set();
-    const list=[...(m.quickCommands||[]),...(((uiProfile.workbench||{}).topActions)||[]),...(uiProfile.commands||[])];
+    const list=[...remoteState.quickCommands,...(((uiProfile.workbench||{}).topActions)||[]),...(uiProfile.commands||[])];
     list.forEach(q=>{if(!q.command||seen.has(q.command))return;seen.add(q.command);const b=document.createElement('button');b.textContent=q.label||q.command;b.onclick=()=>runButton(q);quickEl.appendChild(b);});
   }
 }
@@ -715,17 +822,23 @@ ws.onmessage=e=>{
     session=prev&&[...sel.options].some(o=>o.value===prev)?prev:(sel.value||'');
     sel.value=session;
   }else if(m.type==='snapshot'&&m.session===session){
+    remoteRevision=Number(m.revision||0);
+    resetRemoteState();
     out.innerHTML=(m.lines||[]).map(l=>'<div>'+ansiHtml(l)+'</div>').join('');
     out.scrollTop=out.scrollHeight;
     renderState(m);
   }else if(m.type==='frame'&&m.session===session){
+    const nextRevision=Number(m.revision||0);
+    if(remoteRevision>0&&nextRevision>remoteRevision+1){requestSnapshot();return;}
+    if(nextRevision&&nextRevision<=remoteRevision)return;
+    remoteRevision=nextRevision||remoteRevision;
     if(m.lines&&m.lines.length){out.insertAdjacentHTML('beforeend',m.lines.map(l=>'<div>'+ansiHtml(l)+'</div>').join(''));out.scrollTop=out.scrollHeight;}
     renderState(m);
   }else if(m.type==='error'){
     out.insertAdjacentHTML('beforeend','<div style="color:#d86b60">'+esc(m.message)+'</div>');
   }
 };
-sel.onchange=()=>{session=sel.value;out.innerHTML='';ws.send(JSON.stringify({type:'snapshot',session}));};
+sel.onchange=()=>{session=sel.value;remoteRevision=0;resetRemoteState();out.innerHTML='';requestSnapshot();};
 document.getElementById('cmdForm').onsubmit=e=>{e.preventDefault();const v=cmd.value.trim();if(!v)return;hist.push(v);hIdx=-1;send(v);cmd.value='';};
 cmd.onkeydown=e=>{if(e.key==='ArrowUp'&&hist.length){hIdx=Math.min(hist.length-1,hIdx+1);cmd.value=hist[hist.length-1-hIdx];e.preventDefault();}else if(e.key==='ArrowDown'){hIdx=Math.max(-1,hIdx-1);cmd.value=hIdx<0?'':hist[hist.length-1-hIdx];e.preventDefault();}};
 document.getElementById('chatForm').onsubmit=e=>{e.preventDefault();const el=document.getElementById('chatInput');const v=el.value.trim();if(!v)return;send(chatTpl.replace('{text}',v));el.value='';};
