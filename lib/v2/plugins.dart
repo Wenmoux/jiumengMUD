@@ -62,6 +62,8 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
   final MudPluginDefinition definition;
   final MudPluginHost host;
   final _timers = <int, Timer>{};
+  final _triggers = <String, _MudPluginRule>{};
+  final _aliases = <String, _MudPluginRule>{};
   LuaState? _state;
   Future<void> _tail = Future.value();
   var _timerSequence = 0;
@@ -90,6 +92,7 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
   Future<void> onFrame(MudFrame frame) {
     return _enqueue(() async {
       if (!_loaded) return;
+      await _runRules(_triggers, frame.cleanText);
       await _invokeNoResult(definition.entry, [
         (state) => state.pushString(frame.cleanText),
       ]);
@@ -103,6 +106,7 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
   Future<bool> interceptCommand(String command) {
     return _enqueueResult(() async {
       if (!_loaded) return false;
+      if (await _runRules(_aliases, command)) return true;
       return _invokeBoolean('on_command', [
         (state) => state.pushString(command),
       ]);
@@ -117,6 +121,8 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
       timer.cancel();
     }
     _timers.clear();
+    _triggers.clear();
+    _aliases.clear();
     await _tail;
     if (_loaded) {
       try {
@@ -180,6 +186,28 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
       return 1;
     });
     state.setGlobal('mud_world_info');
+
+    state.pushDartFunction((lua) {
+      return _addLuaRule(lua, _triggers, 'trigger');
+    });
+    state.setGlobal('mud_add_trigger');
+
+    state.pushDartFunction((lua) {
+      lua.pushBoolean(_triggers.remove(lua.checkString(1) ?? '') != null);
+      return 1;
+    });
+    state.setGlobal('mud_remove_trigger');
+
+    state.pushDartFunction((lua) {
+      return _addLuaRule(lua, _aliases, 'alias');
+    });
+    state.setGlobal('mud_add_alias');
+
+    state.pushDartFunction((lua) {
+      lua.pushBoolean(_aliases.remove(lua.checkString(1) ?? '') != null);
+      return 1;
+    });
+    state.setGlobal('mud_remove_alias');
 
     state.pushDartFunction((lua) {
       final milliseconds = lua.checkInteger(1) ?? 0;
@@ -358,6 +386,68 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
     state.pushString('$value');
   }
 
+  int _addLuaRule(
+    LuaState state,
+    Map<String, _MudPluginRule> target,
+    String kind,
+  ) {
+    final requestedId = state.checkString(1)?.trim() ?? '';
+    final pattern = state.checkString(2)?.trim() ?? '';
+    final command = state.checkString(3)?.trim() ?? '';
+    if (pattern.isEmpty || command.isEmpty) {
+      state.pushNil();
+      return 1;
+    }
+    final id = requestedId.isEmpty
+        ? '${kind}_${DateTime.now().microsecondsSinceEpoch}'
+        : requestedId;
+    final rawCooldown = state.checkInteger(4) ?? 0;
+    try {
+      target[id] = _MudPluginRule(
+        id: id,
+        pattern: pattern,
+        commands: [command],
+        cooldownMs: rawCooldown < 0 ? 0 : rawCooldown,
+        stopPropagation: state.toBoolean(5),
+      );
+      state.pushString(id);
+    } on FormatException {
+      state.pushNil();
+    }
+    return 1;
+  }
+
+  Future<bool> _runRules(
+    Map<String, _MudPluginRule> rules,
+    String source,
+  ) async {
+    for (final rule in rules.values) {
+      if (!rule.ready) continue;
+      final match = rule.expression.firstMatch(source);
+      if (match == null) continue;
+      rule.lastRun = DateTime.now();
+      for (final template in rule.commands) {
+        final command = _expandRule(template, match, source).trim();
+        if (command.isNotEmpty) await host.sendCommand(command);
+      }
+      if (rule.stopPropagation) return true;
+    }
+    return false;
+  }
+
+  String _expandRule(String template, RegExpMatch match, String source) {
+    var value = template.replaceAll(r'${text}', source);
+    value = value.replaceAllMapped(RegExp(r'\$(\d+)'), (replacement) {
+      final index = int.parse(replacement.group(1)!);
+      return match.group(index) ?? '';
+    });
+    return value.replaceAllMapped(RegExp(r'\$\{([A-Za-z_][A-Za-z0-9_]*)\}'), (
+      replacement,
+    ) {
+      return match.namedGroup(replacement.group(1)!) ?? replacement.group(0)!;
+    });
+  }
+
   void _throwIfLuaFailed(LuaState state, ThreadStatus status) {
     if (status == ThreadStatus.luaOk) return;
     final message = state.toString2(-1) ?? 'Lua 调用失败';
@@ -378,8 +468,8 @@ class _MudJavaScriptTimer {
   }
 }
 
-class _MudJavaScriptRule {
-  _MudJavaScriptRule({
+class _MudPluginRule {
+  _MudPluginRule({
     required this.id,
     required this.pattern,
     required this.commands,
@@ -410,8 +500,8 @@ class MudJavaScriptPluginRuntime implements MudPluginRuntime {
   final MudPluginHost host;
   final JsRuntime _runtime;
   final _timers = <int, _MudJavaScriptTimer>{};
-  final _triggers = <String, _MudJavaScriptRule>{};
-  final _aliases = <String, _MudJavaScriptRule>{};
+  final _triggers = <String, _MudPluginRule>{};
+  final _aliases = <String, _MudPluginRule>{};
   final _registrations = <JsCallbackRegistration>[];
   Future<void> _tail = Future.value();
   var _timerSequence = 0;
@@ -574,7 +664,7 @@ class MudJavaScriptPluginRuntime implements MudPluginRuntime {
   }
 
   String _addRule(
-    Map<String, _MudJavaScriptRule> target,
+    Map<String, _MudPluginRule> target,
     List<Object?> arguments,
     String kind,
   ) {
@@ -592,7 +682,7 @@ class MudJavaScriptPluginRuntime implements MudPluginRuntime {
           if ('$item'.trim().isNotEmpty) '$item',
     ];
     if (commands.isEmpty) throw ArgumentError('$kind 至少需要一条 command');
-    target[id] = _MudJavaScriptRule(
+    target[id] = _MudPluginRule(
       id: id,
       pattern: pattern,
       commands: commands,
@@ -603,7 +693,7 @@ class MudJavaScriptPluginRuntime implements MudPluginRuntime {
   }
 
   Future<bool> _runRules(
-    Map<String, _MudJavaScriptRule> rules,
+    Map<String, _MudPluginRule> rules,
     String source,
   ) async {
     for (final rule in rules.values) {

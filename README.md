@@ -486,6 +486,19 @@ function on_load() {
 | `mud_broadcast(channel, payload)` | `channel: string`、`payload: any` | 写入当前会话的脚本广播日志。Lua 载荷按字符串读取。 |
 | `mud_notify(message)` | `message: string` | 写入当前会话插件提示。 |
 | `mud_world_info()` | 无 | 返回区服、地址、协议、编码和连接状态表。 |
+| `mud_add_trigger(id, pattern, command, cooldownMs, stopPropagation)` | 触发器编号、正则、命令、冷却毫秒、是否停止传播 | 在 Lua 插件内注册一个文本触发器，返回编号。命令支持 `$1`、`${name}` 和 `${text}`。 |
+| `mud_remove_trigger(id)` | `id: string` | 删除 Lua 插件内的文本触发器。 |
+| `mud_add_alias(id, pattern, command, cooldownMs, stopPropagation)` | 别名编号、正则、命令、冷却毫秒、是否停止传播 | 在 Lua 插件内注册一个命令别名，返回编号。匹配后命令会被拦截。 |
+| `mud_remove_alias(id)` | `id: string` | 删除 Lua 插件内的命令别名。 |
+
+Lua 插件可以在 `on_load()` 中注册动态规则。
+
+```lua
+function on_load()
+  mud_add_trigger('fight-over', '^战斗结束 (.+)$', 'score $1', 1000, true)
+  mud_add_alias('back', '^回城$', 'recall', 0, true)
+end
+```
 
 ### JavaScript API
 
