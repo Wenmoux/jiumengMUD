@@ -77,15 +77,21 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
   Future<void> load(String source) async {
     if (_disposed) throw StateError('插件运行时已经释放');
     final state = LuaState.newState();
-    state.openLibs();
-    _registerHostFunctions(state);
-    final loadStatus = state.loadString(source);
-    _throwIfLuaFailed(state, loadStatus);
-    final runStatus = await state.pCallAsync(0, 0, 0);
-    _throwIfLuaFailed(state, runStatus);
     _state = state;
-    _loaded = true;
-    await _invokeNoResult('on_load', const []);
+    try {
+      state.openLibs();
+      _registerHostFunctions(state);
+      final loadStatus = state.loadString(source);
+      _throwIfLuaFailed(state, loadStatus);
+      final runStatus = await state.pCallAsync(0, 0, 0);
+      _throwIfLuaFailed(state, runStatus);
+      _loaded = true;
+      await _invokeNoResult('on_load', const []);
+    } catch (_) {
+      _loaded = false;
+      _state = null;
+      rethrow;
+    }
   }
 
   @override
@@ -255,14 +261,14 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
     final state = _state;
     if (state == null || !_loaded) return;
     final base = state.getTop();
-    state.getGlobal(_timerTable);
-    if (state.getI(-1, id) != LuaType.luaFunction) {
+    try {
+      state.getGlobal(_timerTable);
+      if (state.getI(-1, id) != LuaType.luaFunction) return;
+      final status = await state.pCallAsync(0, 0, 0);
+      _throwIfLuaFailed(state, status);
+    } finally {
       state.setTop(base);
-      return;
     }
-    final status = await state.pCallAsync(0, 0, 0);
-    _throwIfLuaFailed(state, status);
-    state.setTop(base);
   }
 
   Future<void> _invokeNoResult(
@@ -272,17 +278,17 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
     final state = _state;
     if (state == null || (!_loaded && name != 'on_load')) return;
     final base = state.getTop();
-    state.getGlobal(name);
-    if (!state.isFunction(-1)) {
+    try {
+      state.getGlobal(name);
+      if (!state.isFunction(-1)) return;
+      for (final argument in arguments) {
+        argument(state);
+      }
+      final status = await state.pCallAsync(arguments.length, 0, 0);
+      _throwIfLuaFailed(state, status);
+    } finally {
       state.setTop(base);
-      return;
     }
-    for (final argument in arguments) {
-      argument(state);
-    }
-    final status = await state.pCallAsync(arguments.length, 0, 0);
-    _throwIfLuaFailed(state, status);
-    state.setTop(base);
   }
 
   Future<bool> _invokeBoolean(
@@ -292,19 +298,18 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
     final state = _state;
     if (state == null || !_loaded) return false;
     final base = state.getTop();
-    state.getGlobal(name);
-    if (!state.isFunction(-1)) {
+    try {
+      state.getGlobal(name);
+      if (!state.isFunction(-1)) return false;
+      for (final argument in arguments) {
+        argument(state);
+      }
+      final status = await state.pCallAsync(arguments.length, 1, 0);
+      _throwIfLuaFailed(state, status);
+      return state.toBoolean(-1);
+    } finally {
       state.setTop(base);
-      return false;
     }
-    for (final argument in arguments) {
-      argument(state);
-    }
-    final status = await state.pCallAsync(arguments.length, 1, 0);
-    _throwIfLuaFailed(state, status);
-    final result = state.toBoolean(-1);
-    state.setTop(base);
-    return result;
   }
 
   Future<void> _enqueue(Future<void> Function() action) {
