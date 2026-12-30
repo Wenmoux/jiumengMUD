@@ -66,7 +66,7 @@ class MudRealmPortal extends StatefulWidget {
 class _MudRealmPortalState extends State<MudRealmPortal> {
   MudServerProfile? _selected;
   var _register = false;
-  // 旧梦首页复用旧版状态机。启动时显示内置区服名册与账号登录卡，
+  // 旧梦首页复用旧版 Entry 状态机。启动时显示账号登录卡，
   // 登录成功后切换为账号区服名册，直接连接与自定义配置从同一页切换。
   var _accountCenter = true;
   var _directDirectory = false;
@@ -567,7 +567,7 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
       return _buildRealmRoster(palette);
     }
     if (_accountCenter && !_customFormOpen) {
-      return _buildCustomBrowserPage(palette);
+      return _buildAccountLoginPage(palette);
     }
     if (!_customFormOpen) {
       return _buildCustomBrowserPage(palette);
@@ -624,6 +624,64 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
                     ),
                   );
             return content;
+          },
+        ),
+      ),
+    );
+  }
+
+  /// 旧版 Entry 的首页入口。
+  ///
+  /// 首页只负责账号登录、注册和入口跳转。账号登录成功后，状态机会切换到
+  /// [_buildRealmRoster]，这样首页不会在登录卡旁边提前显示区服名册。
+  Widget _buildAccountLoginPage(MudChromePalette palette) {
+    return MudEntryLandscape(
+      child: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final narrow = constraints.maxWidth < 820;
+            final detail = _buildAccountCenterDetail(palette, null);
+            if (narrow) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      height: _register ? 62 : 104,
+                      child: MudEntryCover(
+                        wide: false,
+                        page: _register ? 'register' : 'login',
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    detail,
+                  ],
+                ),
+              );
+            }
+            return SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 20),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: constraints.maxHeight - 40,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: MudEntryCover(
+                        wide: true,
+                        page: _register ? 'register' : 'login',
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(flex: 6, child: detail),
+                  ],
+                ),
+              ),
+            );
           },
         ),
       ),
@@ -1173,8 +1231,10 @@ class _MudRealmPortalState extends State<MudRealmPortal> {
                     _accountRosterVisible = false;
                     _accountRosterIsRemote = false;
                     _directDirectory = false;
-                    _accountCenter = false;
+                    _accountCenter = true;
                     _selected = null;
+                    _search = '';
+                    _error = null;
                   }),
             icon: const Icon(Icons.swap_horiz, size: 15),
             label: const Text('切换账号'),
