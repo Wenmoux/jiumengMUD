@@ -39,6 +39,10 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
   late MudFunctionSection _section;
   MudLogCategory? _logFilter;
   String _reportRange = '本次会话';
+  late final TextEditingController _replayInput;
+  String _replayRobotId = '';
+  String _replayOutput = '';
+  bool _replayRunning = false;
 
   static const _navItems = <(MudFunctionSection, IconData, String)>[
     (MudFunctionSection.plugins, Icons.extension_outlined, '插件'),
@@ -53,12 +57,20 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
     (MudFunctionSection.profiles, Icons.dns_outlined, '区服配置'),
     (MudFunctionSection.sessions, Icons.layers_outlined, '会话管理'),
     (MudFunctionSection.variables, Icons.data_object_outlined, '运行变量'),
+    (MudFunctionSection.replay, Icons.replay_outlined, '回放预演'),
   ];
 
   @override
   void initState() {
     super.initState();
     _section = widget.initialSection;
+    _replayInput = TextEditingController(text: widget.runtime.replay.encode());
+  }
+
+  @override
+  void dispose() {
+    _replayInput.dispose();
+    super.dispose();
   }
 
   @override
@@ -246,7 +258,160 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
         onClose: () => Navigator.of(context).pop(),
       ),
       MudFunctionSection.variables => _buildVariablesSection(context),
+      MudFunctionSection.replay => _buildReplaySection(context),
     };
+  }
+
+  Widget _buildReplaySection(BuildContext context) {
+    final palette = widget.palette;
+    final replay = widget.runtime.replay;
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            OutlinedButton.icon(
+              onPressed: _replayRunning
+                  ? null
+                  : () => setState(() {
+                      _replayInput.text = replay.encode();
+                      _replayOutput = '';
+                    }),
+              icon: const Icon(Icons.sync, size: 15),
+              label: const Text('读取当前录制'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _replayRunning ? null : _readReplayFile,
+              icon: const Icon(Icons.folder_open_outlined, size: 15),
+              label: const Text('读取文件'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _replayRunning ? null : _exportReplay,
+              icon: const Icon(Icons.save_alt_outlined, size: 15),
+              label: const Text('导出回放'),
+            ),
+            TextButton(
+              onPressed: _replayRunning
+                  ? null
+                  : () {
+                      widget.actions.onClearReplay?.call();
+                      setState(() {
+                        _replayInput.text = const MudReplaySnapshot().encode();
+                        _replayOutput = '已清空当前录制';
+                      });
+                    },
+              child: const Text('清空录制'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '当前录制 ${replay.events.length} 条事件 · ${replay.durationMs}ms。回放只预演规则和机器人动作，不向区服发送命令。',
+          style: TextStyle(color: palette.muted, fontSize: 12),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _replayInput,
+          enabled: !_replayRunning,
+          minLines: 8,
+          maxLines: 16,
+          style: TextStyle(color: palette.ink, fontFamily: 'monospace'),
+          decoration: InputDecoration(
+            labelText: '回放 JSON',
+            filled: true,
+            fillColor: palette.terminal,
+          ),
+        ),
+        const SizedBox(height: 10),
+        DropdownButtonFormField<String>(
+          initialValue: _replayRobotId,
+          decoration: const InputDecoration(labelText: '机器人预演'),
+          items: [
+            const DropdownMenuItem(value: '', child: Text('仅预演触发器')),
+            for (final robot in widget.runtime.robots)
+              DropdownMenuItem(value: robot.id, child: Text(robot.name)),
+          ],
+          onChanged: _replayRunning
+              ? null
+              : (value) => setState(() => _replayRobotId = value ?? ''),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          onPressed: _replayRunning ? null : _previewReplay,
+          icon: const Icon(Icons.play_arrow_outlined),
+          label: Text(_replayRunning ? '正在预演…' : '开始预演'),
+        ),
+        if (_replayRunning) const LinearProgressIndicator(),
+        if (_replayOutput.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          SelectableText(
+            _replayOutput,
+            style: TextStyle(color: palette.ink, height: 1.5),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _readReplayFile() async {
+    try {
+      final file = await openFile(
+        acceptedTypeGroups: const [
+          XTypeGroup(label: '回放 JSON', extensions: ['json']),
+        ],
+      );
+      if (file == null || !mounted) return;
+      final content = await file.readAsString();
+      MudReplaySnapshot.decode(content);
+      setState(() {
+        _replayInput.text = content;
+        _replayOutput = '';
+      });
+    } catch (error) {
+      if (mounted) setState(() => _replayOutput = '读取回放失败：$error');
+    }
+  }
+
+  Future<void> _exportReplay() async {
+    try {
+      final replay = MudReplaySnapshot.decode(_replayInput.text);
+      final destination = await getSaveLocation(
+        suggestedName: 'jiumeng-replay.json',
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'JSON', extensions: ['json']),
+        ],
+      );
+      if (destination == null || !mounted) return;
+      await XFile.fromData(
+        utf8.encode(replay.encode()),
+        mimeType: 'application/json',
+        name: 'jiumeng-replay.json',
+      ).saveTo(destination.path);
+      setState(() => _replayOutput = '已导出 jiumeng-replay.json');
+    } catch (error) {
+      if (mounted) setState(() => _replayOutput = '导出回放失败：$error');
+    }
+  }
+
+  Future<void> _previewReplay() async {
+    setState(() {
+      _replayRunning = true;
+      _replayOutput = '';
+    });
+    try {
+      final replay = MudReplaySnapshot.decode(_replayInput.text);
+      final robot = widget.runtime.robots
+          .where((item) => item.id == _replayRobotId)
+          .firstOrNull;
+      final output = await replay.preview(widget.runtime.rules, robot: robot);
+      if (mounted) setState(() => _replayOutput = output.join('\n'));
+    } catch (error) {
+      if (mounted) setState(() => _replayOutput = '回放预演失败：$error');
+    } finally {
+      if (mounted) setState(() => _replayRunning = false);
+    }
   }
 
   Widget _buildVariablesSection(BuildContext context) {
@@ -1880,7 +2045,8 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
     final durationLabel = connectedSeconds < 60
         ? '$connectedSeconds 秒'
         : '${(connectedSeconds / 60).toStringAsFixed(1)} 分钟';
-    final empty = commandCount == 0 &&
+    final empty =
+        commandCount == 0 &&
         triggerHits == 0 &&
         robotRuns == 0 &&
         combatEvents == 0 &&
@@ -1966,12 +2132,7 @@ class _MudFunctionCenterPageState extends State<_MudFunctionCenterPage> {
               _kpiCard('击杀 / 死亡', '$kills / $deaths', palette),
               _kpiCard('传音 / 房间', '$chatSent / $roomCount', palette),
               _kpiCard('在线时长', durationLabel, palette),
-              _kpiCard(
-                '异常记录',
-                '$errorCount',
-                palette,
-                danger: errorCount > 0,
-              ),
+              _kpiCard('异常记录', '$errorCount', palette, danger: errorCount > 0),
             ],
           ),
           if (topEntries.isNotEmpty) ...[

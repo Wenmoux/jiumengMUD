@@ -11,6 +11,7 @@ export 'profile_validator.dart';
 export 'protocol.dart';
 export 'regex.dart';
 export 'remote.dart';
+export 'replay.dart';
 export 'session.dart';
 export 'terminal.dart';
 export 'transport.dart';

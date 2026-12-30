@@ -24,6 +24,7 @@ import 'profile_json.dart';
 import 'profile_validator.dart';
 import 'protocol.dart';
 import 'remote.dart';
+import 'replay.dart';
 import 'robot_store.dart';
 import 'session.dart';
 import 'transport.dart';
@@ -70,6 +71,7 @@ class _MudSessionEntry {
   bool popupShowing = false;
   Timer? reconnectTimer;
   final shownPopupIds = <String>{};
+  final replay = MudReplayRecorder();
 
   Future<void> disposeRuntime() async {
     reconnectTimer?.cancel();
@@ -373,6 +375,7 @@ class _JiumengV2AppState extends State<JiumengV2App> {
     entry.subscriptions.add(
       engine.frames.listen((frame) {
         entry.snapshot = frame.snapshot;
+        entry.replay.addFrame(frame);
         entry.tracker.onFrame(frame);
         unawaited(entry.automation.onFrame(frame));
         unawaited(plugins.onFrame(frame));
@@ -1305,9 +1308,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           terminalLines: const [],
           events: entry.snapshot.events,
           room: entry.snapshot.room,
-           roomEntities: entry.snapshot.roomEntities,
-           catalogs: entry.snapshot.catalogs,
-           mapData: entry.snapshot.mapData,
+          roomEntities: entry.snapshot.roomEntities,
+          catalogs: entry.snapshot.catalogs,
+          mapData: entry.snapshot.mapData,
           revision: entry.snapshot.revision + 1,
         );
         _workspaceRevision.value++;
@@ -1324,9 +1327,9 @@ class _JiumengV2AppState extends State<JiumengV2App> {
           terminalLines: entry.snapshot.terminalLines,
           events: entry.snapshot.events,
           room: entry.snapshot.room,
-           roomEntities: entry.snapshot.roomEntities,
-           catalogs: entry.snapshot.catalogs,
-           mapData: entry.snapshot.mapData,
+          roomEntities: entry.snapshot.roomEntities,
+          catalogs: entry.snapshot.catalogs,
+          mapData: entry.snapshot.mapData,
           revision: entry.snapshot.revision + 1,
         );
         _workspaceRevision.value++;
@@ -1338,6 +1341,12 @@ class _JiumengV2AppState extends State<JiumengV2App> {
         entry.engine.clearDiagnostics();
         entry.diagnostics = const [];
         if (mounted) _workspaceRevision.value++;
+      },
+      onClearReplay: () {
+        final entry = _activeSession;
+        if (entry == null) return;
+        entry.replay.clear();
+        _workspaceRevision.value++;
       },
       onToggleRule: (ruleId, enabled) {
         final entry = _activeSession;
@@ -1702,8 +1711,11 @@ class _JiumengV2AppState extends State<JiumengV2App> {
                     mode: _mode,
                     theme: _theme,
                     settings: _settings,
-                    runtime:
-                        current?.tracker.view ?? const MudSessionRuntimeView(),
+                    runtime: current == null
+                        ? const MudSessionRuntimeView()
+                        : current.tracker.view.copyWith(
+                            replay: current.replay.snapshot(),
+                          ),
                     diagnostics: current?.diagnostics ?? const [],
                     remote: _remoteSnapshot(),
                     update: _updateInfo,

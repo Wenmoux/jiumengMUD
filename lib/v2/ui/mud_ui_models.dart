@@ -9,6 +9,7 @@ import 'dart:convert';
 import '../chronicle.dart';
 import '../events.dart';
 import '../protocol.dart';
+import '../replay.dart';
 import '../session.dart';
 
 enum MudPanelDensity { compact, standard, comfortable }
@@ -32,6 +33,7 @@ enum MudFunctionSection {
   profiles,
   sessions,
   variables,
+  replay,
 }
 
 enum MudSettingsSection { visual, workbench, controls, automation, network }
@@ -751,6 +753,7 @@ class MudSessionRuntimeView {
     this.lastSendError,
     this.variables = const [],
     this.chronicle = const MudChronicleSnapshot(),
+    this.replay = const MudReplaySnapshot(),
   });
 
   final List<String> commandHistory;
@@ -769,6 +772,29 @@ class MudSessionRuntimeView {
   final String? lastSendError;
   final List<MudRuntimeVariable> variables;
   final MudChronicleSnapshot chronicle;
+  final MudReplaySnapshot replay;
+
+  MudSessionRuntimeView copyWith({MudReplaySnapshot? replay}) {
+    return MudSessionRuntimeView(
+      commandHistory: commandHistory,
+      rules: rules,
+      triggerHitCounts: triggerHitCounts,
+      robots: robots,
+      plugins: plugins,
+      logs: logs,
+      gps: gps,
+      metrics: metrics,
+      entities: entities,
+      sceneActions: sceneActions,
+      inCombat: inCombat,
+      latencyMs: latencyMs,
+      busyLabel: busyLabel,
+      lastSendError: lastSendError,
+      variables: variables,
+      chronicle: chronicle,
+      replay: replay ?? this.replay,
+    );
+  }
 
   int get activeTriggerCount => rules
       .where((r) => r.enabled && r.kind == MudAutomationKind.trigger)

@@ -47,6 +47,7 @@ class MudWorkspaceActions {
     this.onClearChat,
     this.onClearLogs,
     this.onClearDiagnostics,
+    this.onClearReplay,
     this.onToggleRule,
     this.onSaveRule,
     this.onDeleteRule,
@@ -92,6 +93,7 @@ class MudWorkspaceActions {
   final VoidCallback? onClearChat;
   final VoidCallback? onClearLogs;
   final VoidCallback? onClearDiagnostics;
+  final VoidCallback? onClearReplay;
   final void Function(String ruleId, bool enabled)? onToggleRule;
   final ValueChanged<MudAutomationRule>? onSaveRule;
   final ValueChanged<String>? onDeleteRule;

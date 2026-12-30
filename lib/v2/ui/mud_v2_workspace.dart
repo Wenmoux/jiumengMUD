@@ -17,6 +17,7 @@ import '../account_store.dart';
 import '../events.dart';
 import '../protocol.dart';
 import '../profile_json.dart';
+import '../replay.dart';
 import '../session.dart';
 import '../update.dart';
 import 'mud_ansi_text.dart';
