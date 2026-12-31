@@ -1,6 +1,6 @@
 // [INPUT]: ANSI SGR 的数字参数。
-// [OUTPUT]: 当前字色、底色、闪烁标记、仅字色与完整 SGR。
-// [POS]: 行终端和文字舆图共读样式；其余文字字面保留。
+// [OUTPUT]: 高亮字色、索引色、真彩色、底色与闪烁标记。
+// [POS]: 行终端、ZJ 标签、富文本和文字舆图共享 SGR 状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 class AnsiRendition {
@@ -8,14 +8,43 @@ class AnsiRendition {
   static String text(String source) =>
       source.contains('\x1b') ? source.replaceAll(marker, '') : source;
 
-  String _foreground = '', _background = '', _blink = '';
-  String escape = '';
-  String get foregroundEscape =>
-      _foreground.isEmpty ? '\x1b[0m' : '\x1b[${_foreground}m';
+  String _background = '', _blink = '';
+  int? _basic, _index, _rgb;
+  bool _bright = false;
+  bool _reset = false;
+  bool get reset => _reset;
+
+  int? get paletteIndex {
+    final basic = _basic;
+    if (basic == null) return _index;
+    if (basic >= 90) return basic - 90 + 8;
+    return basic - 30 + (_bright ? 8 : 0);
+  }
+
+  int? get rgb => _rgb;
+
+  String get _foreground {
+    final rgb = _rgb;
+    if (rgb != null) return '38;2;${rgb >> 16};${rgb >> 8 & 255};${rgb & 255}';
+    if (_index != null) return '38;5;$_index';
+    final index = paletteIndex;
+    if (index == null) return '';
+    return '${index < 8 ? 30 + index : 90 + index - 8}';
+  }
+
+  String? _escape;
+  String get escape => _escape ??= _composeEscape();
+  String get foregroundEscape {
+    final foreground = _foreground;
+    return foreground.isEmpty ? '\x1b[0m' : '\x1b[${foreground}m';
+  }
+
   bool get marked => _background.isNotEmpty || _blink.isNotEmpty;
-  bool get yellow => _foreground == '33' || _foreground == '93';
+  bool get yellow => paletteIndex == 3 || paletteIndex == 11;
 
   void apply(String input) {
+    _escape = null;
+    _reset = false;
     final codes = input
         .split(';')
         .map((value) => int.tryParse(value) ?? 0)
@@ -23,13 +52,19 @@ class AnsiRendition {
     for (var i = 0; i < codes.length; i++) {
       final code = codes[i];
       if (code == 0) {
-        _foreground = _background = _blink = '';
+        _reset = true;
+        _bright = false;
+        _basic = _index = _rgb = null;
+        _background = _blink = '';
+      } else if (code == 1 || code == 2 || code == 22) {
+        _bright = code == 1;
       } else if (code == 5 || code == 6 || code == 25) {
         _blink = code == 25 ? '' : '$code';
       } else if (code == 39 ||
           code >= 30 && code <= 37 ||
           code >= 90 && code <= 97) {
-        _foreground = code == 39 ? '' : '$code';
+        _basic = code == 39 ? null : code;
+        _index = _rgb = null;
       } else if (code == 49 ||
           code >= 40 && code <= 47 ||
           code >= 100 && code <= 107) {
@@ -45,22 +80,28 @@ class AnsiRendition {
         if (count == 0 || i + count >= codes.length) break;
         final values = codes
             .getRange(i + 1, i + count + 1)
-            .map((n) => n.clamp(0, 255))
-            .join(';');
-        final color = '$code;$mode;$values';
+            .map((n) => n.clamp(0, 255));
         if (code == 38) {
-          _foreground = color;
+          _basic = null;
+          _index = mode == 5 ? values.single : null;
+          _rgb = mode == 2
+              ? values.reduce((rgb, value) => (rgb << 8) | value)
+              : null;
         } else {
-          _background = color;
+          _background = '48;$mode;${values.join(';')}';
         }
         i += count;
       }
     }
+  }
+
+  String _composeEscape() {
+    final foreground = _foreground;
     final active = [
       if (_blink.isNotEmpty) _blink,
-      if (_foreground.isNotEmpty) _foreground,
+      if (foreground.isNotEmpty) foreground,
       if (_background.isNotEmpty) _background,
     ];
-    escape = active.isEmpty ? '' : '\x1b[${active.join(';')}m';
+    return active.isEmpty ? '' : '\x1b[${active.join(';')}m';
   }
 }
