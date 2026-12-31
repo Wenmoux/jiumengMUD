@@ -254,6 +254,8 @@ class ClientPreferences {
       }, reportFailure: true);
   Future<bool> loadPortraitLayout() async =>
       await _load('portrait', 'false') == 'true';
+  Future<bool> loadTerminalMode() async =>
+      await _load('terminalMode', 'false') == 'true';
   Future<bool> loadAutoReconnect() async =>
       await _load('reconnect', 'false') == 'true';
   Future<bool> loadCommandEcho() async =>
@@ -369,6 +371,7 @@ class ClientPreferences {
   Future<void> save({
     bool? darkTheme,
     bool? portraitLayout,
+    bool? terminalMode,
     bool? autoReconnect,
     Set<ChatCategory>? blockedChatCategories,
     List<String>? blockedChatWords,
@@ -383,6 +386,7 @@ class ClientPreferences {
     final appearance = <String, String>{
       if (darkTheme != null) 'theme': darkTheme ? 'dark' : 'light',
       if (portraitLayout != null) 'portrait': portraitLayout.toString(),
+      if (terminalMode != null) 'terminalMode': terminalMode.toString(),
       if (autoReconnect != null) 'reconnect': autoReconnect.toString(),
       if (playerAvatar case final avatar?)
         if (isValidPlayerAvatar(avatar)) 'playerAvatar': avatar,

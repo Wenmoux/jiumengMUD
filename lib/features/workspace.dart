@@ -114,6 +114,7 @@ part 'workspace_titles.dart';
 part 'workspace_trigger_editor.dart';
 part 'workspace_aliases.dart';
 part 'workspace_replay.dart';
+part 'workspace_terminal.dart';
 
 class Workspace extends StatefulWidget {
   const Workspace({
@@ -121,6 +122,10 @@ class Workspace extends StatefulWidget {
     required this.session,
     required this.toggleTheme,
     required this.portraitLayout,
+    this.terminalMode = false,
+    this.setTerminalMode = ignoreWorkspaceBool,
+    this.remoteRunning = false,
+    this.toggleRemote = ignoreWorkspace,
     this.autoReconnect = false,
     this.setAutoReconnect = ignoreWorkspaceBool,
     required this.setPortraitLayout,
@@ -145,6 +150,10 @@ class Workspace extends StatefulWidget {
   final GameSession session;
   final VoidCallback toggleTheme;
   final bool portraitLayout;
+  final bool terminalMode;
+  final ValueChanged<bool> setTerminalMode;
+  final bool remoteRunning;
+  final VoidCallback toggleRemote;
   final bool autoReconnect;
   final ValueChanged<bool> setAutoReconnect;
   final ValueChanged<bool> setPortraitLayout;
@@ -178,6 +187,7 @@ class Workspace extends StatefulWidget {
 }
 
 void ignoreWorkspaceBool(bool _) {}
+void ignoreWorkspace() {}
 void ignoreWorkspaceAppearance({
   String? avatar,
   String? font,
@@ -722,6 +732,8 @@ class _WorkspaceState extends State<Workspace> {
                                     ? _portraitLayout(
                                         canSwitch: portraitPreview,
                                       )
+                                    : widget.terminalMode
+                                    ? _terminalLayout()
                                     : _desktopLayout(),
                               ),
                             ],
@@ -885,6 +897,36 @@ class _WorkspaceState extends State<Workspace> {
                   height: 16,
                   margin: const EdgeInsets.symmetric(horizontal: 6),
                   color: Jianghu.line(context).withValues(alpha: .75),
+                ),
+                IconButton(
+                  tooltip: widget.terminalMode ? '切回旧梦工作台' : '切换终端样式',
+                  onPressed: () => widget.setTerminalMode(!widget.terminalMode),
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(28, 28),
+                    padding: EdgeInsets.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: Icon(
+                    widget.terminalMode
+                        ? Icons.dashboard_outlined
+                        : Icons.terminal_outlined,
+                    size: 16.5,
+                    color: widget.terminalMode ? gold : Jianghu.muted(context),
+                  ),
+                ),
+                IconButton(
+                  tooltip: widget.remoteRunning ? '关闭远程网页' : '开启远程网页',
+                  onPressed: widget.toggleRemote,
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(28, 28),
+                    padding: EdgeInsets.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: Icon(
+                    Icons.public_outlined,
+                    size: 16.5,
+                    color: widget.remoteRunning ? gold : Jianghu.muted(context),
+                  ),
                 ),
                 IconButton(
                   tooltip: dark ? '宣纸明色' : '玄墨深色',

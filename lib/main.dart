@@ -13,6 +13,7 @@ import 'core/client_sessions.dart';
 import 'core/android_background.dart';
 import 'core/protocol/ansi_protocol.dart';
 import 'core/protocol/ansi_profile.dart';
+import 'core/remote_access.dart';
 import 'features/account_picker.dart';
 import 'core/models.dart';
 import 'features/entry.dart';
@@ -258,6 +259,7 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
   final _navKey = GlobalKey<NavigatorState>();
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final sessions = ClientSessions();
+  late final remoteAccess = RemoteAccessService(sessions);
   late final background = AndroidBackground(sessions.liveCount);
   late final multiAccount = MultiAccountController(
     sessions: sessions,
@@ -269,6 +271,7 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
   bool _choosing = false;
   bool dark = false;
   bool portrait = false;
+  bool terminalMode = false;
   bool autoReconnect = false;
   bool debugTrace = false;
   String playerAvatar = 'default';
@@ -291,6 +294,7 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
     Future.wait([
       ClientPreferences.instance.loadDarkTheme().then<Object>((v) => v),
       ClientPreferences.instance.loadPortraitLayout().then<Object>((v) => v),
+      ClientPreferences.instance.loadTerminalMode().then<Object>((v) => v),
       ClientPreferences.instance.loadAutoReconnect().then<Object>((v) => v),
       ClientPreferences.instance.loadPlayerAvatar(),
       ClientPreferences.instance.loadReadingFont(),
@@ -305,17 +309,18 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
       setState(() {
         dark = values[0] as bool;
         portrait = values[1] as bool;
-        autoReconnect = values[2] as bool;
-        playerAvatar = values[3] as String;
+        terminalMode = values[2] as bool;
+        autoReconnect = values[3] as bool;
+        playerAvatar = values[4] as String;
         multiAccount.setPlayerAvatar(playerAvatar);
-        readingFont = values[4] as String;
-        fontScale = values[5] as double;
-        wallpaper = values[6] as String;
-        chatPreviewHeight = values[7] as double;
-        chatFilters = values[8] as ChatFilterPreferences;
+        readingFont = values[5] as String;
+        fontScale = values[6] as double;
+        wallpaper = values[7] as String;
+        chatPreviewHeight = values[8] as double;
+        chatFilters = values[9] as ChatFilterPreferences;
         session.setAutoReconnect(autoReconnect);
-        session.commandEcho = values[9] as bool;
-        debugTrace = values[10] as bool;
+        session.commandEcho = values[10] as bool;
+        debugTrace = values[11] as bool;
         session.setDebugTrace(debugTrace);
         ready = true;
       });
@@ -337,6 +342,30 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
     final ctx = _navKey.currentContext;
     if (ctx == null) return;
     await _openAccounts(ctx);
+  }
+
+  Future<void> _toggleRemoteAccess() async {
+    try {
+      if (remoteAccess.running) {
+        await remoteAccess.stop();
+        if (mounted) setState(() {});
+        return;
+      }
+      await remoteAccess.start();
+      if (mounted) {
+        setState(() {});
+        final url = remoteAccess.url;
+        if (url != null) {
+          _messengerKey.currentState?.showSnackBar(
+            SnackBar(content: Text('远程网页已开启：$url')),
+          );
+        }
+      }
+    } on Object catch (error) {
+      _messengerKey.currentState?.showSnackBar(
+        SnackBar(content: Text('远程网页启动失败：$error')),
+      );
+    }
   }
 
   Future<void> _openAccounts(BuildContext context) async {
@@ -445,6 +474,7 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     background.dispose();
+    unawaited(remoteAccess.dispose());
     multiAccount.dispose();
     sessions.dispose();
     super.dispose();
@@ -483,6 +513,13 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
                       session: s,
                       toggleTheme: _toggleTheme,
                       portraitLayout: portrait,
+                      terminalMode: terminalMode,
+                      setTerminalMode: (value) {
+                        setState(() => terminalMode = value);
+                        ClientPreferences.instance.save(terminalMode: value);
+                      },
+                      remoteRunning: remoteAccess.running,
+                      toggleRemote: () => unawaited(_toggleRemoteAccess()),
                       autoReconnect: autoReconnect,
                       playerAvatar: playerAvatar,
                       readingFont: readingFont,
