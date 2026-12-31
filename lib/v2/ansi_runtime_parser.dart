@@ -16,6 +16,8 @@ class MudAnsiRuntimeParser {
         profile,
         'inventoryActions',
       ),
+      _skillActionDefinitions = _readActionDefinitions(profile, 'skillActions'),
+      _shopActionDefinitions = _readActionDefinitions(profile, 'shopActions'),
       _vendorPatterns = _readVendorPatterns(profile),
       _personPatterns = _readPatterns(profile, 'personPatterns'),
       _interaction = _AnsiInteractionState(),
@@ -24,10 +26,14 @@ class MudAnsiRuntimeParser {
   final _room = _AnsiRoomState();
   final _status = _AnsiStatusState();
   final _inventory = _AnsiInventoryState();
+  final _skills = _AnsiSkillState();
+  final _shop = _AnsiShopState();
   final _AnsiInteractionState _interaction;
   final _AnsiEnvironmentState _environment;
   final List<Map<String, Object?>> _objectActionDefinitions;
   final List<Map<String, Object?>> _inventoryActionDefinitions;
+  final List<Map<String, Object?>> _skillActionDefinitions;
+  final List<Map<String, Object?>> _shopActionDefinitions;
   final List<RegExp> _vendorPatterns;
   final List<RegExp> _personPatterns;
 
@@ -72,6 +78,8 @@ class MudAnsiRuntimeParser {
       _inventoryActionDefinitions,
       _vendorPatterns,
     );
+    _skills.begin(value, _skillActionDefinitions);
+    _shop.begin(value, _shopActionDefinitions);
     _environment.begin(value);
   }
 
@@ -88,6 +96,8 @@ class MudAnsiRuntimeParser {
     final roomEvents = <MudEvent>[];
     final statusFields = <String, String>{};
     final inventoryEvents = <MudEvent>[];
+    final skillEvents = <MudEvent>[];
+    final shopEvents = <MudEvent>[];
     final chatEvents = <MudEvent>[];
     final interactionEvents = <MudEvent>[];
     final environmentEvents = <MudEvent>[];
@@ -129,6 +139,12 @@ class MudAnsiRuntimeParser {
 
       final item = _inventory.observe(line);
       if (item != null) inventoryEvents.add(item);
+
+      final skill = _skills.observe(line, receivedAt: receivedAt);
+      if (skill != null) skillEvents.add(skill);
+
+      final shop = _shop.observe(line, receivedAt: receivedAt);
+      if (shop != null) shopEvents.add(shop);
 
       final chat = _parseChat(line, receivedAt);
       if (chat != null) chatEvents.add(chat);
@@ -178,6 +194,22 @@ class MudAnsiRuntimeParser {
         runtime.addAll(inventoryEvents);
       }
     }
+    if (skillEvents.isNotEmpty &&
+        !configuredEvents.any(
+          (event) =>
+              event.kind == MudEventKind.popup ||
+              event.kind == MudEventKind.shortcuts,
+        )) {
+      runtime.addAll(skillEvents);
+    }
+    if (shopEvents.isNotEmpty &&
+        !configuredEvents.any(
+          (event) =>
+              event.kind == MudEventKind.popup ||
+              event.kind == MudEventKind.shortcuts,
+        )) {
+      runtime.addAll(shopEvents);
+    }
     if (chatEvents.isNotEmpty &&
         !configuredEvents.any((event) => event.kind == MudEventKind.chat)) {
       runtime.addAll(chatEvents);
@@ -197,6 +229,8 @@ class MudAnsiRuntimeParser {
     _room.clear();
     _status.clear();
     _inventory.clear();
+    _skills.clear();
+    _shop.clear();
     _interaction.clear();
     _environment.clear();
   }
@@ -206,6 +240,290 @@ class MudAnsiRuntimeParser {
 
   bool _isPersonLine(String line) =>
       _personPatterns.any((pattern) => pattern.hasMatch(line));
+}
+
+class _AnsiSkillState {
+  static final _row = RegExp(
+    r'^\s*[□▪■☆*+\s]*([^()（）\r\n]{1,100}?)\s*[(（]([A-Za-z][A-Za-z0-9 _-]{0,79})[)）]\s*[-－┃│║|>＞]\s*(.*?)\s*$',
+  );
+
+  bool _active = false;
+  List<Map<String, Object?>> _definitions = const [];
+  final _lines = <String>[];
+
+  void begin(String command, List<Map<String, Object?>> definitions) {
+    _active = command.split(RegExp(r'\s+')).firstOrNull == 'skills';
+    _definitions = definitions;
+    _lines.clear();
+  }
+
+  MudEvent? observe(String line, {DateTime? receivedAt}) {
+    if (!_active) return null;
+    if (line.trim() == '>') {
+      final event = _finish(receivedAt);
+      clear();
+      return event;
+    }
+    if (line.trim().isNotEmpty && _lines.length < 600) _lines.add(line);
+    return null;
+  }
+
+  MudEvent? _finish(DateTime? receivedAt) {
+    final rows = <({String name, String id, String detail})>[];
+    for (final line in _lines) {
+      final match = _row.firstMatch(line);
+      if (match == null) continue;
+      rows.add((
+        name: match.group(1)!.trim(),
+        id: match.group(2)!.trim(),
+        detail: match.group(3)!.trim(),
+      ));
+    }
+    if (rows.isEmpty) return null;
+    final actions = <Map<String, Object?>>[];
+    for (final row in rows) {
+      final definitions = _definitions.isEmpty
+          ? _defaultActions(row)
+          : [
+              for (final definition in _definitions)
+                _expandAnsiDefinition(definition, {
+                  'id': row.id,
+                  'name': row.name,
+                  'detail': row.detail,
+                }),
+            ];
+      actions.addAll(definitions);
+    }
+    final body = _lines.join('\n').trim();
+    return MudEvent(
+      kind: MudEventKind.popup,
+      source: 'ansi-runtime-skills',
+      text: body,
+      fields: {
+        'id': 'ansi-skills',
+        'title': '武学技能',
+        'type': 'skills',
+        'text': body,
+      },
+      data: {
+        'actions': actions,
+        'skills': [
+          for (final row in rows)
+            {'id': row.id, 'name': row.name, 'detail': row.detail},
+        ],
+      },
+      receivedAt: receivedAt,
+    );
+  }
+
+  List<Map<String, Object?>> _defaultActions(
+    ({String name, String id, String detail}) row,
+  ) => [
+    {
+      'id': 'practice_${row.id}',
+      'label': '练习',
+      'command': 'practice ${row.id}',
+    },
+    {
+      'id': 'research_${row.id}',
+      'label': '研究',
+      'command': 'research ${row.id}',
+    },
+    {
+      'id': 'enable_${row.id}',
+      'label': '激发',
+      'command': 'enable {category} ${row.id}',
+      'interactive': true,
+      'popup': {
+        'title': '激发 · ${row.name}',
+        'fields': [
+          {'id': 'category', 'label': '激发门类', 'required': true},
+        ],
+      },
+    },
+    {
+      'id': 'chskill_${row.id}',
+      'label': '查看说明',
+      'command': 'chskill ${row.id}',
+    },
+    {
+      'id': 'abandon_${row.id}',
+      'label': '放弃',
+      'command': 'abandon ${row.id}',
+      'confirm': true,
+    },
+  ];
+
+  void clear() {
+    _active = false;
+    _definitions = const [];
+    _lines.clear();
+  }
+}
+
+class _AnsiShopState {
+  static final _row = RegExp(
+    r'^\s*(?:[（(]?\s*\d+\s*[）)]?\s*)?(.+?)\s*[(（]([A-Za-z][A-Za-z0-9 _-]{0,79})[)）]\s*(?:[:：]\s*|\s+)(.+?)\s*$',
+  );
+  static final _idRow = RegExp(
+    r'^\s*(?:\d+[.、)]\s*)?(.+?)\s+ID\s*[:：]\s*([A-Za-z][A-Za-z0-9 _-]{0,79})(?:\s+(.+))?$',
+    caseSensitive: false,
+  );
+
+  bool _active = false;
+  String _merchant = '';
+  List<Map<String, Object?>> _definitions = const [];
+  final _lines = <String>[];
+
+  void begin(String command, List<Map<String, Object?>> definitions) {
+    final parts = command.trim().split(RegExp(r'\s+'));
+    _active = parts.firstOrNull == 'shop' || parts.firstOrNull == 'list';
+    _merchant = parts.length < 2
+        ? ''
+        : command.trim().substring(parts.first.length).trim();
+    _definitions = definitions;
+    _lines.clear();
+  }
+
+  MudEvent? observe(String line, {DateTime? receivedAt}) {
+    if (!_active) return null;
+    if (line.trim() == '>') {
+      final event = _finish(receivedAt);
+      clear();
+      return event;
+    }
+    if (line.trim().isNotEmpty && _lines.length < 800) _lines.add(line);
+    return null;
+  }
+
+  MudEvent? _finish(DateTime? receivedAt) {
+    final products = <({String name, String id, String price})>[];
+    for (final raw in _lines) {
+      final line = raw.trim();
+      var match = _row.firstMatch(line);
+      if (match != null) {
+        products.add((
+          name: match.group(1)!.trim(),
+          id: match.group(2)!.trim(),
+          price: match.group(3)!.trim(),
+        ));
+        continue;
+      }
+      match = _idRow.firstMatch(line);
+      if (match != null) {
+        products.add((
+          name: match.group(1)!.trim(),
+          id: match.group(2)!.trim(),
+          price: match.group(3)?.trim() ?? '',
+        ));
+      }
+    }
+    if (products.isEmpty) return null;
+    final actions = <Map<String, Object?>>[];
+    final entries = <Map<String, Object?>>[];
+    for (final product in products) {
+      final command = _purchaseCommand(product);
+      entries.add({
+        'id': product.id,
+        'label': product.name,
+        'subtitle': product.price,
+        'command': command,
+      });
+      if (command.isEmpty) continue;
+      if (_definitions.isEmpty) {
+        actions.add({
+          'id': 'buy_${product.id}',
+          'label': '购买 · ${product.name}',
+          'command': command,
+        });
+      } else {
+        actions.addAll([
+          for (final definition in _definitions)
+            _expandAnsiDefinition(definition, {
+              'id': product.id,
+              'name': product.name,
+              'price': product.price,
+              'merchant': _merchant,
+            }),
+        ]);
+      }
+    }
+    for (final line in _lines) {
+      if (line.contains('[shop next]')) {
+        actions.add({
+          'id': 'shop_next',
+          'label': '下一页',
+          'command': 'shop next',
+        });
+      }
+      if (line.contains('[shop prev]')) {
+        actions.add({
+          'id': 'shop_prev',
+          'label': '上一页',
+          'command': 'shop prev',
+        });
+      }
+    }
+    final body = _lines.join('\n').trim();
+    return MudEvent(
+      kind: MudEventKind.popup,
+      source: 'ansi-runtime-shop',
+      text: body,
+      fields: {
+        'id': 'ansi-shop',
+        'title': _merchant.isEmpty ? '商店货单' : '商店货单 · $_merchant',
+        'type': 'shop',
+        'text': body,
+      },
+      data: {
+        'actions': actions,
+        'catalogKey': 'shop',
+        'catalogReplace': true,
+        'catalogEntries': entries,
+      },
+      receivedAt: receivedAt,
+    );
+  }
+
+  String _purchaseCommand(({String name, String id, String price}) product) {
+    if (product.price.contains('售罄') || product.price.contains('无货')) return '';
+    return _merchant.isEmpty
+        ? 'buy ${product.id}'
+        : 'buy ${product.id} from $_merchant';
+  }
+
+  void clear() {
+    _active = false;
+    _merchant = '';
+    _definitions = const [];
+    _lines.clear();
+  }
+}
+
+Map<String, Object?> _expandAnsiDefinition(
+  Map<String, Object?> source,
+  Map<String, String> values,
+) {
+  Object? expand(Object? value) {
+    if (value is String) {
+      var result = value;
+      for (final entry in values.entries) {
+        result = result
+            .replaceAll('{{${entry.key}}}', entry.value)
+            .replaceAll('{${entry.key}}', entry.value);
+      }
+      return result;
+    }
+    if (value is List) return [for (final item in value) expand(item)];
+    if (value is Map) {
+      return {
+        for (final entry in value.entries) '${entry.key}': expand(entry.value),
+      };
+    }
+    return value;
+  }
+
+  return Map<String, Object?>.from(expand(source) as Map);
 }
 
 class _AnsiInteractionState {
