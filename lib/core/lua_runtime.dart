@@ -23,6 +23,7 @@ enum LuaHostEffectKind {
   note,
   result,
   timer,
+  timerCancel,
   fileWrite,
   gpsNavigate,
   roomDataWrite,

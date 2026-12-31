@@ -129,6 +129,7 @@ class MultiAccountController extends ChangeNotifier {
   bool _disposed = false;
   bool _notifyScheduled = false;
   final _settingsOpeners = <GameSession, VoidCallback>{};
+  final structure = ChangeNotifier();
 
   List<SavedConnectionProfile> get savedProfiles => _savedProfiles;
   bool get workspaceOverlayActive => _workspaceOverlayActive;
@@ -241,6 +242,7 @@ class MultiAccountController extends ChangeNotifier {
     _unreadChat[sessions.selected] = 0;
     _seenChatCount[sessions.selected] = sessions.selected.chat.length;
     _notifySafe();
+    structure.notifyListeners();
   }
 
   void _syncSessionListeners() {
@@ -271,7 +273,11 @@ class MultiAccountController extends ChangeNotifier {
       _unreadChat[s] = 0;
       _lastCombatRevision[s] = s.combatRevision;
       void onSessionUpdate() {
+        final wasEntered = _entered.contains(s);
         if (s.canSend) _entered.add(s);
+        if (!wasEntered && _entered.contains(s)) {
+          structure.notifyListeners();
+        }
         final prevCombat = _lastCombatRevision[s] ?? 0;
         if (s.combatRevision > prevCombat) {
           _lastCombatRevision[s] = s.combatRevision;
@@ -692,6 +698,7 @@ class MultiAccountController extends ChangeNotifier {
     }
     _sessionListeners.clear();
     _settingsOpeners.clear();
+    structure.dispose();
     super.dispose();
   }
 }

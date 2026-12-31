@@ -319,6 +319,8 @@ class LuaPluginHost {
               v['repetitions'] as int,
               () => _timer(p, v['command'] as String),
             );
+          case LuaHostEffectKind.timerCancel:
+            p.cancelTimer(e.name);
           case LuaHostEffectKind.fileWrite:
             p.bundle.files[e.name] = e.value;
             filesChanged?.call(p.bundle);
@@ -479,6 +481,10 @@ class _Plugin {
     }
 
     schedule();
+  }
+
+  void cancelTimer(String name) {
+    _timers.remove(name)?.cancel();
   }
 
   void closeRuntime() {

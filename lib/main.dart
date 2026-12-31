@@ -502,7 +502,10 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
                 final desktopMode =
                     !portrait && box.maxWidth >= 900 && box.maxHeight >= 480;
                 return ListenableBuilder(
-                  listenable: Listenable.merge([sessions, multiAccount]),
+                   listenable: Listenable.merge([
+                     sessions,
+                     multiAccount.structure,
+                   ]),
                   builder: (context, _) {
                     final entered = multiAccount.enteredSessions;
                     final activeIdx = entered.indexOf(session);

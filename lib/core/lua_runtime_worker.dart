@@ -188,6 +188,7 @@ class _LuaModuleState {
       _register('print', _note);
       _register('Result', _result);
       _register('AddTimer', _timer);
+      _register('DelTimer', _timerCancel);
       _register('GpsGo', _gpsNavigate);
       _register('GpsGetRoomData', _getRoomData);
       _register('GpsSetRoomData', _setRoomData);
@@ -534,6 +535,17 @@ class _LuaModuleState {
         name: name,
       ),
     );
+    return 0;
+  }
+
+  int _timerCancel(LuaState lua) {
+    if (lua.getTop() != 1) lua.error2('DelTimer需要一个名称');
+    final name = lua.checkString(1);
+    if (name.isEmpty || name.length > 80 || _luaControl.hasMatch(name)) {
+      _hostFailure = 'DelTimer名称无效';
+      lua.error2(_hostFailure!);
+    }
+    _effect(LuaHostEffect(LuaHostEffectKind.timerCancel, '', name: name));
     return 0;
   }
 
