@@ -258,6 +258,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
       - name: Download preview artifacts
         uses: actions/download-artifact@v4
         with:
