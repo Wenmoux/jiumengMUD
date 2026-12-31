@@ -8,6 +8,7 @@ import 'dart:convert';
 
 import '../chronicle.dart';
 import '../events.dart';
+import '../object_actions.dart';
 import '../protocol.dart';
 import '../replay.dart';
 import '../session.dart';
@@ -826,7 +827,7 @@ List<MudRoomEntity> extractRoomEntities(
       hpMax: item.hpMax,
       fields: item.fields,
       actions: item.actions.isEmpty
-          ? _defaultEntityActions(item.id, item.name)
+          ? _defaultEntityActions(item.id, profile: profile, person: item.kind != '物件')
           : item.actions,
     );
   }
@@ -865,7 +866,7 @@ List<MudRoomEntity> extractRoomEntities(
                       if (action is Map)
                         MudCommand.fromJson(Map<String, dynamic>.from(action)),
                   ]
-                : _defaultEntityActions(id, name),
+                : _defaultEntityActions(id, profile: profile, person: item['kind'] != '物件'),
           );
         }
       }
@@ -907,7 +908,7 @@ List<MudRoomEntity> extractRoomEntities(
               ? '物件'
               : '人物',
           hostile: text.contains('敌') || text.contains('杀'),
-          actions: _defaultEntityActions(id, name),
+          actions: _defaultEntityActions(id, profile: profile, person: true),
         ),
       );
       if (found.length >= 16) break;
@@ -916,21 +917,23 @@ List<MudRoomEntity> extractRoomEntities(
   return found.values.toList(growable: false);
 }
 
-List<MudCommand> _defaultEntityActions(String id, String name) => [
-  MudCommand(id: 'look_$id', label: '查看', command: 'look $id', group: '对象'),
-  MudCommand(
-    id: 'ask_$id',
-    label: '交互',
-    command: 'ask $id about here',
-    group: '对象',
-  ),
-  MudCommand(id: 'follow_$id', label: '跟随', command: 'follow $id', group: '对象'),
-  MudCommand(id: 'get_$id', label: '拾取', command: 'get $id', group: '对象'),
-  MudCommand(
-    id: 'kill_$id',
-    label: '攻击',
-    command: 'kill $id',
-    group: '对象',
-    confirm: true,
-  ),
-];
+List<MudCommand> _defaultEntityActions(
+  String id, {
+  MudServerProfile? profile,
+  bool person = true,
+}) {
+  final definitions = mudObjectActionDefinitions(
+    profile?.metadata['objectActions'],
+  );
+  return [
+    for (final action in mudObjectActions(
+      id,
+      person: person,
+      definitions: definitions.isEmpty ? null : definitions,
+    ))
+      MudCommand.fromJson({
+        ...action,
+        'group': '对象',
+      }),
+  ];
+}
