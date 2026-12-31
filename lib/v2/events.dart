@@ -383,11 +383,33 @@ class MudSnapshot {
       }
       if (event.kind == MudEventKind.inventory) {
         final target = mutableInventory();
+        final location =
+            event.fields['location'] ??
+            '${event.data['location'] ?? 'inventory'}';
+        final category =
+            event.fields['category'] ?? '${event.data['category'] ?? ''}';
+        final replaceScope = '${event.data['replaceScope'] ?? location}'
+            .trim()
+            .toLowerCase();
         if (event.data['empty'] == true) {
-          target.clear();
+          if (replaceScope.isEmpty || replaceScope == 'all') {
+            target.clear();
+          } else {
+            target.removeWhere(
+              (item) => item.location.trim().toLowerCase() == replaceScope,
+            );
+          }
           continue;
         }
-        if (event.data['replace'] == true) target.clear();
+        if (event.data['replace'] == true) {
+          if (replaceScope.isEmpty || replaceScope == 'all') {
+            target.clear();
+          } else {
+            target.removeWhere(
+              (item) => item.location.trim().toLowerCase() == replaceScope,
+            );
+          }
+        }
         final rawActions = event.data['actions'];
         final actionDefinitions = rawActions is List
             ? [
@@ -406,8 +428,8 @@ class MudSnapshot {
           count:
               int.tryParse((event.fields['count'] ?? '').replaceAll(',', '')) ??
               1,
-          category: event.fields['category'] ?? '',
-          location: event.fields['location'] ?? 'inventory',
+          category: category,
+          location: location,
           fields: UnmodifiableMapView(Map<String, String>.from(event.fields)),
           actions: [
             for (final raw

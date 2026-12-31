@@ -431,7 +431,12 @@ class _StageAttributesBodyState extends State<_StageAttributesBody> {
       ('equip', '兵甲 · equip', 'equip'),
     ];
     final equipped = widget.snapshot.inventory
-        .where((i) => i.category == '兵器' || i.category == '防具')
+        .where(
+          (i) =>
+              i.location.trim().toLowerCase() == 'equipment' ||
+              i.category == '兵器' ||
+              i.category == '防具',
+        )
         .toList();
 
     return Column(
