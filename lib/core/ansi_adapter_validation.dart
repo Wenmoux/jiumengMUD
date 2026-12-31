@@ -5,6 +5,31 @@
 
 part of 'ansi_adapter_rules.dart';
 
+void _connection(dynamic raw) {
+  final c = adapterObject(raw, {
+    'name',
+    'host',
+    'port',
+    'protocol',
+    'encoding',
+    'lineEnding',
+    'autoLogin',
+  }, 'connection');
+  if (c['name'] != null) {
+    adapterString(c['name'], 'connection name', limit: 128);
+  }
+  adapterString(c['host'], 'connection host', limit: 256);
+  if (c['port'] is! int || c['port'] < 1 || c['port'] > 65535) {
+    throw const FormatException('connection port 无效');
+  }
+  _choice(c['protocol'], {'ansi'}, 'connection protocol');
+  _choice(c['encoding'], {'auto', 'utf8', 'gbk'}, 'connection encoding');
+  _choice(c['lineEnding'], {'\r\n', '\n', '\r'}, 'connection lineEnding');
+  if (c['autoLogin'] != null && c['autoLogin'] is! bool) {
+    throw const FormatException('connection autoLogin 须为布尔值');
+  }
+}
+
 void _checkMenus(List raw, List<AnsiCommandGroup> menus) {
   final targets = {
     for (final menu in menus)

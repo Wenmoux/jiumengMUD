@@ -12,6 +12,15 @@
       "fengyun"
     ]
   },
+  "connection": {
+    "name": "风云2026",
+    "host": "fengyun2026.top",
+    "port": 6666,
+    "protocol": "ansi",
+    "encoding": "utf8",
+    "lineEnding": "\r\n",
+    "autoLogin": true
+  },
   "menus": [
     {
       "name": "常用指令",

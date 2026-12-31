@@ -336,6 +336,7 @@ class AnsiAdapterPackage {
       'name',
       'engineVersion',
       'scope',
+      'connection',
       'menus',
       'parsers',
       'rules',
@@ -351,6 +352,7 @@ class AnsiAdapterPackage {
     _id(p['id'], '适配包 id');
     adapterString(p['name'], '适配包 name', limit: 128);
     _positive(p['version'], '适配包 version', 2147483647);
+    if (p['connection'] != null) _connection(p['connection']);
     if (p.containsKey('recordEnd')) _checkRecordEnd(p['recordEnd']);
     final scope = adapterObject(p['scope'], {'mode', 'profiles'}, 'scope');
     if (scope['mode'] != 'ansi') throw const FormatException('适配包只支持 ANSI');
