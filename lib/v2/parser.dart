@@ -88,7 +88,11 @@ class MudParser {
         continue;
       }
       if (compiled.rowPattern != null) {
-        final rows = _parseRows(compiled, text, receivedAt);
+        final rows =
+            rule.kind == MudEventKind.shortcuts &&
+                rule.metadata['commandRows'] == true
+            ? _parseCommandRows(compiled, text, receivedAt)
+            : _parseRows(compiled, text, receivedAt);
         if (rows.isEmpty) {
           failedRules.add('${rule.id}:row');
         } else {
@@ -260,6 +264,75 @@ class MudParser {
     return events;
   }
 
+  List<MudEvent> _parseCommandRows(
+    _CompiledMudParserRule compiled,
+    String text,
+    DateTime? receivedAt,
+  ) {
+    final expression = compiled.rowPattern;
+    if (expression == null) return const [];
+    final rule = compiled.rule;
+    final syntaxGroup = _metadataInt(rule, 'syntaxGroup', 1);
+    final labelGroup = _metadataInt(rule, 'labelGroup', 2);
+    final commandField = _metadataText(rule, 'commandField', 'command');
+    final labelField = _metadataText(rule, 'labelField', 'label');
+    final template = _metadataText(rule, 'commandTemplate', '');
+    final group = _metadataText(rule, 'group', '');
+    final items = <Map<String, Object?>>[];
+    var index = 0;
+    for (final match in expression.allMatches(text)) {
+      final row = match.group(0) ?? '';
+      final fields = _readFields(compiled, match, row);
+      final syntax =
+          (fields[commandField] ?? _safeGroup(match, syntaxGroup) ?? '').trim();
+      if (syntax.isEmpty) continue;
+      final label =
+          (fields[labelField] ?? _safeGroup(match, labelGroup) ?? syntax)
+              .trim();
+      final values = <String, String>{
+        ...fields,
+        'syntax': syntax,
+        'command': syntax,
+        'label': label,
+      };
+      final command = _expandCommandTemplate(
+        template.isEmpty ? syntax : template,
+        values,
+      ).trim();
+      if (command.isEmpty) continue;
+      final item = <String, Object?>{
+        'id': '${rule.id}:$index',
+        'label': label.isEmpty ? syntax : label,
+        'command': command,
+        if (group.isNotEmpty) 'group': group,
+      };
+      final popup = _expandPopupObject(rule.metadata['popup'], values);
+      if (popup is Map && popup.isNotEmpty) {
+        item['popup'] = popup;
+        item['interactive'] = true;
+      }
+      if (rule.metadata['confirm'] == true) item['confirm'] = true;
+      items.add(item);
+      index++;
+    }
+    if (items.isEmpty) return const [];
+    return [
+      MudEvent(
+        kind: MudEventKind.shortcuts,
+        source: rule.id,
+        text: _metadataText(rule, 'title', rule.id),
+        fields: {'title': _metadataText(rule, 'title', rule.id)},
+        data: {
+          'items': items,
+          'replace': rule.replace,
+          if (_metadataText(rule, 'catalogKey', '').isNotEmpty)
+            'catalogKey': _metadataText(rule, 'catalogKey', ''),
+        },
+        receivedAt: receivedAt,
+      ),
+    ];
+  }
+
   Map<String, String> _readFields(
     _CompiledMudParserRule compiled,
     RegExpMatch match,
@@ -299,6 +372,26 @@ class MudParser {
       'collapseSpaces' => value.trim().replaceAll(RegExp(r'\s+'), ' '),
       _ => value,
     };
+  }
+
+  int _metadataInt(MudParserRule rule, String key, int fallback) {
+    final value = rule.metadata[key];
+    return value is num ? value.toInt() : int.tryParse('$value') ?? fallback;
+  }
+
+  String _metadataText(MudParserRule rule, String key, String fallback) {
+    final value = '${rule.metadata[key] ?? ''}'.trim();
+    return value.isEmpty ? fallback : value;
+  }
+
+  String _expandCommandTemplate(String template, Map<String, String> fields) {
+    var result = template;
+    for (final entry in fields.entries) {
+      result = result
+          .replaceAll('{${entry.key}}', entry.value)
+          .replaceAll('{{${entry.key}}}', entry.value);
+    }
+    return result;
   }
 }
 
