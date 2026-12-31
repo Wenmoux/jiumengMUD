@@ -405,6 +405,9 @@ class MudWireParser {
 
 class _MudWireTextFramer {
   String _pending = '';
+  final _ampChunks = <int, String>{};
+  int? _ampTotal;
+  static const _ampPrefix = '\x1b]102;AMP:';
 
   List<MudWireFrame> push(
     String text, {
@@ -416,6 +419,29 @@ class _MudWireTextFramer {
     _pending += text;
     final frames = <MudWireFrame>[];
     while (_pending.isNotEmpty) {
+      final ampStart = _pending.indexOf(_ampPrefix);
+      if (ampStart >= 0) {
+        if (ampStart > 0) {
+          frames.add(_textFrame(_pending.substring(0, ampStart), receivedAt));
+          _pending = _pending.substring(ampStart);
+          continue;
+        }
+        final ampEnd = _findAmpEnd(_pending, _ampPrefix.length);
+        if (ampEnd == null) break;
+        final payload = _pending.substring(_ampPrefix.length, ampEnd.start);
+        _pending = _pending.substring(ampEnd.end);
+        final frame = _ampFrame(payload, receivedAt);
+        if (frame != null) frames.add(frame);
+        continue;
+      }
+      final ampPartial = _partialAmpStart(_pending);
+      if (ampPartial >= 0) {
+        if (ampPartial > 0) {
+          frames.add(_textFrame(_pending.substring(0, ampPartial), receivedAt));
+          _pending = _pending.substring(ampPartial);
+        }
+        break;
+      }
       final jsonStart = _firstNonWhitespace(_pending);
       if (protocol != MudProtocol.ansi &&
           jsonStart > 0 &&
@@ -477,7 +503,69 @@ class _MudWireTextFramer {
     return [_frameForText(value, profile.protocol, profile, receivedAt)];
   }
 
-  void reset() => _pending = '';
+  void reset() {
+    _pending = '';
+    _ampChunks.clear();
+    _ampTotal = null;
+  }
+
+  ({int start, int end})? _findAmpEnd(String value, int start) {
+    final bell = value.indexOf('\x07', start);
+    final st = value.indexOf('\x1b\\', start);
+    if (bell < 0 && st < 0) return null;
+    if (bell < 0 || st >= 0 && st < bell) {
+      return (start: st, end: st + 2);
+    }
+    return (start: bell, end: bell + 1);
+  }
+
+  int _partialAmpStart(String value) {
+    final first = value.length - _ampPrefix.length + 1;
+    for (var index = first < 0 ? 0 : first; index < value.length; index++) {
+      final suffix = value.substring(index);
+      if (suffix.isNotEmpty && _ampPrefix.startsWith(suffix)) return index;
+    }
+    return -1;
+  }
+
+  MudWireFrame? _ampFrame(String payload, DateTime receivedAt) {
+    final match = RegExp(r'^jsoninv_chunk\s+(\d+)\/(\d+)\s+([\s\S]*)$')
+        .firstMatch(payload.trim());
+    if (match == null) return null;
+    final index = int.tryParse(match.group(1) ?? '');
+    final total = int.tryParse(match.group(2) ?? '');
+    if (index == null || total == null || index < 1 || total < index) {
+      return null;
+    }
+    if (index == 1 || _ampTotal != total) {
+      _ampChunks.clear();
+      _ampTotal = total;
+    }
+    _ampChunks[index] = match.group(3)!;
+    if (_ampChunks.length != total ||
+        !List.generate(
+          total,
+          (offset) => _ampChunks.containsKey(offset + 1),
+        ).every((value) => value)) {
+      return null;
+    }
+    final json = [for (var part = 1; part <= total; part++) _ampChunks[part]!]
+        .join();
+    _ampChunks.clear();
+    _ampTotal = null;
+    final events = MudProtocolEventMapper.fromAnsiAmp(
+      'jsoninv_chunk 1/1 $json',
+      receivedAt: receivedAt,
+    );
+    if (events.isEmpty) return null;
+    return MudWireFrame(
+      kind: MudWireFrameKind.telnet,
+      text: '',
+      cleanText: '',
+      events: events,
+      receivedAt: receivedAt,
+    );
+  }
 
   int _firstNonWhitespace(String value) {
     for (var index = 0; index < value.length; index++) {

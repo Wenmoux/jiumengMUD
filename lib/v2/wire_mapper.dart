@@ -3,6 +3,160 @@ part of 'wire.dart';
 class MudProtocolEventMapper {
   const MudProtocolEventMapper._();
 
+  static List<MudEvent> fromAnsiAmp(String payload, {DateTime? receivedAt}) {
+    final match = RegExp(r'^jsoninv_chunk\s+(\d+)\/(\d+)\s+([\s\S]*)$')
+        .firstMatch(payload.trim());
+    if (match == null) return const [];
+    final index = int.tryParse(match.group(1) ?? '');
+    final total = int.tryParse(match.group(2) ?? '');
+    if (index == null || total == null || index < 1 || total < index) {
+      return const [];
+    }
+    try {
+      final value = jsonDecode(match.group(3)!);
+      if (value is! Map) return const [];
+      return _ansiAmpInventoryEvents(
+        Map<String, Object?>.from(
+          value.map((key, item) => MapEntry('$key', item)),
+        ),
+        receivedAt: receivedAt,
+      );
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  static List<MudEvent> _ansiAmpInventoryEvents(
+    Map<String, Object?> snapshot, {
+    DateTime? receivedAt,
+  }) {
+    final rawItems = <({Map<String, Object?> value, String location})>[];
+    final equipped = snapshot['equipped'];
+    if (equipped is Map) {
+      void addEquipped(Object? raw) {
+        if (raw is Map) {
+          rawItems.add((
+            value: Map<String, Object?>.from(
+              raw.map((key, item) => MapEntry('$key', item)),
+            ),
+            location: 'equipment',
+          ));
+        }
+      }
+
+      for (final item in equipped.values) {
+        if (item is List) {
+          for (final value in item) {
+            addEquipped(value);
+          }
+        } else {
+          addEquipped(item);
+        }
+      }
+    }
+    final bag = snapshot['bag'];
+    if (bag is List) {
+      for (final item in bag) {
+        if (item is Map) {
+          rawItems.add((
+            value: Map<String, Object?>.from(
+              item.map((key, value) => MapEntry('$key', value)),
+            ),
+            location: 'inventory',
+          ));
+        }
+      }
+    }
+    if (rawItems.isEmpty) {
+      return [
+        MudEvent(
+          kind: MudEventKind.inventory,
+          source: 'ansi-amp-jsoninv',
+          text: '',
+          data: const {
+            'empty': true,
+            'location': 'inventory',
+            'replaceScope': 'all',
+          },
+          receivedAt: receivedAt,
+        ),
+      ];
+    }
+    final events = <MudEvent>[];
+    for (var index = 0; index < rawItems.length; index++) {
+      final item = rawItems[index];
+      final id = _string(item.value['id'] ?? item.value['key']).trim();
+      final name = _string(item.value['name'] ?? id).trim();
+      if (id.isEmpty || name.isEmpty) continue;
+      final category = item.location == 'equipment'
+          ? _ansiAmpEquipmentCategory(item.value)
+          : _string(item.value['category'], '随身物品');
+      final fields = _scalarFields(item.value);
+      final actions = item.location == 'equipment'
+          ? _ansiAmpEquipmentActions(id, item.value)
+          : mudInventoryActions(id, name: name);
+      events.add(
+        MudEvent(
+          kind: MudEventKind.inventory,
+          source: 'ansi-amp-jsoninv',
+          text: name,
+          fields: {
+            'id': id,
+            'name': name,
+            'category': category,
+            'location': item.location,
+            if (item.value['count'] != null)
+              'count': _string(item.value['count']),
+            ...fields,
+          },
+          data: {
+            'replace': index == 0,
+            'replaceScope': 'all',
+            'actions': actions,
+            'location': item.location,
+            'category': category,
+          },
+          receivedAt: receivedAt,
+        ),
+      );
+    }
+    return events;
+  }
+
+  static String _ansiAmpEquipmentCategory(Map<String, Object?> item) {
+    if (item['is_faxiang'] == true) return '已装备·法相';
+    if (item['is_yihuo'] == true) return '已装备·异火';
+    if (item['is_traditional_fabao'] == true) return '已装备·法宝';
+    if (item['is_soulring'] == true) return '已装备·魂环';
+    if (item['is_weapon'] == true || item['weapon_type_name'] != null) {
+      return '已装备·武器';
+    }
+    return '已装备·防具';
+  }
+
+  static List<Map<String, Object?>> _ansiAmpEquipmentActions(
+    String id,
+    Map<String, Object?> item,
+  ) {
+    if (item['is_yihuo'] == true && item['yihuo_slot'] != null) {
+      return [
+        {
+          'id': 'unequip_$id',
+          'label': '卸下',
+          'command': 'yihuo unequip ${_string(item['yihuo_slot'])}',
+        },
+      ];
+    }
+    if (item['is_soulring'] == true) {
+      return [
+        {'id': 'unequip_$id', 'label': '卸下', 'command': 'soulring unequip'},
+      ];
+    }
+    return [
+      {'id': 'unequip_$id', 'label': '卸下', 'command': 'remove $id'},
+    ];
+  }
+
   static List<MudEvent> fromJson(Object? value, {DateTime? receivedAt}) {
     if (value is List) {
       return [
