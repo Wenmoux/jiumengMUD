@@ -1,5 +1,5 @@
 // [INPUT]: 端点、区服凭据和 ANSI/ZJ 连接配置。
-// [OUTPUT]: 统一 WebSocket 超时与连接代次；分派 Evennia、ZJ 与 Telnet 登录。
+// [OUTPUT]: 连接代次、WebSocket 超时、协议登录和入境后的插件恢复。
 // [POS]: GameSession 的连接与协议登录实现。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -237,6 +237,7 @@ extension _SessionConnection on GameSession {
                       _enteredConnection = true;
                       _lastEnteredAt = DateTime.now();
                       notice = '';
+                      _restoreLuaOnEntry();
                       if (restoring) _write('l');
                   }
                 }
@@ -307,6 +308,7 @@ extension _SessionConnection on GameSession {
           }
         } finally {
           _receivingAnsi = false;
+          if (_ansiRefresh.entered) _restoreLuaOnEntry();
           if (_ansiNotificationPending) {
             _ansiNotificationPending = false;
             if (!_disposed) _notify();

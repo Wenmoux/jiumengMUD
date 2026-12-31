@@ -1,5 +1,5 @@
 // [INPUT]: 加密 WebSocket、Evennia 帧与档案提供的场景和目录映射。
-// [OUTPUT]: 恢复端点频道、确认身份、绑定快照与文字信笺、逐条发令。
+// [OUTPUT]: 恢复端点频道、确认身份、启用会话插件、绑定快照与文字信笺、逐条发令。
 // [POS]: GameSession 的结构化线路。每次登录创建独立投影和目录。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -87,6 +87,7 @@ extension _EvenniaSession on GameSession {
                 _enteredConnection = _ansiRefresh.entered = true;
                 _lastEnteredAt = DateTime.now();
                 phase = SessionPhase.playing;
+                _restoreLuaOnEntry();
                 _notify();
               } else if (frame.topic == 'text' &&
                   RegExp(

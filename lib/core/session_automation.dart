@@ -1,17 +1,182 @@
 // [INPUT]: 协议、账号、Lua 发令钩子、命令宏和本地使命入口。
-// [OUTPUT]: 账号运行器、Lua 无弹窗发令、脱敏录制、宏预检与 Telnet 目录查询。
+// [OUTPUT]: 账号方案快照、Lua 入境恢复与文件持久化、发令、录制、宏预检与目录查询。
 // [POS]: GameSession 自动化组合根；Lua、机器人和触发器共享发送队列，手动输入只撤销手动别名批次。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 part of 'session.dart';
 
+// 每次明确离开角色都会释放这个库。网络重连和换页沿用同一宿主与文件对象。
+class _SessionLuaLibrary {
+  _SessionLuaLibrary(this.session, this.storage, this.host);
+  final GameSession session;
+  final LuaPluginStorage storage;
+  final LuaPluginHost host;
+  List<LuaPluginRecord> records = const [];
+  Future<void>? loading;
+  Future<void>? activation;
+  bool _editing = false;
+
+  bool get current =>
+      identical(session._luaLibrary, this) &&
+      identical(session._luaPluginHost, host) &&
+      session.automationScope == storage.scope;
+
+  Future<void> load() => loading ??= _load();
+
+  Future<void> _load() async {
+    try {
+      final saved = await storage.read();
+      if (!current) return;
+      records = [for (final record in saved) _install(record)];
+    } catch (_) {
+      loading = null;
+      rethrow;
+    }
+  }
+
+  LuaPluginRecord _install(LuaPluginRecord record) {
+    final installed = host.installed(record.bundle.id);
+    if (installed == null) {
+      host.install(record.bundle);
+      return record;
+    }
+    return LuaPluginRecord(
+      installed.bundle,
+      enabled: installed.enabled,
+      validated: record.validated,
+    );
+  }
+
+  Future<void> restore() async {
+    try {
+      await load();
+      for (final record in records) {
+        if (!current) return;
+        if (!session.canSend ||
+            session.isAnsi && !session._ansiRefresh.entered) {
+          activation = null;
+          return;
+        }
+        final id = record.bundle.id;
+        if (record.enabled && records.contains(record) && !host.isEnabled(id)) {
+          await session.setLuaPluginEnabled(id, true);
+        }
+      }
+    } catch (_) {
+      if (current) {
+        session.notice = '无法读取 Lua 插件，请在机枢检查插件库';
+        session._notify();
+      }
+    }
+  }
+
+  void filesChanged(LuaPluginBundle bundle) {
+    if (!current ||
+        storage.scope == 'demo' ||
+        !records.any((item) => identical(item.bundle, bundle))) {
+      return;
+    }
+    unawaited(_flushFiles());
+  }
+
+  Future<void> save(List<LuaPluginRecord> next) async {
+    if (!current) throw const FormatException('连接身份已变化，请重新打开机枢');
+    if (_editing) throw const FormatException('正在保存插件，请稍后重试');
+    _editing = true;
+    final previous = records;
+    try {
+      records = List.unmodifiable(next);
+      try {
+        await storage.save(records);
+      } catch (_) {
+        records = previous;
+        rethrow;
+      }
+      if (!current) return;
+      final ids = {for (final record in records) record.bundle.id};
+      for (final item in previous) {
+        if (!ids.contains(item.bundle.id)) host.remove(item.bundle.id);
+      }
+      for (final item in records) {
+        final bundle = item.bundle;
+        if (!identical(host.installed(bundle.id)?.bundle, bundle)) {
+          host.install(bundle);
+          if (item.enabled &&
+              !await session.setLuaPluginEnabled(bundle.id, true)) {
+            throw FormatException('「${bundle.name}」已保存，启动失败，请检查插件日志');
+          }
+          if (!current) return;
+        }
+      }
+    } finally {
+      _editing = false;
+    }
+  }
+
+  Future<void> _flushFiles() async {
+    try {
+      await storage.save(records, coalesce: true);
+    } catch (_) {
+      if (current) {
+        session.notice = 'Lua 数据文件保存失败，请检查存储目录';
+        session._notify();
+      }
+    }
+  }
+}
+
 extension GameSessionAutomation on GameSession {
+  _SessionLuaLibrary get _libraryForRole => _luaLibrary ??= _SessionLuaLibrary(
+    this,
+    LuaPluginStorage(automationScope!),
+    luaPlugins,
+  );
+
+  void _restoreLuaOnEntry() {
+    if (_disposed ||
+        !canSend ||
+        _connection == null ||
+        _luaLibrary?.activation != null) {
+      return;
+    }
+    final library = _libraryForRole;
+    library.activation = library.restore();
+  }
+
+  Future<List<LuaPluginRecord>> loadLuaPlugins() async {
+    if (_disposed || automationScope == null) return const [];
+    final library = _libraryForRole;
+    await library.load();
+    await library.activation;
+    if (!library.current) return const [];
+    return [
+      for (final record in library.records)
+        LuaPluginRecord(
+          record.bundle,
+          enabled: library.host.isEnabled(record.bundle.id),
+          validated: record.validated,
+        ),
+    ];
+  }
+
+  Future<void> saveLuaPlugins(
+    LuaPluginHost owner,
+    List<LuaPluginRecord> records,
+  ) {
+    final library = _luaLibrary;
+    if (library == null || !identical(library.host, owner)) {
+      throw const FormatException('连接身份已变化，请重新打开机枢');
+    }
+    return library.save(records);
+  }
+
   /// 发送 Lua/触发器产生的普通游戏命令。
   ///
   /// 这里复用自动化队列的限速、断线检查和显式停止语义，但直接调用
   /// 会话原始发送出口，不经过手动 ANSI 目录面板。这样 Lua 里的
   /// `Send("ask ...")` 只发给服务器，不会把脚本带进交互弹窗。
   Future<bool> sendLuaPluginCommand(String command) async {
+    if (_waitingForLuaEntry) return false;
     final line = command.trim();
     if (line.isEmpty) return true;
     try {
@@ -47,6 +212,19 @@ extension GameSessionAutomation on GameSession {
   List<AutomationAlias> get automationAliases =>
       _aliasesScope == automationScope ? _aliases : const [];
 
+  Future<AutomationSnapshot?> loadAutomationSnapshot() async {
+    final scope = automationScope;
+    if (scope == null) return null;
+    final aliases = _aliasGeneration;
+    final generation = _generation;
+    final snapshot = await AutomationStorage(scope).readSnapshot();
+    if (_disposed || scope != automationScope || generation != _generation) {
+      return null;
+    }
+    if (aliases == _aliasGeneration) updateAutomationAliases(snapshot.aliases);
+    return snapshot;
+  }
+
   Future<void> loadAutomationAliases() async {
     final scope = automationScope;
     final aliasGeneration = _aliasGeneration;
@@ -76,11 +254,12 @@ extension GameSessionAutomation on GameSession {
   Future<bool> sendTypedExpanded(String input) async {
     if (ansiLoginPending) return sendAnsiInput(input, sensitive: true);
     final host = _luaPluginHost;
-    if (host != null && hasEnabledLuaPlugin) {
+    if (host != null && hasEnabledLuaPlugin && !_waitingForLuaEntry) {
       final generation = _generation;
       if (await host.onSend(input)) return true;
-      if (generation != _generation || !identical(host, _luaPluginHost))
+      if (generation != _generation || !identical(host, _luaPluginHost)) {
         return false;
+      }
     }
     final scope = automationScope;
     final generation = _generation;
@@ -99,8 +278,9 @@ extension GameSessionAutomation on GameSession {
       if (javascript != null) {
         if (javascript && current()) {
           _rememberCommand(input.trim());
-          if (commandEcho)
+          if (commandEcho) {
             _apply(GameEvent(EventKind.text, '› ${input.trim()}'));
+          }
           _notify();
         }
         return javascript && current();

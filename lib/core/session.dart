@@ -1,4 +1,4 @@
-// [INPUT]: 账号服务、ZJ、Telnet 与 Evennia 传输、环境刷新、档案和自动化别名。
+// [INPUT]: 账号服务、ZJ、Telnet 与 Evennia 传输、环境刷新、档案、自动化别名和插件库。
 // [OUTPUT]: 入境、房间、GPS 观测、分类传音、终端原文、插件日志、目录代次和整批发令。
 // [POS]: 按身份隔离触发监听；主动离开撤销待启程机器人，重连保留同角色等待。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -135,6 +135,7 @@ class GameSession extends _SessionPanelStore {
   SessionAutomation? _automation;
   GpsController? _gps;
   LuaPluginHost? _luaPluginHost;
+  _SessionLuaLibrary? _luaLibrary;
   final _luaPluginFiles = StreamController<LuaPluginBundle>.broadcast();
   Stream<LuaPluginBundle> get luaPluginFileChanges => _luaPluginFiles.stream;
   LuaPluginHost get luaPlugins => _luaPluginHost ??= LuaPluginHost(
@@ -149,6 +150,7 @@ class GameSession extends _SessionPanelStore {
     roomData: _luaRoomData,
     writeRoomData: _writeLuaRoomData,
     filesChanged: (bundle) {
+      _luaLibrary?.filesChanged(bundle);
       if (!_luaPluginFiles.isClosed) _luaPluginFiles.add(bundle);
     },
     onLog: (plugin, message) {
@@ -202,6 +204,9 @@ class GameSession extends _SessionPanelStore {
   ) => luaPlugins.updateParameters(id, values);
 
   bool get hasEnabledLuaPlugin => _luaPluginHost?.hasEnabled == true;
+  bool get _waitingForLuaEntry =>
+      _luaLibrary?.activation != null &&
+      (!canSend || isAnsi && !_ansiRefresh.entered);
 
   final _luaLog = <String>[];
   bool get hasLuaLog => _luaLog.isNotEmpty;
@@ -209,7 +214,7 @@ class GameSession extends _SessionPanelStore {
 
   void receiveLuaPluginLine(String raw, {String? visible}) {
     final host = _luaPluginHost;
-    if (host != null && host.hasEnabled) {
+    if (host != null && host.hasEnabled && !_waitingForLuaEntry) {
       unawaited(host.onReceive(raw, visible: visible));
     }
   }
@@ -942,6 +947,7 @@ class GameSession extends _SessionPanelStore {
 
   void disconnect() {
     _automation?.stopRobot('已离开角色，机器人已停止');
+    _luaLibrary = null;
     _luaPluginHost?.close();
     _luaPluginHost = null;
     notice = '';

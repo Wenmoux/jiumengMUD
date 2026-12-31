@@ -1,5 +1,5 @@
 // [INPUT]: Workspace 的偏好设置回调、当前连接与媒体设置。
-// [OUTPUT]: 全窗口机枢、样式切换、远程链接、外观、自动化及配置卷与更新入口。
+// [OUTPUT]: 机枢设置页、共享标题和可按可见区域按需构建的分组列表。
 // [POS]: 桌面侧栏与窄屏页签共用页面状态。设置组按内容栏宽排布。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -74,6 +74,7 @@ extension _WorkspaceSettingsScreen on _WorkspaceState {
     String? subtitle,
     List<Widget> groups = const [],
     Widget? lead,
+    Widget? sliver,
   }) => LayoutBuilder(
     builder: (context, box) {
       final wide = box.maxWidth >= 700;
@@ -82,58 +83,76 @@ extension _WorkspaceSettingsScreen on _WorkspaceState {
       final width = box.maxWidth - 2 * inset;
       final columns = width >= 660 ? 2 : 1;
       final gold = Jianghu.gold(context);
-      return ListView(
-        key: PageStorageKey(title),
-        padding: EdgeInsets.fromLTRB(inset, wide ? 20 : 14, inset, 28),
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 4,
-            children: [
-              Row(
-                spacing: 10,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 3,
-                    height: columns == 2 ? 22 : 18,
-                    decoration: BoxDecoration(
-                      color: gold,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: columns == 2 ? 24 : 20,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.8,
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? gold
-                          : Jianghu.ink(context),
-                      fontFamilyFallback: Jianghu.serif,
-                    ),
-                  ),
-                  Expanded(child: Divider(color: gold.withValues(alpha: .28))),
-                ],
-              ),
-              if (subtitle != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 13),
-                  child: Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: Jianghu.muted(context),
-                    ),
+      final padding = EdgeInsets.fromLTRB(inset, wide ? 20 : 14, inset, 28);
+      final children = [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 4,
+          children: [
+            Row(
+              spacing: 10,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 3,
+                  height: columns == 2 ? 22 : 18,
+                  decoration: BoxDecoration(
+                    color: gold,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-            ],
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: columns == 2 ? 24 : 20,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 1.8,
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? gold
+                        : Jianghu.ink(context),
+                    fontFamilyFallback: Jianghu.serif,
+                  ),
+                ),
+                Expanded(child: Divider(color: gold.withValues(alpha: .28))),
+              ],
+            ),
+            if (subtitle != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 13),
+                child: Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: Jianghu.muted(context),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        ?lead,
+        if (lead != null && groups.isNotEmpty) const SizedBox(height: 14),
+        if (groups.isNotEmpty) _settingsGroups(groups),
+      ];
+      if (sliver == null) {
+        return ListView(
+          key: PageStorageKey(title),
+          padding: padding,
+          children: children,
+        );
+      }
+      return CustomScrollView(
+        key: PageStorageKey(title),
+        slivers: [
+          SliverPadding(
+            padding: padding,
+            sliver: SliverMainAxisGroup(
+              slivers: [
+                SliverList.list(children: children),
+                sliver,
+              ],
+            ),
           ),
-          const SizedBox(height: 14),
-          ?lead,
-          if (lead != null && groups.isNotEmpty) const SizedBox(height: 14),
-          if (groups.isNotEmpty) _settingsGroups(groups),
         ],
       );
     },
@@ -989,6 +1008,50 @@ class _SettingsGroup extends StatelessWidget {
   final String title;
   final List<Widget> children;
 
+  static Widget _heading(BuildContext context, String title) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: Jianghu.bronzeTint(context).withValues(alpha: .42),
+      border: Border(
+        bottom: BorderSide(color: Jianghu.line(context).withValues(alpha: .65)),
+      ),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
+      child: _PanelCaption(title),
+    ),
+  );
+
+  static Widget sliver(
+    BuildContext context,
+    String title,
+    int count,
+    IndexedWidgetBuilder builder,
+  ) {
+    // 一屏内的短列表随标题一起构建，保存后即可定位到新条目。
+    if (count <= 6) {
+      return SliverToBoxAdapter(
+        child: _SettingsGroup(title, [
+          for (var i = 0; i < count; i++) builder(context, i),
+        ]),
+      );
+    }
+    return DecoratedSliver(
+      decoration: Jianghu.panelDecoration(context, radius: 7),
+      sliver: SliverList.builder(
+        itemCount: count + 1,
+        itemBuilder: (context, index) => index == 0
+            ? Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: _heading(context, title),
+              )
+            : Material(
+                type: MaterialType.transparency,
+                child: builder(context, index - 1),
+              ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: Jianghu.panelDecoration(context, radius: 7),
@@ -999,20 +1062,7 @@ class _SettingsGroup extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: Jianghu.bronzeTint(context).withValues(alpha: .42),
-                border: Border(
-                  bottom: BorderSide(
-                    color: Jianghu.line(context).withValues(alpha: .65),
-                  ),
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
-                child: _PanelCaption(title),
-              ),
-            ),
+            _heading(context, title),
             const SizedBox(height: 4),
             ...children,
           ],

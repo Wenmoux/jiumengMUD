@@ -1,5 +1,5 @@
 // [INPUT]: 账号方案、脚本包、运行快照与本地图标偏好。
-// [OUTPUT]: 常用指令弹窗、单选入口名称、任务宫格、流程编辑与图标选择。
+// [OUTPUT]: 任务宫格、按运行状态更新的卡片、流程编辑与图标选择。
 // [POS]: 机枢与快捷指令共用的机器人入口，详情复用同一会话运行器。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -79,8 +79,7 @@ String _taskIcon(String title) {
 typedef _TaskTile = ({
   String id,
   String name,
-  String status,
-  bool active,
+  ({String status, bool active}) Function() state,
   VoidCallback open,
   Future<void> Function()? run,
   VoidCallback? edit,
@@ -144,22 +143,25 @@ extension _RobotLibrary on _AutomationSettingsState {
   ) {
     final items = <_TaskTile>[];
     for (final plan in library.robots) {
-      final report = runtime.robotReport(plan.id);
       items.add((
         id: plan.id,
         name: plan.name,
-        status: report.status,
-        active: report.running,
+        state: () {
+          final report = runtime.robotReport(plan.id);
+          return (status: report.status, active: report.running);
+        },
         open: () => _plan(plan),
-        run: report.running
-            ? () async => runtime.stopRobot('已手动停止')
-            : () async {
-                if (plan.inputLabels.isNotEmpty) {
-                  _plan(plan);
-                  return;
-                }
-                await runtime.startRobot(plan, 1);
-              },
+        run: () async {
+          if (runtime.robotReport(plan.id).running) {
+            runtime.stopRobot('已手动停止');
+            return;
+          }
+          if (plan.inputLabels.isNotEmpty) {
+            _plan(plan);
+            return;
+          }
+          await runtime.startRobot(plan, 1);
+        },
         edit: () => _editRobot(plan),
         remove: () => _removePlan(plan),
       ));
@@ -203,7 +205,7 @@ extension _RobotLibrary on _AutomationSettingsState {
                 ].where((n) => n.isNotEmpty).firstOrNull ??
                 '已导入脚本';
       final key = 'script:${entry.key}';
-      final active =
+      bool active() =>
           runtime.scriptTaskKey == key && runtime.activeScriptTitle != null;
       Future<void> remove() async {
         if (runtime.scriptTaskKey == key && runtime.activeScriptTitle != null) {
@@ -265,13 +267,21 @@ extension _RobotLibrary on _AutomationSettingsState {
       items.add((
         id: key,
         name: title,
-        status: active
-            ? '运行中'
-            : runtime.scriptTaskKey == key
-            ? '已停止'
-            : '未运行',
-        active: active,
-        run: active ? () async => runtime.stopScriptTask() : runScript,
+        state: () => (
+          status: active()
+              ? '运行中'
+              : runtime.scriptTaskKey == key
+              ? '已停止'
+              : '未运行',
+          active: active(),
+        ),
+        run: () async {
+          if (active()) {
+            runtime.stopScriptTask();
+          } else {
+            await runScript();
+          }
+        },
         remove: remove,
         edit: rules.isEmpty ? null : () => _editScripts(rules),
         open: itemOpen,
@@ -281,64 +291,84 @@ extension _RobotLibrary on _AutomationSettingsState {
       items.add((
         id: 'builtin:shooter',
         name: '自动小游戏',
-        status: '内置',
-        active: false,
+        state: () => (status: '内置', active: false),
         run: null,
         open: () => widget.openBuiltin?.call('_ansi_shooter'),
         edit: null,
         remove: null,
       ));
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+    return SliverMainAxisGroup(
+      slivers: [
         if (widget.quick)
-          Wrap(
-            spacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              FilledButton.tonalIcon(
-                onPressed: writable ? () => _transfer(bundle: true) : null,
-                icon: const Icon(Icons.file_open_outlined, size: 18),
-                label: const Text('导入方案'),
-              ),
-              OutlinedButton.icon(
-                onPressed: writable ? _newFlow : null,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('新建方案'),
-              ),
-              if (runtime.running || runtime.activeScriptTitle != null)
-                TextButton(
-                  onPressed: () {
-                    if (runtime.running) runtime.stopRobot('已手动停止');
-                    runtime.stopScriptTask();
-                  },
-                  child: const Text('停止任务'),
+          SliverToBoxAdapter(
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: writable ? () => _transfer(bundle: true) : null,
+                  icon: const Icon(Icons.file_open_outlined, size: 18),
+                  label: const Text('导入方案'),
                 ),
-            ],
+                OutlinedButton.icon(
+                  onPressed: writable ? _newFlow : null,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('新建方案'),
+                ),
+                _watchRuntime(
+                  () => runtime.running || runtime.activeScriptTitle != null,
+                  () => runtime.running || runtime.activeScriptTitle != null
+                      ? TextButton(
+                          onPressed: () {
+                            if (runtime.running) runtime.stopRobot('已手动停止');
+                            runtime.stopScriptTask();
+                          },
+                          child: const Text('停止任务'),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
           ),
         if (items.isEmpty && !loading)
-          const Padding(
-            padding: EdgeInsets.all(18),
-            child: _Hint('暂无机器人，导入方案后在这里启程。'),
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(18),
+              child: _Hint('暂无机器人，导入方案后在这里启程。'),
+            ),
           ),
         if (items.isNotEmpty)
-          LayoutBuilder(
+          SliverLayoutBuilder(
             builder: (context, bounds) {
-              final count = bounds.maxWidth < 232
+              final width = bounds.crossAxisExtent;
+              final columns = width < 232
                   ? 1
-                  : (bounds.maxWidth / 162).floor().clamp(2, 6);
-              final width = (bounds.maxWidth - 8 * (count - 1)) / count;
-              return Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final item in items)
-                      SizedBox(width: width, child: _robotTile(item)),
-                  ],
-                ),
+                  : (width / 162).floor().clamp(2, 6);
+              final tileWidth = (width - 8 * (columns - 1)) / columns;
+              return SliverList.builder(
+                itemCount: (items.length + columns - 1) ~/ columns,
+                itemBuilder: (context, row) {
+                  final start = row * columns;
+                  final end = math.min(start + columns, items.length);
+                  return Padding(
+                    padding: EdgeInsets.only(top: row == 0 ? 6 : 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 8,
+                      children: [
+                        for (final item in items.getRange(start, end))
+                          SizedBox(
+                            width: tileWidth,
+                            child: _watchRuntime(
+                              item.state,
+                              () => _robotTile(item),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
               );
             },
           ),
@@ -347,16 +377,13 @@ extension _RobotLibrary on _AutomationSettingsState {
   }
 
   Widget _robotTile(_TaskTile item) {
-    final accent = item.active
-        ? Jianghu.cinnabar(context)
-        : Jianghu.gold(context);
+    final (:status, :active) = item.state();
+    final accent = active ? Jianghu.cinnabar(context) : Jianghu.gold(context);
     return Material(
       key: ValueKey('robot-${item.id}'),
-      color: item.active
-          ? Jianghu.bronzeTint(context)
-          : Jianghu.raised(context),
+      color: active ? Jianghu.bronzeTint(context) : Jianghu.raised(context),
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: item.active ? accent : Jianghu.line(context)),
+        side: BorderSide(color: active ? accent : Jianghu.line(context)),
         borderRadius: BorderRadius.circular(7),
       ),
       clipBehavior: Clip.antiAlias,
@@ -380,9 +407,7 @@ extension _RobotLibrary on _AutomationSettingsState {
                   if (item.run != null)
                     IconButton(
                       key: ValueKey('robot-run-${item.id}'),
-                      tooltip: item.active
-                          ? '停止${item.name}'
-                          : '运行${item.name}',
+                      tooltip: active ? '停止${item.name}' : '运行${item.name}',
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints.tightFor(
@@ -391,7 +416,7 @@ extension _RobotLibrary on _AutomationSettingsState {
                       ),
                       onPressed: !writable ? null : () => _action(item.run!),
                       icon: Icon(
-                        item.active
+                        active
                             ? Icons.stop_circle_outlined
                             : Icons.play_circle_outline,
                         size: 21,
@@ -419,14 +444,14 @@ extension _RobotLibrary on _AutomationSettingsState {
                       if (item.edit != null)
                         PopupMenuItem(
                           value: 'edit',
-                          enabled: !item.active,
+                          enabled: !active,
                           child: const Text('编辑流程'),
                         ),
                       const PopupMenuItem(value: 'icon', child: Text('更换图标')),
                       if (item.remove != null)
                         PopupMenuItem(
                           value: 'remove',
-                          enabled: !item.active,
+                          enabled: !active,
                           child: const Text('删除方案'),
                         ),
                     ],
@@ -450,11 +475,9 @@ extension _RobotLibrary on _AutomationSettingsState {
               ),
               const SizedBox(height: 4),
               Text(
-                item.active && item.status != '运行中'
-                    ? '运行中 · ${item.status}'
-                    : item.status,
+                active && status != '运行中' ? '运行中 · $status' : status,
                 style: TextStyle(
-                  color: item.active ? accent : Jianghu.muted(context),
+                  color: active ? accent : Jianghu.muted(context),
                   fontSize: 12,
                 ),
                 overflow: TextOverflow.ellipsis,

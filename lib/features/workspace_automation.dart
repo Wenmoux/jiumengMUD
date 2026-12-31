@@ -1,6 +1,6 @@
-// [INPUT]: 会话自动化、Lua 插件状态流、账号方案库与脚本文件。
-// [OUTPUT]: 机器人与触发器编辑、独立 Lua 插件导入、离线预检、启停和移除。
-// [POS]: 横竖屏共用机枢；复用会话插件实例，按账号恢复缺失插件与方案。
+// [INPUT]: 会话运行状态、插件变更、账号方案快照与脚本文件。
+// [OUTPUT]: 按可见范围构建分组和触发器，按项刷新机器人、插件和日志。
+// [POS]: 横竖屏共用机枢。页面编辑方案，插件的恢复和持久化由会话负责。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 part of 'workspace.dart';
@@ -22,7 +22,7 @@ extension _WorkspaceAutomation on _WorkspaceState {
         },
       );
     }
-    return _settingsPage(title: '触发器与机器人', lead: _automationPage);
+    return _settingsPage(title: '触发器与机器人', sliver: _automationPage);
   }
 }
 
@@ -55,10 +55,9 @@ class _AutomationSettingsState extends State<_AutomationSettings>
   late final storage = AutomationStorage(scope ?? 'demo');
   late final luaStorage = LuaPluginStorage(scope ?? 'demo');
   late final runtime = widget.session.automation;
-  StreamSubscription<LuaPluginBundle>? _luaFileSubscription;
-  LuaPluginHost? _luaHost;
+  late final _luaHost = widget.session.luaPlugins;
   StreamSubscription<Object?>? _luaHostSubscription;
-  bool _savingFiles = false, _filesDirty = false;
+  bool _editingLua = false;
   var library = AutomationStorage.empty;
   List<LuaPluginRecord> luaPlugins = const [];
   Map<String, String> icons = const {};
@@ -67,63 +66,41 @@ class _AutomationSettingsState extends State<_AutomationSettings>
   void _applyIcons(Map<String, String> saved) => setState(() => icons = saved);
   bool loading = true, writable = false, bots = false;
   String? error;
+  String? _savedRule;
 
   @override
   void initState() {
     super.initState();
     bots = widget.quick;
-    _luaFileSubscription = widget.session.luaPluginFileChanges.listen((bundle) {
-      unawaited(_persistLuaPluginFiles(bundle));
-    });
-    _luaHost = widget.session.luaPlugins;
-    _luaHostSubscription = _luaHost!.pluginChanges.listen((_) {
-      if (!mounted) return;
-      final current = _luaHost!.pluginInfos;
-      final byId = {for (final plugin in current) plugin.id: plugin};
-      final next = [
-        for (final record in luaPlugins)
-          if (byId[record.bundle.id] case final info?)
-            LuaPluginRecord(
-              record.bundle,
-              enabled: info.enabled,
-              validated: record.validated,
-            )
-          else
-            record,
-      ];
-      if (next.length != luaPlugins.length ||
-          next.asMap().entries.any(
-            (entry) => entry.value.enabled != luaPlugins[entry.key].enabled,
-          )) {
-        setState(() => luaPlugins = List.unmodifiable(next));
-      }
-    });
+    if (!widget.quick) {
+      _luaHostSubscription = _luaHost.pluginChanges.listen((_) {
+        if (!mounted) return;
+        final current = _luaHost.pluginInfos;
+        final byId = {for (final plugin in current) plugin.id: plugin};
+        final next = [
+          for (final record in luaPlugins)
+            if (byId[record.bundle.id] case final info?)
+              LuaPluginRecord(
+                record.bundle,
+                enabled: info.enabled,
+                validated: record.validated,
+              )
+            else
+              record,
+        ];
+        if (next.length != luaPlugins.length ||
+            next.asMap().entries.any(
+              (entry) => entry.value.enabled != luaPlugins[entry.key].enabled,
+            )) {
+          setState(() => luaPlugins = List.unmodifiable(next));
+        }
+      });
+    }
     _load();
-  }
-
-  Future<void> _persistLuaPluginFiles(LuaPluginBundle bundle) async {
-    if (scope == null || scope != widget.session.automationScope || !writable) {
-      return;
-    }
-    if (!luaPlugins.any((record) => identical(record.bundle, bundle))) return;
-    _filesDirty = true;
-    if (_savingFiles) return;
-    _savingFiles = true;
-    try {
-      do {
-        _filesDirty = false;
-        await luaStorage.save(luaPlugins);
-      } while (_filesDirty);
-    } catch (failure) {
-      if (mounted) setState(() => error = _automationError(failure));
-    } finally {
-      _savingFiles = false;
-    }
   }
 
   @override
   void dispose() {
-    _luaFileSubscription?.cancel();
     _luaHostSubscription?.cancel();
     super.dispose();
   }
@@ -131,58 +108,24 @@ class _AutomationSettingsState extends State<_AutomationSettings>
   Future<void> _load() async {
     try {
       if (scope == null) return;
-      final host = _luaHost = widget.session.luaPlugins;
-      final (data, savedIcons, savedLua, _) = await (
-        storage.read(),
-        storage.readIcons(),
-        luaStorage.read(),
-        widget.session.loadAutomationAliases(),
+      final (snapshot, savedLua) = await (
+        widget.session.loadAutomationSnapshot(),
+        widget.quick
+            ? Future.value(const <LuaPluginRecord>[])
+            : widget.session.loadLuaPlugins(),
       ).wait;
-      bool currentHost() =>
-          mounted &&
-          scope == widget.session.automationScope &&
-          identical(host, widget.session.luaPlugins);
-      if (!currentHost()) return;
-      final failed = <String>[];
-      final restored = <LuaPluginRecord>[];
-      for (final record in savedLua) {
-        final id = record.bundle.id;
-        if (host.installed(id) == null) {
-          final installed = await widget.session.installLuaPlugin(
-            record.bundle,
-            enabled: record.enabled,
-          );
-          if (!currentHost()) return;
-          if (!installed) failed.add(record.bundle.name);
-        }
-        final current = host.installed(id);
-        if (current == null) {
-          restored.add(record);
-          continue;
-        }
-        restored.add(
-          LuaPluginRecord(
-            current.bundle,
-            enabled: current.enabled,
-            validated: record.validated,
-          ),
-        );
-      }
-      if (mounted) {
-        setState(() {
-          library = data;
-          luaPlugins = restored;
-          if (failed.isNotEmpty) {
-            error = 'Lua 插件启动失败：${failed.join('、')}，详情见日志';
-          }
-          icons = savedIcons;
-          bots =
-              widget.quick ||
-              data.rules.any((rule) => rule.taskKey.isNotEmpty) ||
-              data.robots.isNotEmpty;
-          writable = scope != null;
-        });
-      }
+      if (snapshot == null || !_currentRole) return;
+      final data = snapshot.library;
+      setState(() {
+        library = data;
+        luaPlugins = savedLua;
+        icons = snapshot.icons;
+        bots =
+            widget.quick ||
+            data.rules.any((rule) => rule.taskKey.isNotEmpty) ||
+            data.robots.isNotEmpty;
+        writable = true;
+      });
     } catch (e) {
       if (mounted && scope == widget.session.automationScope) {
         setState(() => error = '无法读取本机方案，原文件已保留：${_automationError(e)}');
@@ -193,6 +136,34 @@ class _AutomationSettingsState extends State<_AutomationSettings>
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _transfer(bundle: true);
         });
+      }
+    }
+  }
+
+  bool get _currentRole =>
+      mounted &&
+      scope != null &&
+      scope == widget.session.automationScope &&
+      identical(_luaHost, widget.session.luaPlugins);
+
+  Future<void> _changeLua(Future<void> Function() edit) async {
+    if (_editingLua || !_currentRole || !writable) return;
+    _editingLua = true;
+    try {
+      await _action(edit);
+    } finally {
+      _editingLua = false;
+    }
+  }
+
+  Future<void> _saveLua(List<LuaPluginRecord> next) async {
+    if (!_currentRole) return;
+    try {
+      await widget.session.saveLuaPlugins(_luaHost, next);
+    } finally {
+      if (_currentRole) {
+        final saved = await widget.session.loadLuaPlugins();
+        if (_currentRole) setState(() => luaPlugins = saved);
       }
     }
   }
@@ -214,13 +185,14 @@ class _AutomationSettingsState extends State<_AutomationSettings>
   void _refreshLibrary(AutomationLibrary next) {
     if (!mounted) return;
     setState(() {
+      _savedRule = null;
       library = next;
       restoredFlows.clear();
       linkedLabels.clear();
     });
   }
 
-  String _decodePluginText(List<int> bytes, {String? fileName}) {
+  static String _decodePluginText(List<int> bytes, {String? fileName}) {
     if (fileName?.toLowerCase() == 'gps_map.tsv') {
       const utf8Columns = {2, 4, 13};
       return latin1
@@ -247,8 +219,37 @@ class _AutomationSettingsState extends State<_AutomationSettings>
     }
   }
 
+  static Future<List<LuaPluginBundle>> _parseLuaFiles(
+    List<LuaPluginImportFile> input,
+  ) => Isolate.run(() {
+    final expanded = expandLuaPluginFiles(input);
+    final scripts = expanded
+        .where((file) => file.name.toLowerCase().endsWith('.lua'))
+        .toList();
+    if (scripts.isEmpty) throw const FormatException('请至少选择一个 .lua 文件');
+    final sources = <String, String>{};
+    final files = <String, String>{};
+    String moduleName(String name) =>
+        name.replaceFirst(RegExp(r'\.lua$', caseSensitive: false), '');
+    for (final file in expanded) {
+      final text = _decodePluginText(file.bytes, fileName: file.name);
+      if (file.name.toLowerCase().endsWith('.lua')) {
+        final module = moduleName(file.name);
+        if (sources.keys.any(
+          (known) => known.toLowerCase() == module.toLowerCase(),
+        )) {
+          throw FormatException('Lua模块名重复：$module');
+        }
+        sources[module] = text;
+      } else {
+        files[file.name] = text;
+      }
+    }
+    return LuaPluginBundleFactory.split(sources: sources, files: files);
+  });
+
   Future<void> _importLuaPlugin() async {
-    await _action(() async {
+    await _changeLua(() async {
       final selected = await openFiles(
         acceptedTypeGroups: [
           const XTypeGroup(
@@ -258,59 +259,29 @@ class _AutomationSettingsState extends State<_AutomationSettings>
         ],
       );
       if (selected.isEmpty) return;
-      final expanded = expandLuaPluginFiles([
+      final input = [
         for (final file in selected)
           LuaPluginImportFile(file.name, await file.readAsBytes()),
-      ]);
-      final scripts = expanded
-          .where((file) => file.name.toLowerCase().endsWith('.lua'))
-          .toList();
-      if (scripts.isEmpty) throw const FormatException('请至少选择一个 .lua 文件');
-      final sources = <String, String>{};
-      final files = <String, String>{};
-      String moduleName(String name) =>
-          name.replaceFirst(RegExp(r'\.lua$', caseSensitive: false), '');
-      for (final file in expanded) {
-        final text = _decodePluginText(file.bytes, fileName: file.name);
-        if (file.name.toLowerCase().endsWith('.lua')) {
-          final module = moduleName(file.name);
-          if (sources.keys.any(
-            (known) => known.toLowerCase() == module.toLowerCase(),
-          )) {
-            throw FormatException('Lua模块名重复：$module');
-          }
-          sources[module] = text;
-        } else {
-          files[file.name] = text;
-        }
-      }
-      final bundles = LuaPluginBundleFactory.split(
-        sources: sources,
-        files: files,
-      );
+      ];
+      final bundles = await _parseLuaFiles(input);
+      if (!_currentRole) return;
       for (final bundle in bundles) {
         final previous = luaPlugins
             .where((record) => record.bundle.id == bundle.id)
             .firstOrNull;
         if (previous != null) await luaStorage.backup(previous);
       }
-      for (final bundle in bundles) {
-        if (!await widget.session.installLuaPlugin(bundle, enabled: false)) {
-          throw FormatException('${bundle.name} 插件导入失败，详情见会话提示');
-        }
-      }
       final ids = bundles.map((bundle) => bundle.id).toSet();
       final next = [
         ...luaPlugins.where((record) => !ids.contains(record.bundle.id)),
         for (final bundle in bundles) LuaPluginRecord(bundle, enabled: false),
       ];
-      await luaStorage.save(next);
-      if (mounted) setState(() => luaPlugins = next);
+      await _saveLua(next);
     });
   }
 
   Future<void> _testLuaPlugin(LuaPluginRecord record) async {
-    await _action(() async {
+    await _changeLua(() async {
       final preview = await LuaPluginHost.preview(
         record.bundle,
         sampleCommand: const {'songhua', 'dashui'}.contains(record.bundle.id)
@@ -325,7 +296,7 @@ class _AutomationSettingsState extends State<_AutomationSettings>
             if (installed.bundle.id != record.bundle.id) installed.bundle,
         ],
       );
-      if (scope != widget.session.automationScope || !writable) {
+      if (!_currentRole || !writable) {
         throw const FormatException('连接身份已变化，请重新打开机枢');
       }
       final tested = LuaPluginRecord(
@@ -338,8 +309,7 @@ class _AutomationSettingsState extends State<_AutomationSettings>
         for (final item in luaPlugins)
           if (item.bundle.id == record.bundle.id) tested else item,
       ];
-      await luaStorage.save(next);
-      if (mounted) setState(() => luaPlugins = next);
+      await _saveLua(next);
       if (!mounted) return;
       await showDialog<void>(
         context: context,
@@ -400,11 +370,19 @@ class _AutomationSettingsState extends State<_AutomationSettings>
       ),
     );
     if (values == null || !mounted) return;
-    await _action(() async {
+    await _changeLua(() async {
       await luaStorage.backup(record);
-      final updatedBundle = widget.session.updateLuaPluginParameters(
-        record.bundle.id,
-        values,
+      if (!_currentRole) return;
+      final bundle = record.bundle;
+      final module = bundle.entryModule;
+      final source = updateLuaPluginParameters(bundle.sources[module]!, values);
+      if (source == bundle.sources[module]) return;
+      final updatedBundle = LuaPluginBundle(
+        id: bundle.id,
+        name: bundle.name,
+        entryModule: module,
+        sources: {...bundle.sources, module: source},
+        files: bundle.files,
       );
       final next = [
         for (final item in luaPlugins)
@@ -412,18 +390,17 @@ class _AutomationSettingsState extends State<_AutomationSettings>
             LuaPluginRecord(
               updatedBundle,
               enabled: item.enabled,
-              validated: false,
+              validated: item.enabled,
             )
           else
             item,
       ];
-      await luaStorage.save(next);
-      if (mounted) setState(() => luaPlugins = next);
+      await _saveLua(next);
     });
   }
 
   Future<void> _setLuaPlugin(LuaPluginRecord record, bool enabled) async {
-    await _action(() async {
+    await _changeLua(() async {
       if (enabled && !record.validated) {
         throw const FormatException('请先运行离线预检，通过后再合并启用');
       }
@@ -444,19 +421,26 @@ class _AutomationSettingsState extends State<_AutomationSettings>
           else
             item,
       ];
-      await luaStorage.save(next);
-      if (mounted) setState(() => luaPlugins = next);
+      try {
+        await _saveLua(next);
+      } catch (_) {
+        if (_currentRole) {
+          await widget.session.setLuaPluginEnabled(
+            record.bundle.id,
+            record.enabled,
+          );
+        }
+        rethrow;
+      }
     });
   }
 
   Future<void> _removeLuaPlugin(LuaPluginRecord record) async {
-    await _action(() async {
-      await widget.session.removeLuaPlugin(record.bundle.id);
+    await _changeLua(() async {
       final next = luaPlugins
           .where((item) => item.bundle.id != record.bundle.id)
           .toList();
-      await luaStorage.save(next);
-      if (mounted) setState(() => luaPlugins = next);
+      await _saveLua(next);
     });
   }
 
@@ -495,10 +479,14 @@ class _AutomationSettingsState extends State<_AutomationSettings>
     (context) => _TriggerEditor(
       rule: rule,
       runtime: runtime,
-      save: (next) => _save((
-        rules: [...library.rules.where((item) => item.id != next.id), next],
-        robots: library.robots,
-      )),
+      save: (next) async {
+        await _save((
+          rules: [...library.rules.where((item) => item.id != next.id), next],
+          robots: library.robots,
+        ));
+        if (!mounted || scope != widget.session.automationScope) return;
+        setState(() => _savedRule = next.name);
+      },
       remove: rule == null
           ? null
           : () => _save((
@@ -751,297 +739,351 @@ class _AutomationSettingsState extends State<_AutomationSettings>
       }
       if (alias.group.isNotEmpty) groups[alias.group] ??= [];
     }
-    return ListenableBuilder(
-      listenable: runtime,
-      builder: (context, _) => widget.quick
-          ? ListView(
-              padding: const EdgeInsets.all(10),
-              children: [
-                if (loading) const LinearProgressIndicator(),
-                if (error case final message?) Text(message),
-                _robotGrid(packages, shortcuts),
-              ],
-            )
-          : Column(
-              spacing: 12,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _SettingsGroup('运行状态', [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                    child: Column(
-                      spacing: 6,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            ChoiceChip(
-                              label: const Text('触发器'),
-                              selected: !bots,
-                              onSelected: (_) => setState(() => bots = false),
-                            ),
-                            ChoiceChip(
-                              label: const Text('机器人'),
-                              selected: bots,
-                              onSelected: (_) => setState(() => bots = true),
-                            ),
-                            ActionChip(
-                              label: const Text('指令别名'),
-                              onPressed: writable
-                                  ? () => _automationSheet<void>(
-                                      context,
-                                      '指令别名',
-                                      (_) => _AliasSettings(
-                                        session: widget.session,
-                                      ),
-                                    )
-                                  : null,
-                            ),
-                            ActionChip(
-                              label: const Text('录制与回放'),
-                              onPressed: () => _automationSheet<void>(
-                                context,
-                                '录制与回放',
-                                (_) => _AutomationReplayView(
-                                  session: widget.session,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          '${runtime.enabled ? '触发器监听中' : '触发器已停止'} · ${runtime.robotStatus}${runtime.running && runtime.completed > 0 ? ' · 已完成 ${runtime.completed} 次' : ''}',
-                        ),
-                        if (runtime.activeScriptTitle case final task?)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text('运行中 · $task'),
-                            trailing: TextButton(
-                              onPressed: runtime.stopScriptTask,
-                              child: const Text('停止任务'),
-                            ),
-                          ),
-                        _Hint(
-                          bots
-                              ? '点任务填写参数，长按更换图标。'
-                              : '触发器收到指定消息后执行。导入的脚本包在「机器人」里按任务运行。',
-                        ),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 3,
-                          children: [
-                            if (!bots) ...[
-                              FilledButton.tonal(
-                                onPressed: writable ? () => _editRule() : null,
-                                child: const Text('新建触发器'),
-                              ),
-                              TextButton(
-                                onPressed: writable
-                                    ? () => _action(() async {
-                                        if (runtime.enabled) {
-                                          runtime.pauseTriggers();
-                                        } else {
-                                          await _enableRules();
-                                        }
-                                      })
-                                    : null,
-                                child: Text(
-                                  runtime.enabled ? '停止触发器' : '启用触发器',
-                                ),
-                              ),
-                            ] else ...[
-                              FilledButton.tonalIcon(
-                                onPressed: writable
-                                    ? () => _transfer(bundle: true)
-                                    : null,
-                                icon: const Icon(Icons.folder_open_outlined),
-                                label: const Text('导入脚本包'),
-                              ),
-                              FilledButton.tonal(
-                                onPressed: writable ? _newFlow : null,
-                                child: const Text('新建方案'),
-                              ),
-                              if (!widget.session.isAnsi ||
-                                  widget.session.allowsXianlvTools)
-                                TextButton(
-                                  onPressed: writable
-                                      ? () => _action(() async {
-                                          final sample = await rootBundle
-                                              .loadString(
-                                                'assets/ng-taixuan.json',
-                                              );
-                                          if (mounted) {
-                                            await _transfer(
-                                              initial: sample,
-                                              robots: true,
-                                            );
-                                          }
-                                        })
-                                      : null,
-                                  child: const Text('内置太玄方案'),
-                                ),
-                            ],
-                            TextButton(
-                              onPressed: writable ? () => _transfer() : null,
-                              child: const Text('导入与导出'),
-                            ),
-                            if (runtime.running ||
-                                runtime.enabled ||
-                                runtime.activeScriptTitle != null)
-                              TextButton(
-                                onPressed: () => runtime.stop('已手动停止'),
-                                child: const Text('全部停止'),
-                              ),
-                          ],
-                        ),
-                        if (loading) const LinearProgressIndicator(),
-                        if (error case final message?)
-                          Text(
-                            message,
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ]),
-                _SettingsGroup('Lua 插件', [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('兼容 LordStar Lua 收发钩子、计时器和 TSV 数据文件。'),
-                        const SizedBox(height: 8),
-                        FilledButton.tonalIcon(
-                          onPressed: writable ? _importLuaPlugin : null,
-                          icon: const Icon(Icons.file_open_outlined),
-                          label: const Text('导入 Lua 与配套文件'),
-                        ),
-                        if (luaPlugins.isEmpty)
-                          const ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text('尚未导入 Lua 插件'),
-                            subtitle: Text('可同时选择一个或多个 .lua、.tsv、.txt 文件。'),
-                          ),
-                        for (final record in luaPlugins)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(record.bundle.name),
-                            leading: Switch(
-                              value: record.enabled,
-                              onChanged:
-                                  writable &&
-                                      (record.validated || record.enabled)
-                                  ? (value) => _setLuaPlugin(record, value)
-                                  : null,
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: '编辑脚本参数',
-                                  onPressed: writable
-                                      ? () => _editLuaPluginParameters(record)
-                                      : null,
-                                  icon: const Icon(Icons.tune_outlined),
-                                ),
-                                IconButton(
-                                  tooltip: '离线预检',
-                                  onPressed: writable
-                                      ? () => _testLuaPlugin(record)
-                                      : null,
-                                  icon: const Icon(Icons.science_outlined),
-                                ),
-                                IconButton(
-                                  tooltip: '移除插件',
-                                  onPressed: writable
-                                      ? () => _removeLuaPlugin(record)
-                                      : null,
-                                  icon: const Icon(Icons.delete_outline),
-                                ),
-                              ],
-                            ),
-                            isThreeLine: true,
-                            subtitle: Text(
-                              '${record.bundle.sources.length} 个 Lua 模块 · ${record.bundle.files.length} 个数据文件\n${record.enabled
-                                  ? '运行中'
-                                  : record.validated
-                                  ? '预检通过 · 可合并启用'
-                                  : '隔离草稿 · 待预检'}',
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ]),
-                if (!bots && groups.isNotEmpty)
-                  _SettingsGroup('分组', [
-                    for (final entry in groups.entries)
-                      _groupControls(entry.key, entry.value),
-                  ]),
-                if (packages.isNotEmpty && !bots)
-                  ListTile(
-                    title: Text('已导入 ${packages.length} 个脚本包'),
-                    trailing: TextButton(
-                      onPressed: () => setState(() => bots = true),
-                      child: const Text('查看任务'),
-                    ),
-                  ),
-                if (bots)
-                  _robotGrid(packages, shortcuts)
-                else
-                  _SettingsGroup('触发规则', [
-                    for (final rule in ordinary)
-                      ListTile(
-                        leading: rule.manual
-                            ? IconButton(
-                                tooltip: '运行一次',
-                                icon: const Icon(Icons.play_arrow),
-                                onPressed:
-                                    writable &&
-                                        runtime.hasActiveTrigger(rule.id)
-                                    ? () => _action(() async {
-                                        if (!runtime.invokeTrigger(rule.id)) {
-                                          throw const FormatException(
-                                            '暂时无法执行，请检查连接、冷却和次数上限',
-                                          );
-                                        }
-                                      })
-                                    : null,
-                              )
-                            : null,
-                        title: Text(rule.name),
-                        subtitle: Text(
-                          '${rule.enabled ? '启用' : '停用'} · ${_triggerMode(rule)} · 命中 ${runtime.countFor(rule.id)} 次',
-                        ),
-                        trailing: const Icon(Icons.edit_outlined),
-                        onTap: writable ? () => _editRule(rule) : null,
-                      ),
-                    if (!loading && ordinary.isEmpty && packages.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 14),
-                        child: _Hint('暂无规则，可新建规则或导入分享。'),
-                      ),
-                  ]),
-                if (!bots)
-                  _SettingsGroup('最近执行', [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                      child: runtime.logs.isEmpty
-                          ? const Text('尚无记录')
-                          : Text(
-                              runtime.logs.join('\n'),
-                              style: const TextStyle(height: 1.6),
-                            ),
-                    ),
-                  ]),
-              ],
+    if (widget.quick) {
+      return Padding(
+        padding: const EdgeInsets.all(10),
+        child: CustomScrollView(
+          slivers: [
+            if (loading)
+              const SliverToBoxAdapter(child: LinearProgressIndicator()),
+            if (error case final message?)
+              SliverToBoxAdapter(child: Text(message)),
+            _robotGrid(packages, shortcuts),
+          ],
+        ),
+      );
+    }
+    final groupEntries = groups.entries.toList(growable: false);
+    const gap = SliverToBoxAdapter(child: SizedBox(height: 12));
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: _watchRuntime(
+            () => (
+              runtime.enabled,
+              runtime.running,
+              runtime.completed,
+              runtime.robotStatus,
+              runtime.activeScriptTitle,
             ),
+            _runControls,
+          ),
+        ),
+        gap,
+        _pluginList(),
+        if (!bots && groupEntries.isNotEmpty) ...[
+          gap,
+          _SettingsGroup.sliver(context, '分组', groupEntries.length, (_, index) {
+            final entry = groupEntries[index];
+            return _watchRuntime(
+              () => runtime.isTriggerGroupEnabled(entry.key),
+              () => _groupControls(entry.key, entry.value),
+            );
+          }),
+        ],
+        if (packages.isNotEmpty && !bots) ...[
+          gap,
+          SliverToBoxAdapter(
+            child: ListTile(
+              title: Text('已导入 ${packages.length} 个脚本包'),
+              trailing: TextButton(
+                onPressed: () => setState(() => bots = true),
+                child: const Text('查看任务'),
+              ),
+            ),
+          ),
+        ],
+        gap,
+        if (bots)
+          _robotGrid(packages, shortcuts)
+        else ...[
+          if (ordinary.isEmpty)
+            SliverToBoxAdapter(
+              child: _SettingsGroup('触发规则', [
+                if (!loading && packages.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14),
+                    child: _Hint('暂无规则，可新建规则或导入分享。'),
+                  ),
+              ]),
+            )
+          else
+            _SettingsGroup.sliver(context, '触发规则', ordinary.length, (_, index) {
+              final rule = ordinary[index];
+              return _watchRuntime(
+                () => (
+                  runtime.countFor(rule.id),
+                  rule.manual && runtime.hasActiveTrigger(rule.id),
+                ),
+                () => _ruleTile(rule),
+              );
+            }),
+          gap,
+          SliverToBoxAdapter(
+            child: ListenableBuilder(
+              listenable: runtime,
+              builder: (context, _) {
+                final logs = runtime.logs;
+                return _SettingsGroup('最近执行', [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                    child: logs.isEmpty
+                        ? const Text('尚无记录')
+                        : Text(
+                            logs.join('\n'),
+                            style: const TextStyle(height: 1.6),
+                          ),
+                  ),
+                ]);
+              },
+            ),
+          ),
+        ],
+      ],
     );
   }
+
+  // 每个可见条目只关注自己的值。父级更新规则、权限或别名时重新创建监听。
+  Widget _watchRuntime<T>(T Function() read, Widget Function() render) {
+    var previous = read();
+    Widget? cached;
+    return ListenableBuilder(
+      listenable: runtime,
+      builder: (context, _) {
+        final value = read();
+        if (previous != value) {
+          previous = value;
+          cached = null;
+        }
+        return cached ??= render();
+      },
+    );
+  }
+
+  Widget _ruleTile(AutomationTrigger rule) => ListTile(
+    leading: rule.manual
+        ? IconButton(
+            tooltip: '运行一次',
+            icon: const Icon(Icons.play_arrow),
+            onPressed: writable && runtime.hasActiveTrigger(rule.id)
+                ? () => _action(() async {
+                    if (!runtime.invokeTrigger(rule.id)) {
+                      throw const FormatException('暂时无法执行，请检查连接、冷却和次数上限');
+                    }
+                  })
+                : null,
+          )
+        : null,
+    title: Text(rule.name),
+    subtitle: Text(
+      '${rule.enabled ? '启用' : '停用'} · ${_triggerMode(rule)} · 命中 ${runtime.countFor(rule.id)} 次',
+    ),
+    trailing: const Icon(Icons.edit_outlined),
+    onTap: writable ? () => _editRule(rule) : null,
+  );
+
+  Widget _runControls() => _SettingsGroup('运行状态', [
+    Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Column(
+        spacing: 6,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('触发器'),
+                selected: !bots,
+                onSelected: (_) => setState(() => bots = false),
+              ),
+              ChoiceChip(
+                label: const Text('机器人'),
+                selected: bots,
+                onSelected: (_) => setState(() => bots = true),
+              ),
+              ActionChip(
+                label: const Text('指令别名'),
+                onPressed: writable
+                    ? () => _automationSheet<void>(
+                        context,
+                        '指令别名',
+                        (_) => _AliasSettings(session: widget.session),
+                      )
+                    : null,
+              ),
+              ActionChip(
+                label: const Text('录制与回放'),
+                onPressed: () => _automationSheet<void>(
+                  context,
+                  '录制与回放',
+                  (_) => _AutomationReplayView(session: widget.session),
+                ),
+              ),
+            ],
+          ),
+          Text(
+            '${runtime.enabled ? '触发器监听中' : '触发器已停止'} · ${runtime.robotStatus}${runtime.running && runtime.completed > 0 ? ' · 已完成 ${runtime.completed} 次' : ''}',
+          ),
+          if (runtime.activeScriptTitle case final task?)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('运行中 · $task'),
+              trailing: TextButton(
+                onPressed: runtime.stopScriptTask,
+                child: const Text('停止任务'),
+              ),
+            ),
+          if (!bots && _savedRule != null)
+            Semantics(liveRegion: true, child: _Hint('已保存触发器「$_savedRule」'))
+          else
+            _Hint(
+              bots ? '点任务填写参数，长按更换图标。' : '触发器收到指定消息后执行。导入的脚本包在「机器人」里按任务运行。',
+            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 3,
+            children: [
+              if (!bots) ...[
+                FilledButton.tonal(
+                  onPressed: writable ? () => _editRule() : null,
+                  child: const Text('新建触发器'),
+                ),
+                TextButton(
+                  onPressed: writable
+                      ? () => _action(() async {
+                          if (runtime.enabled) {
+                            runtime.pauseTriggers();
+                          } else {
+                            await _enableRules();
+                          }
+                        })
+                      : null,
+                  child: Text(runtime.enabled ? '停止触发器' : '启用触发器'),
+                ),
+              ] else ...[
+                FilledButton.tonalIcon(
+                  onPressed: writable ? () => _transfer(bundle: true) : null,
+                  icon: const Icon(Icons.folder_open_outlined),
+                  label: const Text('导入脚本包'),
+                ),
+                FilledButton.tonal(
+                  onPressed: writable ? _newFlow : null,
+                  child: const Text('新建方案'),
+                ),
+                if (!widget.session.isAnsi || widget.session.allowsXianlvTools)
+                  TextButton(
+                    onPressed: writable
+                        ? () => _action(() async {
+                            final sample = await rootBundle.loadString(
+                              'assets/ng-taixuan.json',
+                            );
+                            if (mounted) {
+                              await _transfer(initial: sample, robots: true);
+                            }
+                          })
+                        : null,
+                    child: const Text('内置太玄方案'),
+                  ),
+              ],
+              TextButton(
+                onPressed: writable ? () => _transfer() : null,
+                child: const Text('导入与导出'),
+              ),
+              if (runtime.running ||
+                  runtime.enabled ||
+                  runtime.activeScriptTitle != null)
+                TextButton(
+                  onPressed: () => runtime.stop('已手动停止'),
+                  child: const Text('全部停止'),
+                ),
+            ],
+          ),
+          if (loading) const LinearProgressIndicator(),
+          if (error case final message?)
+            Text(
+              message,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+      ),
+    ),
+  ]);
+
+  Widget _pluginList() => _SettingsGroup.sliver(
+    context,
+    'Lua 插件',
+    luaPlugins.length + 1,
+    (_, index) {
+      if (index == 0) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('兼容 LordStar Lua 收发钩子、计时器和 TSV 数据文件。'),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: writable ? _importLuaPlugin : null,
+                icon: const Icon(Icons.file_open_outlined),
+                label: const Text('导入 Lua 与配套文件'),
+              ),
+              if (luaPlugins.isEmpty)
+                const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('尚未导入 Lua 插件'),
+                  subtitle: Text('可同时选择一个或多个 .lua、.tsv、.txt 文件。'),
+                ),
+            ],
+          ),
+        );
+      }
+      final record = luaPlugins[index - 1];
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(record.bundle.name),
+          leading: Switch(
+            value: record.enabled,
+            onChanged: writable && (record.validated || record.enabled)
+                ? (value) => _setLuaPlugin(record, value)
+                : null,
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: '编辑脚本参数',
+                onPressed: writable
+                    ? () => _editLuaPluginParameters(record)
+                    : null,
+                icon: const Icon(Icons.tune_outlined),
+              ),
+              IconButton(
+                tooltip: '离线预检',
+                onPressed: writable ? () => _testLuaPlugin(record) : null,
+                icon: const Icon(Icons.science_outlined),
+              ),
+              IconButton(
+                tooltip: '移除插件',
+                onPressed: writable ? () => _removeLuaPlugin(record) : null,
+                icon: const Icon(Icons.delete_outline),
+              ),
+            ],
+          ),
+          isThreeLine: true,
+          subtitle: Text(
+            '${record.bundle.sources.length} 个 Lua 模块 · ${record.bundle.files.length} 个数据文件\n${record.enabled
+                ? '运行中'
+                : record.validated
+                ? '预检通过 · 可合并启用'
+                : '隔离草稿 · 待预检'}',
+          ),
+        ),
+      );
+    },
+  );
 }
 
 String _triggerMode(AutomationTrigger rule) => rule.manual
@@ -1211,7 +1253,7 @@ class _LuaParameterDialogState extends State<_LuaParameterDialog> {
           children: [
             const Align(
               alignment: Alignment.centerLeft,
-              child: Text('修改后会保留在这个 Lua 插件源码中。保存后请重新离线预检。'),
+              child: Text('保存会更新插件源码。运行中的插件会重启，停用的插件需重新预检。'),
             ),
             const SizedBox(height: 12),
             for (final parameter in widget.parameters)

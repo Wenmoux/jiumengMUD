@@ -1,10 +1,11 @@
 // [INPUT]: 当前配置卷、连接身份、自动化方案与 Lua 插件包。
-// [OUTPUT]: 按账号恢复自动化数据和独立 Lua 插件源码、文件、预检及启用状态。
+// [OUTPUT]: 账号方案、图标和别名的一致快照，独立的 Lua 源码、文件与启用状态。
 // [POS]: 本地自动化与插件库；草稿隔离，插件状态采用原子替换。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 
@@ -17,6 +18,15 @@ typedef AutomationLibrary = ({
   List<AutomationTrigger> rules,
   List<AutomationRobot> robots,
 });
+
+typedef AutomationSnapshot = ({
+  AutomationLibrary library,
+  List<AutomationAlias> aliases,
+  Map<String, String> icons,
+});
+
+// 小库直接读，大库的 JSON、规则编译和脚本验证移到工作 isolate。
+const _backgroundDecodeBytes = 64 * 1024;
 
 class AutomationStorage {
   const AutomationStorage(this.scope);
@@ -37,15 +47,19 @@ class AutomationStorage {
     return File('${root.path}$sep$key.json');
   }
 
-  Future<AutomationLibrary> read() async {
+  Future<AutomationLibrary> read() async => (await readSnapshot()).library;
+
+  Future<AutomationSnapshot> readSnapshot() async {
     if (scope == 'demo') {
       await _pendingWrites['demo'];
-      return _demo;
+      return (library: _demo, aliases: _demoAliases, icons: Map.of(_demoIcons));
     }
     final file = await _file();
     await _pendingWrites[file.path];
     final source = await _readFile(file);
-    return source == null ? empty : decode(source);
+    return source != null && source.length >= _backgroundDecodeBytes
+        ? Isolate.run(() => _snapshot(source))
+        : _snapshot(source);
   }
 
   Future<List<AutomationAlias>> readAliases() async {
@@ -56,11 +70,13 @@ class AutomationStorage {
     final file = await _file();
     await _pendingWrites[file.path];
     final source = await _readFile(file);
-    return source == null ? const [] : decodeAliases(source);
+    if (source == null) return const [];
+    return source.length >= _backgroundDecodeBytes
+        ? Isolate.run(() => decodeAliases(source))
+        : decodeAliases(source);
   }
 
-  static Map<String, String> _icons(String? source) {
-    final raw = source == null ? null : _checkedRaw(source)['icons'];
+  static Map<String, String> _icons(Object? raw) {
     return {
       if (raw is Map)
         for (final item in raw.entries.take(600))
@@ -75,24 +91,21 @@ class AutomationStorage {
     if (scope == 'demo') return Map.of(_demoIcons);
     final file = await _file();
     await _pendingWrites[file.path];
-    return _icons(await _readFile(file));
+    final source = await _readFile(file);
+    if (source == null) return {};
+    return _icons(_checkedRaw(source).data['icons']);
   }
 
   Future<void> setIcon(String id, String? choice) => _modify((file) async {
-    final source = file == null ? null : await _readFile(file);
-    final icons = file == null ? _demoIcons : _icons(source);
+    final saved = _snapshot(file == null ? null : await _readFile(file));
+    final icons = file == null ? _demoIcons : saved.icons;
     if (choice == null) {
       icons.remove(id);
     } else {
       icons[id] = choice;
     }
     if (file != null) {
-      await _writeFile(
-        file,
-        source == null ? empty : decode(source),
-        source == null ? const [] : decodeAliases(source),
-        icons,
-      );
+      await _writeFile(file, saved.library, saved.aliases, icons);
     }
   });
 
@@ -104,7 +117,8 @@ class AutomationStorage {
     return file.readAsString();
   }
 
-  static Map<String, dynamic> _checkedRaw(String source) {
+  static ({Map<String, dynamic> data, List<AutomationAlias> aliases})
+  _checkedRaw(String source) {
     if (utf8.encode(source).length > 6000000) {
       throw const FormatException('本机方案库过大');
     }
@@ -119,30 +133,44 @@ class AutomationStorage {
                 !(raw['ruleIds'] as List).every((item) => item is String)))) {
       throw const FormatException('本机方案库格式不正确，原文件已保留');
     }
-    if (raw['aliases'] != null) {
-      decodeAutomationAliases(raw['aliases'] as String);
-    }
-    return raw;
-  }
-
-  static AutomationLibrary decode(String source) {
-    final raw = _checkedRaw(source);
     return (
-      rules: decodeAutomationTriggers(
-        raw['rules'] as String,
-        allowEmpty: true,
-        localIds: (raw['ruleIds'] as List?)?.cast<String>(),
-      ),
-      robots: decodeAutomationRobots(raw['robots'] as String, allowEmpty: true),
+      data: raw,
+      aliases: raw['aliases'] == null
+          ? const <AutomationAlias>[]
+          : decodeAutomationAliases(raw['aliases'] as String),
     );
   }
 
-  static List<AutomationAlias> decodeAliases(String source) {
-    final raw = _checkedRaw(source);
-    return raw['aliases'] == null
-        ? const []
-        : decodeAutomationAliases(raw['aliases'] as String);
+  static AutomationSnapshot _snapshot(String? source) {
+    if (source == null) {
+      return (
+        library: empty,
+        aliases: const <AutomationAlias>[],
+        icons: <String, String>{},
+      );
+    }
+    final (:data, :aliases) = _checkedRaw(source);
+    return (
+      aliases: aliases,
+      icons: _icons(data['icons']),
+      library: (
+        rules: decodeAutomationTriggers(
+          data['rules'] as String,
+          allowEmpty: true,
+          localIds: (data['ruleIds'] as List?)?.cast<String>(),
+        ),
+        robots: decodeAutomationRobots(
+          data['robots'] as String,
+          allowEmpty: true,
+        ),
+      ),
+    );
   }
+
+  static AutomationLibrary decode(String source) => _snapshot(source).library;
+
+  static List<AutomationAlias> decodeAliases(String source) =>
+      _checkedRaw(source).aliases;
 
   Future<void> save(
     AutomationLibrary library, {
@@ -168,12 +196,13 @@ class AutomationStorage {
         if (nextAliases != null) _demoAliases = nextAliases;
         return;
       }
-      final source = await _readFile(file);
-      final savedAliases =
-          nextAliases ??
-          (source == null ? const <AutomationAlias>[] : decodeAliases(source));
-      if (source != null) decode(source);
-      await _writeFile(file, library, savedAliases, _icons(source));
+      final saved = _snapshot(await _readFile(file));
+      await _writeFile(
+        file,
+        library,
+        nextAliases ?? saved.aliases,
+        saved.icons,
+      );
     });
   }
 
@@ -185,9 +214,8 @@ class AutomationStorage {
         _demoAliases = next;
         return;
       }
-      final source = await _readFile(file);
-      final library = source == null ? empty : decode(source);
-      await _writeFile(file, library, next, _icons(source));
+      final saved = _snapshot(await _readFile(file));
+      await _writeFile(file, saved.library, next, saved.icons);
     });
   }
 
@@ -200,13 +228,9 @@ class AutomationStorage {
     final importedRobots = List<AutomationRobot>.unmodifiable(robots);
     final importedAliases = List<AutomationAlias>.unmodifiable(aliases);
     return _modify((file) async {
-      final source = file == null ? null : await _readFile(file);
-      final stored = source == null ? empty : decode(source);
-      final storedAliases = source == null
-          ? const <AutomationAlias>[]
-          : decodeAliases(source);
-      final current = file == null ? _demo : stored;
-      final currentAliases = file == null ? _demoAliases : storedAliases;
+      final saved = _snapshot(file == null ? null : await _readFile(file));
+      final current = file == null ? _demo : saved.library;
+      final currentAliases = file == null ? _demoAliases : saved.aliases;
       final mergedRules = {
         for (final rule in current.rules) rule.id: rule,
         for (final rule in importedRules) rule.id: rule,
@@ -242,7 +266,7 @@ class AutomationStorage {
         _demo = next;
         _demoAliases = nextAliases;
       } else {
-        await _writeFile(file, next, nextAliases, _icons(source));
+        await _writeFile(file, next, nextAliases, saved.icons);
       }
       return next;
     });
@@ -344,8 +368,16 @@ class LuaPluginStorage {
   Future<List<LuaPluginRecord>> read() async {
     if (scope == 'demo') return const [];
     final file = await _file();
+    await _pendingPluginWrites[file.path];
     if (!await file.exists()) return const [];
-    final decoded = jsonDecode(await file.readAsString());
+    final source = await file.readAsString();
+    return source.length >= _backgroundDecodeBytes
+        ? Isolate.run(() => _decode(source))
+        : _decode(source);
+  }
+
+  static List<LuaPluginRecord> _decode(String source) {
+    final decoded = jsonDecode(source);
     if (decoded is! Map<String, dynamic> || decoded['version'] != 1) {
       throw const FormatException('Lua 插件库版本无效');
     }
@@ -364,41 +396,76 @@ class LuaPluginStorage {
     ];
   }
 
-  Future<void> save(Iterable<LuaPluginRecord> records) async {
+  // 同一份插件列表只排队一次，开始序列化后产生的变更进入下一次写入。
+  static final _queued =
+      <String, ({List<LuaPluginRecord> records, Future<void> write})>{};
+
+  Future<void> save(
+    Iterable<LuaPluginRecord> records, {
+    bool coalesce = false,
+  }) async {
     if (scope == 'demo') return;
-    final list = records.toList(growable: false);
+    final list = coalesce && records is List<LuaPluginRecord>
+        ? records
+        : records.toList(growable: false);
     if (list.length > 32) throw const FormatException('最多保存 32 个 Lua 插件');
     final file = await _file();
-    final previous = _pendingPluginWrites[file.path] ?? Future<void>.value();
-    final write = previous.then((_) => _write(file, list));
-    _pendingPluginWrites[file.path] = write;
+    final key = file.path;
+    final pending = _queued[key];
+    if (coalesce && pending != null && identical(pending.records, list)) {
+      return pending.write;
+    }
+    final previous = _pendingPluginWrites[key] ?? Future<void>.value();
+    late final Future<void> write;
+    write = previous.then((_) {
+      if (identical(_queued[key]?.write, write)) _queued.remove(key);
+      return _write(file, list);
+    });
+    _queued[key] = (records: list, write: write);
+    final completion = write.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    _pendingPluginWrites[key] = completion;
     try {
       await write;
     } finally {
-      if (identical(_pendingPluginWrites[file.path], write)) {
-        _pendingPluginWrites.remove(file.path);
+      if (identical(_pendingPluginWrites[key], completion)) {
+        _pendingPluginWrites.remove(key);
       }
     }
   }
 
-  Future<void> _write(File file, List<LuaPluginRecord> list) async {
+  static String _encode(List<LuaPluginRecord> list) => jsonEncode({
+    'version': 1,
+    'plugins': [
+      for (final record in list)
+        {
+          ..._encodeBundle(record.bundle),
+          'enabled': record.enabled,
+          'validated': record.validated,
+        },
+    ],
+  });
+
+  static Future<void> _write(File file, List<LuaPluginRecord> list) async {
+    var size = 0;
+    for (final record in list) {
+      final bundle = record.bundle;
+      _validate(bundle);
+      for (final text in bundle.sources.values.followedBy(
+        bundle.files.values,
+      )) {
+        size += text.length;
+      }
+    }
+    final content = size >= _backgroundDecodeBytes
+        ? await Isolate.run(() => _encode(list))
+        : _encode(list);
     await file.parent.create(recursive: true);
     final temporary = File('${file.path}.${newAutomationId()}.tmp');
     try {
-      await temporary.writeAsString(
-        jsonEncode({
-          'version': 1,
-          'plugins': [
-            for (final record in list)
-              {
-                ..._encodeBundle(record.bundle),
-                'enabled': record.enabled,
-                'validated': record.validated,
-              },
-          ],
-        }),
-        flush: true,
-      );
+      await temporary.writeAsString(content, flush: true);
       await temporary.rename(file.path);
     } finally {
       if (await temporary.exists()) await temporary.delete();
@@ -437,8 +504,17 @@ class LuaPluginStorage {
       sources: sources,
       files: files,
     );
+    _validate(bundle);
+    return bundle;
+  }
+
+  static void _validate(LuaPluginBundle bundle) {
+    final sources = bundle.sources;
+    final files = bundle.files;
     if (bundle.id.isEmpty ||
         bundle.name.isEmpty ||
+        sources.length > 128 ||
+        files.length > 128 ||
         !sources.containsKey(bundle.entryModule) ||
         sources.values.fold<int>(0, (sum, text) => sum + text.length) >
             8 * 1024 * 1024 ||
@@ -446,6 +522,5 @@ class LuaPluginStorage {
             8 * 1024 * 1024) {
       throw const FormatException('Lua 插件内容超出限制或入口缺失');
     }
-    return bundle;
   }
 }

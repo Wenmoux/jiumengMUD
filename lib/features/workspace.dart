@@ -1,5 +1,5 @@
 // [INPUT]: ZJ/ANSI 会话、幻想國度档案、风云使命、协议主状态与端点分类。
-// [OUTPUT]: 原工作台、终端、远程访问入口、分类与指令槽、GPS 和脚本编辑。
+// [OUTPUT]: 工作台、终端、远程访问、指令槽、GPS、脚本编辑和任务监控。
 // [POS]: 组合工作台与会话浮层。见闻与顶部传音独立保存阅读和跟随状态，指令区共用分类选择状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -800,20 +800,21 @@ class _WorkspaceState extends State<Workspace> {
                       session: session,
                       preferences: visualPreferences,
                     ),
-                    ListenableBuilder(
-                      listenable: session,
-                      builder: (context, _) =>
-                          !miniMode &&
-                              !widget.terminalMode &&
-                              !settingsOpen &&
-                              (session.automation.running ||
-                                  session.automation.activeScriptTitle !=
-                                      null ||
-                                  session.hasEnabledLuaPlugin ||
-                                  session.hasLuaLog)
-                          ? _robotMonitorOverlay(narrow: narrow)
-                          : const SizedBox.shrink(),
-                    ),
+                    if (!miniMode && !widget.terminalMode)
+                      ListenableBuilder(
+                        listenable: Listenable.merge([
+                          session,
+                          session.automation,
+                        ]),
+                        builder: (context, _) =>
+                            (session.automation.running ||
+                                session.automation.activeScriptTitle != null ||
+                                !settingsOpen &&
+                                    (session.hasEnabledLuaPlugin ||
+                                        session.hasLuaLog))
+                            ? _robotMonitorOverlay(narrow: narrow)
+                            : const SizedBox.shrink(),
+                      ),
                   ],
                 ),
               ),
