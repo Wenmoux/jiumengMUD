@@ -483,7 +483,7 @@ class _AnsiInventoryState {
 
 MudEvent? _parseChat(String raw, DateTime? receivedAt) {
   final match = RegExp(
-    r'^\s*>?\s*(?:\[|【|〖|『)([^\]】〗』\r\n]{1,40})(?:\]|】|〗|』)\s*(.+?)\s*$',
+    r'^\s*>?\s*(?:\d{1,2}:\d{2}(?::\d{2})?\s*)?(?:\[|【|〖|『)([^\]】〗』\r\n]{1,40})(?:\]|】|〗|』)\s*(.+?)\s*$',
   )
       .firstMatch(raw);
   if (match == null) return null;
