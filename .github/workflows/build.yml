@@ -339,6 +339,10 @@ jobs:
               --prerelease \
               --notes "main 分支最新可运行预览包。此版本用于体验验证。"
           fi
+          gh release edit preview \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "旧梦 Preview" \
+            --prerelease
 
   release:
     name: Publish GitHub Release and update manifest
