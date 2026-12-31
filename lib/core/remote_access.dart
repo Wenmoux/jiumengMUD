@@ -207,22 +207,22 @@ class RemoteAccessService {
         if (session.vitalsFor(action.key) == null)
           {'key': action.key, 'label': visibleText(action.label)},
     ];
-    final nearby = gps == null || gpsCurrentId == null
-        ? const <Map<String, Object?>>[]
-        : [
-            for (final edge in gps.atlas.edges.values)
-              if (edge.from == gpsCurrentId || edge.to == gpsCurrentId)
-                if (gps.atlas.rooms[
-                        edge.from == gpsCurrentId ? edge.to : edge.from,
-                      ]
-                    case final room?)
-                  {
-                    'command': edge.command,
-                    'name': room.name,
-                    'x': room.x,
-                    'y': room.y,
-                  },
-          ];
+    final nearby = <Map<String, Object?>>[];
+    if (gps != null && gpsCurrentId != null) {
+      for (final edge in gps.atlas.edges.values) {
+        if (edge.from != gpsCurrentId && edge.to != gpsCurrentId) continue;
+        final room = gps.atlas.rooms[
+          edge.from == gpsCurrentId ? edge.to : edge.from
+        ];
+        if (room == null) continue;
+        nearby.add({
+          'command': edge.command,
+          'name': room.name,
+          'x': room.x,
+          'y': room.y,
+        });
+      }
+    }
     return {
       'index': index,
       'phase': session.phase.name,
