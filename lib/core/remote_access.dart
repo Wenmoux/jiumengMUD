@@ -23,6 +23,7 @@ class RemoteAccessService {
   final _clients = <WebSocket>{};
   final _sessionListeners = <GameSession, void Function()>{};
   String? _token;
+  bool _broadcastScheduled = false;
 
   bool get running => _server != null;
   int? get port => _server?.port;
@@ -82,10 +83,19 @@ class RemoteAccessService {
     }
     for (final session in sessions.all) {
       if (_sessionListeners.containsKey(session)) continue;
-      void changed() => _broadcast();
+      void changed() => _scheduleBroadcast();
       _sessionListeners[session] = changed;
       session.addListener(changed);
     }
+  }
+
+  void _scheduleBroadcast() {
+    if (_clients.isEmpty || _broadcastScheduled) return;
+    _broadcastScheduled = true;
+    scheduleMicrotask(() {
+      _broadcastScheduled = false;
+      if (_clients.isNotEmpty) _broadcast();
+    });
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
