@@ -1,5 +1,5 @@
-// [INPUT]: 包内Lua源码、模块调用、变量与历史行快照及原生运行时。
-// [OUTPUT]: 持久隔离调用、数据效果、请求超时和原生中断取消。
+// [INPUT]: 包内 Lua 源码、模块调用、变量、历史行、会话快照及原生运行时。
+// [OUTPUT]: 持久隔离调用、房间快照与地图更新、请求超时和原生中断取消。
 // [POS]: 原语言执行边界；不直接修改会话变量，不持有网络发送出口。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -15,6 +15,7 @@ import 'models.dart' show visibleText;
 import 'package:lua_dart/lua_dart.dart';
 
 part 'lua_runtime_worker.dart';
+part 'lua_runtime_plugin.dart';
 
 enum LuaHostEffectKind {
   set,
@@ -24,8 +25,10 @@ enum LuaHostEffectKind {
   result,
   timer,
   timerCancel,
+  timerCancelAll,
   fileWrite,
   gpsNavigate,
+  gpsStop,
   roomDataWrite,
 }
 
@@ -85,16 +88,22 @@ class ScriptLuaRuntime {
   LuaInterruptHandle? _interrupt;
   bool _closed = false;
   int _requestId = 0;
+  String? _roomModule;
+  Map<String, String>? _roomSnapshot;
 
   bool get isClosed => _closed;
 
+  /// 插件传入 variables: null 沿用模块变量，并共享只读房间快照。
+  /// 自动化脚本逐次传入变量，按调用复制房间数据。
   Future<List<LuaHostEffect>> execute({
     required String module,
     required String function,
     required List<String> arguments,
-    required Map<String, String> variables,
+    required Map<String, String>? variables,
     List<String> rawHistory = const [],
     Map<String, String> roomData = const {},
+    Map<String, Object?>? sessionData,
+    String? gpsMap,
     Duration timeout = const Duration(seconds: 5),
   }) {
     final name = module.toLowerCase();
@@ -103,10 +112,10 @@ class ScriptLuaRuntime {
         !_luaFunction.hasMatch(function) ||
         arguments.length > 64 ||
         arguments.any((s) => s.length > _luaValueLimit) ||
-        variables.length > 2048 ||
+        (variables?.length ?? 0) > _luaVariableLimit ||
         rawHistory.length > 128 ||
         rawHistory.fold<int>(0, (sum, s) => sum + s.length) > 65536 ||
-        variables.entries.any(
+        (variables ?? const <String, String>{}).entries.any(
           (entry) =>
               !_luaVariable.hasMatch(entry.key) ||
               entry.value.length > _luaValueLimit,
@@ -115,16 +124,25 @@ class ScriptLuaRuntime {
         timeout.inMilliseconds > 120000) {
       return Future.error(const FormatException('Lua函数、参数、变量或超时时限无效'));
     }
-    final args = List<String>.unmodifiable(arguments);
-    final values = Map<String, String>.unmodifiable(variables);
+    final args = arguments.isEmpty
+        ? const <String>[]
+        : List<String>.unmodifiable(arguments);
+    final history = rawHistory.isEmpty
+        ? const <String>[]
+        : List<String>.unmodifiable(rawHistory);
+    final values = variables == null
+        ? null
+        : Map<String, String>.unmodifiable(variables);
     final result = _tail.then(
       (_) => _execute(
         name,
         function,
         args,
         values,
-        List.unmodifiable(rawHistory),
-        Map.unmodifiable(roomData),
+        history,
+        variables == null ? roomData : Map.unmodifiable(roomData),
+        sessionData,
+        gpsMap,
         timeout,
       ),
     );
@@ -136,9 +154,11 @@ class ScriptLuaRuntime {
     String module,
     String function,
     List<String> arguments,
-    Map<String, String> variables,
+    Map<String, String>? variables,
     List<String> rawHistory,
     Map<String, String> roomData,
+    Map<String, Object?>? sessionData,
+    String? gpsMap,
     Duration timeout,
   ) async {
     if (_closed) throw const FormatException('Lua运行已停止');
@@ -152,6 +172,9 @@ class ScriptLuaRuntime {
     try {
       final port = await (_opening ??= _start());
       if (_closed) throw const FormatException('Lua运行已停止');
+      // 排队的回包会引用同一份只读快照，在实际发送时去重。
+      final sameRooms =
+          _roomModule == module && identical(_roomSnapshot, roomData);
       port.send((
         id: id,
         module: module,
@@ -159,8 +182,12 @@ class ScriptLuaRuntime {
         arguments: arguments,
         variables: variables,
         rawHistory: rawHistory,
-        roomData: roomData,
+        roomData: sameRooms ? null : roomData,
+        sessionData: sessionData,
+        gpsMap: gpsMap,
       ));
+      _roomModule = module;
+      _roomSnapshot = variables == null ? roomData : null;
       return await completion.future;
     } catch (error) {
       _shutdown(error);
@@ -189,7 +216,7 @@ class ScriptLuaRuntime {
         if (message.error != null) {
           _shutdown(FormatException(message.error!));
         } else if (_pending case final pending? when !pending.isCompleted) {
-          pending.complete(List.unmodifiable(message.effects));
+          pending.complete(message.effects);
         }
       } else {
         _shutdown(const FormatException('Lua工作进程已结束'));
@@ -218,6 +245,7 @@ class ScriptLuaRuntime {
   void _shutdown(Object error) {
     if (_closed) return;
     _closed = true;
+    _roomSnapshot = null;
     _workerPort?.send('close');
     _interrupt?.trigger();
     final ready = _ready;
@@ -239,6 +267,7 @@ class ScriptLuaRuntime {
 
 const _luaSourceLimit = 256 * 1024;
 const _luaValueLimit = 8192;
+const _luaVariableLimit = 2048;
 const _luaEffectLimit = 512;
 const _luaMemoryLimit = 8 * 1024 * 1024;
 final _luaModule = RegExp(r'^[\w\u3400-\u9fff]{1,40}$');
@@ -255,9 +284,11 @@ typedef _LuaRequest = ({
   String module,
   String function,
   List<String> arguments,
-  Map<String, String> variables,
+  Map<String, String>? variables,
   List<String> rawHistory,
-  Map<String, String> roomData,
+  Map<String, String>? roomData,
+  Map<String, Object?>? sessionData,
+  String? gpsMap,
 });
 typedef _LuaStart = ({
   SendPort reply,

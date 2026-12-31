@@ -229,6 +229,7 @@ class _Telnet {
         final encoding = switch (name.toUpperCase()) {
           'UTF-8' || 'UTF8' => AnsiEncoding.utf8,
           'GBK' || 'CP936' => AnsiEncoding.gbk,
+          'ISO-8859-1' || 'LATIN1' || 'LATIN-1' => AnsiEncoding.latin1,
           _ => null,
         };
         if (encoding != null &&

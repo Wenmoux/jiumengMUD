@@ -4,6 +4,7 @@
   "id": "ydzs-ansi",
   "version": 2,
   "name": "一代宗师文字适配",
+  "room": {"refreshAfterMove": true},
   "engineVersion": 1,
   "scope": {
     "mode": "ansi",

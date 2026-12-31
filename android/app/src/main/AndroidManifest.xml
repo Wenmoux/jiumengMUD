@@ -1,7 +1,7 @@
 <!--
   [INPUT]: Flutter runner 与区服联网配置。
   [OUTPUT]: 联网、用户启用的前台连接服务、画中画及校验包安装入口。
-  [POS]: Android 打包入口；Dart 包名与安装标识仍使用 jiumeng。
+  [POS]: Android 打包入口；Dart 包名和安装标识保持固定。
   [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -13,7 +13,7 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
-        android:label="旧梦"
+        android:label="旧梦泥巴"
         android:name="${applicationName}"
         android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher">

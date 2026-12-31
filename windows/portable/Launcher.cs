@@ -1,5 +1,5 @@
 // [INPUT]: 已嵌入的 Flutter Release 压缩包和当前用户的缓存目录。
-// [OUTPUT]: 启动旧梦并提供外层 EXE 的更新路径，首启迁移配置。
+// [OUTPUT]: 启动旧梦泥巴并提供外层 EXE 的更新路径，首启迁移配置。
 // [POS]: Windows 分发入口。游戏逻辑和密码存储仍由客户端负责。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -10,8 +10,8 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Windows.Forms;
 
-[assembly: AssemblyProduct("旧梦")]
-[assembly: AssemblyTitle("旧梦便携客户端")]
+[assembly: AssemblyProduct("旧梦泥巴")]
+[assembly: AssemblyTitle("旧梦泥巴")]
 
 internal static class Launcher
 {
@@ -41,7 +41,7 @@ internal static class Launcher
         }
         catch (Exception error)
         {
-            MessageBox.Show(error.Message, "旧梦启动失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(error.Message, "旧梦泥巴启动失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
     }

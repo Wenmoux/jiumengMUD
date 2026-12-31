@@ -1,5 +1,5 @@
 // [INPUT]: 账号服务、ZJ、Telnet 与 Evennia 传输、环境刷新、档案和自动化别名。
-// [OUTPUT]: 入境、房间、GPS 观测、风云使命查询、分类传音、诊断日志、目录代次和整批发令。
+// [OUTPUT]: 入境、房间、GPS 观测、分类传音、终端原文、插件日志、目录代次和整批发令。
 // [POS]: 按身份隔离触发监听；主动离开撤销待启程机器人，重连保留同角色等待。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 import 'dart:async';
@@ -137,12 +137,13 @@ class GameSession extends _SessionPanelStore {
   LuaPluginHost? _luaPluginHost;
   final _luaPluginFiles = StreamController<LuaPluginBundle>.broadcast();
   Stream<LuaPluginBundle> get luaPluginFileChanges => _luaPluginFiles.stream;
-  bool _luaDispatching = false;
   LuaPluginHost get luaPlugins => _luaPluginHost ??= LuaPluginHost(
     // Lua 的 Run/Send 属于自动化发令。它必须进入共享限速队列的原始
     // 发送通道，不能走手动 ANSI 菜单，否则 ask/give 等命令会打开面板。
     dispatch: sendLuaPluginCommand,
     navigateTo: _navigateLuaGps,
+    stopNavigation: () => activeGps?.stop(),
+    sessionData: _luaSessionData,
     gpsAtlas: () => gps.atlas,
     gpsRevision: () => gps.atlasRevision,
     roomData: _luaRoomData,
@@ -151,11 +152,9 @@ class GameSession extends _SessionPanelStore {
       if (!_luaPluginFiles.isClosed) _luaPluginFiles.add(bundle);
     },
     onLog: (plugin, message) {
-      _append(
-        log,
-        GameEvent(EventKind.text, '\x1b[33m[$plugin] $message\x1b[0m'),
-        900,
-      );
+      final line = '[$plugin] $message';
+      _append(_luaLog, visibleText(line), 200);
+      _appendLog(GameEvent(EventKind.text, '\x1b[33m$line\x1b[0m'));
       _notify();
     },
     notice: (message) {
@@ -202,20 +201,16 @@ class GameSession extends _SessionPanelStore {
     Map<String, String> values,
   ) => luaPlugins.updateParameters(id, values);
 
-  bool get hasEnabledLuaPlugin =>
-      _luaPluginHost?.plugins.any((plugin) => plugin.enabled) == true;
+  bool get hasEnabledLuaPlugin => _luaPluginHost?.hasEnabled == true;
 
-  List<String> get luaPluginLogLines => [
-    for (final event in log)
-      if (event.kind == EventKind.text)
-        if (RegExp(r'^\[[^\]]+\] ').hasMatch(visibleText(event.text)))
-          visibleText(event.text),
-  ];
+  final _luaLog = <String>[];
+  bool get hasLuaLog => _luaLog.isNotEmpty;
+  List<String> get luaPluginLogLines => List.unmodifiable(_luaLog);
 
   void receiveLuaPluginLine(String raw, {String? visible}) {
     final host = _luaPluginHost;
-    if (host?.plugins.any((plugin) => plugin.enabled) == true) {
-      unawaited(host!.onReceive(raw, visible: visible));
+    if (host != null && host.hasEnabled) {
+      unawaited(host.onReceive(raw, visible: visible));
     }
   }
 
@@ -244,6 +239,60 @@ class GameSession extends _SessionPanelStore {
       _notify();
       return false;
     }
+  }
+
+  Map<String, Object?> _luaSessionData() {
+    final map = activeGps;
+    final attributes = {
+      for (final field in statusValues) field.name: visibleText(field.value),
+    };
+    Map<String, String> action(GameAction item) => {
+      'id': item.key,
+      'name': visibleText(item.label),
+      'command': item.command,
+    };
+    return {
+      'session': {
+        'phase': phase.name,
+        'protocol': protocolId,
+        'connected': canSend,
+        'canSend': canSend && !ansiLoginPending,
+        'reconnecting': reconnectPending,
+      },
+      'room': {
+        'id': map?.currentId,
+        'name': visibleText(room),
+        'description': visibleText(description),
+        'area': map?.liveArea ?? _ansiRoom.area,
+        'exits': exits.map(action).toList(),
+        'people': objects.where(isRoomPerson).map(action).toList(),
+        'items': objects
+            .where((item) => !isRoomPerson(item))
+            .map(action)
+            .toList(),
+      },
+      'person': {
+        'name': attributes['姓名'] ?? attributes['名字'] ?? attributes['角色名'],
+        'attributes': attributes,
+      },
+      'attributes': attributes,
+      'inventory': [
+        for (final item in inventoryItems)
+          {
+            'name': visibleText(item.name),
+            'id': item.id,
+            'count': item.count,
+            'category': item.category,
+            'description': visibleText(item.description),
+          },
+      ],
+      'gps': {
+        'roomId': map?.currentId,
+        'worldKey': map?.atlas.worldKey,
+        'navigating': map?.navigating ?? false,
+        'ready': map?.ready ?? false,
+      },
+    };
   }
 
   Map<String, String> _luaRoomData() {
@@ -301,6 +350,13 @@ class GameSession extends _SessionPanelStore {
   List<GameAction> titleActions = [];
   final commandHistory = <String>[];
   final log = <GameEvent>[];
+  final terminalLog = <GameEvent>[];
+
+  void _appendLog(GameEvent event) {
+    _append(log, event, 900);
+    _append(terminalLog, event, 900);
+  }
+
   final chat = <ChatMessage>[];
   List<Realm> realms = const [];
   Realm? realm;
@@ -716,7 +772,18 @@ class GameSession extends _SessionPanelStore {
     return false;
   }
 
-  void _apply(GameEvent event, {ChatCategory? chatCategory}) {
+  void _apply(
+    GameEvent event, {
+    ChatCategory? chatCategory,
+    bool recorded = false,
+  }) {
+    if (!recorded &&
+        event.text.isNotEmpty &&
+        (event.kind == EventKind.text ||
+            event.kind == EventKind.combat ||
+            phase == SessionPhase.demo && event.kind != EventKind.chat)) {
+      _append(terminalLog, event, 900);
+    }
     debugTrace.record(
       direction: 'parsed',
       protocol: protocolId,
@@ -728,10 +795,7 @@ class GameSession extends _SessionPanelStore {
         if (event.panelPart case final part?) 'panelPart': part.name,
       },
     );
-    if (event.text.isNotEmpty &&
-        _luaPluginHost?.plugins.any((plugin) => plugin.enabled) == true) {
-      unawaited(_luaPluginHost!.onReceive(event.text));
-    }
+    if (event.text.isNotEmpty) receiveLuaPluginLine(event.text);
     switch (event.kind) {
       case EventKind.room:
         _gps?.beginRoom();
@@ -846,10 +910,13 @@ class GameSession extends _SessionPanelStore {
     _objectVitals.clear();
     panel = null;
     panelOutput = [];
+    _inventory = const [];
     panelCommand = null;
     _lastCommand = null;
     if (!keepHistory) {
       log.clear();
+      terminalLog.clear();
+      _luaLog.clear();
       chat.clear();
       commandHistory.clear();
       automationReplayRecorder.clear();

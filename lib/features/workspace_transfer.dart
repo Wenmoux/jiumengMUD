@@ -1,9 +1,10 @@
-// [INPUT]: 配置卷、可信更新清单、系统文档选择器与平台安装确认。
-// [OUTPUT]: 配置导入预览与导出、当前平台的新版本检查及安装状态。
+// [INPUT]: 配置卷、预览或正式及自定义更新清单、系统文档选择器与原生构建号。
+// [OUTPUT]: 配置导入预览与导出、版本检查、下载、Android 安装确认与 Windows 重启更新。
 // [POS]: 机枢参数页的本机文件入口。游戏会话独立运行。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import 'dart:io';
+import 'dart:ui' show AppExitType;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -23,7 +24,7 @@ class WorkspaceTransfer extends StatefulWidget {
 const _documents = MethodChannel('jiumeng/documents');
 const _bundleTypes = [
   XTypeGroup(
-    label: '旧梦配置卷',
+    label: '旧梦泥巴配置卷',
     extensions: ['jmbak'],
     mimeTypes: ['application/octet-stream'],
   ),
@@ -99,7 +100,7 @@ class _WorkspaceTransferState extends State<WorkspaceTransfer> {
       }
     } else {
       final out = await getSaveLocation(
-        suggestedName: '旧梦配置.jmbak',
+        suggestedName: '旧梦泥巴配置.jmbak',
         acceptedTypeGroups: _bundleTypes,
       );
       if (out == null) return;
@@ -120,7 +121,7 @@ class _WorkspaceTransferState extends State<WorkspaceTransfer> {
       );
       if (!yes) return;
       preview.confirm();
-      _message('恢复已排定。请退出并重新打开旧梦；重启前的设置编辑将被此次恢复覆盖。');
+      _message('恢复已排定。请退出并重新打开旧梦泥巴；重启前的设置编辑将被此次恢复覆盖。');
     } finally {
       preview.discard();
     }
@@ -132,19 +133,22 @@ class _WorkspaceTransferState extends State<WorkspaceTransfer> {
     final saved = await sourceFile.exists()
         ? await sourceFile.readAsString()
         : '';
-    if (!mounted) return;
-    final source = await showDialog<String>(
-      context: context,
-      builder: (_) => _UpdateSourceDialog(initial: saved),
-    );
-    if (source == null) return;
-    release = null;
-    downloaded = null;
     final channel = Platform.isAndroid
         ? _documents
         : const MethodChannel('jiumeng/window');
     final installed = await channel.invokeMethod<int>('installedBuild');
     if (installed == null || installed < 1) throw StateError('未能读取当前安装版本');
+    if (!mounted) return;
+    final source = await showDialog<String>(
+      context: context,
+      builder: (_) => _UpdateSourceDialog(
+        initial: saved.trim().isEmpty ? defaultUpdateSource : saved.trim(),
+        installed: installed,
+      ),
+    );
+    if (source == null) return;
+    release = null;
+    downloaded = null;
     _message('正在检查构建 $installed 的更新');
     final next = await SoftwareUpdate.check(
       source,
@@ -163,7 +167,7 @@ class _WorkspaceTransferState extends State<WorkspaceTransfer> {
     release = next;
     _message(
       next == null
-          ? '构建 $installed 已是此发布源的最新版本'
+          ? '当前 $clientVersion（构建 $installed），此发布源暂无更高版本'
           : '发现 ${next.version}（构建 ${next.build}），${(next.size / 1048576).toStringAsFixed(1)} MiB',
     );
   }
@@ -185,12 +189,28 @@ class _WorkspaceTransferState extends State<WorkspaceTransfer> {
     _message('构建 ${next.build} 已下载，SHA-256 校验通过');
   }
 
+  Future<void> _saveZip() async {
+    final next = release!;
+    final location = await getSaveLocation(
+      suggestedName: '旧梦泥巴.zip',
+      acceptedTypeGroups: const [
+        XTypeGroup(label: '旧梦泥巴 Windows 包', extensions: ['zip']),
+      ],
+    );
+    if (location == null) return;
+    await next.verifyFile(downloaded!);
+    await downloaded!.copy(location.path);
+    _message('Windows 更新包已保存到 ${location.path}');
+  }
+
   Future<void> _install() async {
     final next = release!, file = downloaded!;
+    final restart = Platform.isWindows && next.format == 'zip';
+    final notice = restart ? '\n更新将断开当前连接并重启旧梦泥巴。' : '';
     if (!await _confirm(
       '安装 ${next.version}',
-      '来源 ${next.url.origin}\n构建 ${next.build}\nSHA-256 ${next.sha256Hex}',
-      '安装',
+      '来源 ${next.url.origin}\n构建 ${next.build}\nSHA-256 ${next.sha256Hex}$notice',
+      restart ? '安装并重启' : '安装',
     )) {
       return;
     }
@@ -203,32 +223,26 @@ class _WorkspaceTransferState extends State<WorkspaceTransfer> {
       _message(launched == true ? '请在系统安装窗口确认更新' : '允许安装此来源后，再点安装');
       return;
     }
-    if (next.format == 'zip') {
-      final location = await getSaveLocation(
-        suggestedName: next.fileName,
-        acceptedTypeGroups: const [
-          XTypeGroup(label: '旧梦 Windows 包', extensions: ['zip']),
-        ],
-      );
-      if (location == null) return;
-      await file.copy(location.path);
-      _message('Windows 更新包已保存到 ${location.path}，解压后覆盖旧梦目录');
+    if (restart) {
+      _message('正在校验并解压更新包');
+      await next.installWindowsZip(file);
+      _message('更新已就绪，请退出旧梦泥巴以完成重启');
+      await ServicesBinding.instance.exitApplication(AppExitType.required);
       return;
     }
     var target = Platform.environment['JIUMENG_LAUNCHER_PATH'];
     if (target == null || target.isEmpty || !File(target).existsSync()) {
       final location = await getSaveLocation(
-        suggestedName:
-            '旧梦-${next.version.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_')}.exe',
+        suggestedName: '旧梦泥巴.exe',
         acceptedTypeGroups: const [
-          XTypeGroup(label: '旧梦便携包', extensions: ['exe']),
+          XTypeGroup(label: '旧梦泥巴便携包', extensions: ['exe']),
         ],
       );
       if (location == null) return;
       target = location.path;
     }
     await next.installPortable(file, File(target));
-    _message('新版已保存。退出后从 $target 启动。');
+    _message('安装包已保存。退出后从 $target 启动。');
   }
 
   @override
@@ -258,6 +272,11 @@ class _WorkspaceTransferState extends State<WorkspaceTransfer> {
                 onPressed: busy ? null : () => _act(_download),
                 child: const Text('下载更新'),
               ),
+            if (downloaded != null && release?.format == 'zip')
+              TextButton(
+                onPressed: busy ? null : () => _act(_saveZip),
+                child: const Text('另存 ZIP'),
+              ),
             if (downloaded != null)
               FilledButton(
                 onPressed: busy ? null : () => _act(_install),
@@ -273,7 +292,8 @@ class _WorkspaceTransferState extends State<WorkspaceTransfer> {
 }
 
 class _UpdateSourceDialog extends StatefulWidget {
-  const _UpdateSourceDialog({required this.initial});
+  const _UpdateSourceDialog({required this.initial, required this.installed});
+  final int installed;
   final String initial;
   @override
   State<_UpdateSourceDialog> createState() => _UpdateSourceDialogState();
@@ -282,6 +302,12 @@ class _UpdateSourceDialog extends StatefulWidget {
 class _UpdateSourceDialogState extends State<_UpdateSourceDialog> {
   late final source = TextEditingController(text: widget.initial);
   String? error;
+
+  void _select(String address) {
+    source.text = address;
+    setState(() => error = null);
+  }
+
   @override
   void dispose() {
     source.dispose();
@@ -291,14 +317,35 @@ class _UpdateSourceDialogState extends State<_UpdateSourceDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('检查更新'),
-    content: TextField(
-      controller: source,
-      autofocus: true,
-      keyboardType: TextInputType.url,
-      decoration: InputDecoration(
-        labelText: '可信发布者的 HTTPS 清单网址',
-        errorText: error,
-      ),
+    scrollable: true,
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('当前 $clientVersion（构建 ${widget.installed}）'),
+        Wrap(
+          children: [
+            TextButton(
+              onPressed: () => _select(previewUpdateSource),
+              child: const Text('预览版'),
+            ),
+            TextButton(
+              onPressed: () => _select(stableUpdateSource),
+              child: const Text('正式版'),
+            ),
+          ],
+        ),
+        TextField(
+          controller: source,
+          keyboardType: TextInputType.url,
+          maxLines: 3,
+          minLines: 1,
+          decoration: InputDecoration(
+            labelText: '可信发布者的 HTTPS 清单网址',
+            errorText: error,
+          ),
+        ),
+      ],
     ),
     actions: [
       TextButton(

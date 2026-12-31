@@ -116,6 +116,11 @@ extension GameSessionGmcp on GameSession {
   }.values.toList();
 
   List<CharacterValue> get _ansiPrimaryStatusValues {
+    final fields = ansiStatusFields;
+    if (fields.isNotEmpty) {
+      final values = {for (final value in _ansiStatusValues) value.name: value};
+      return [for (final name in fields.skip(1)) ?values[name]];
+    }
     if (_pkuxkx == null) {
       return _ansiRefresh.status.primaryValues;
     }

@@ -201,7 +201,26 @@ extension _SessionConnection on GameSession {
                 protocol: protocolId,
                 text: safe,
               );
-              for (final event in protocol.decode(safe)) {
+              final events = protocol.decode(safe);
+              // 终端保留原始帧顺序。登录握手和独立传音留在原通道。
+              final record =
+                  phase == SessionPhase.playing &&
+                  safe.isNotEmpty &&
+                  events.any(
+                    (e) =>
+                        e.kind != EventKind.chat &&
+                        e.kind != EventKind.control &&
+                        e.kind != EventKind.requestCommand,
+                  );
+              if (record) {
+                var text = safe;
+                for (final secret in [login.password, login.verification]) {
+                  if (secret.isNotEmpty)
+                    text = text.replaceAll(secret, '[已隐藏]');
+                }
+                _append(terminalLog, GameEvent(EventKind.text, text), 900);
+              }
+              for (final event in events) {
                 if (phase == SessionPhase.signingIn &&
                     event.kind == EventKind.control) {
                   if (!authenticated) continue;
@@ -221,7 +240,7 @@ extension _SessionConnection on GameSession {
                       if (restoring) _write('l');
                   }
                 }
-                _apply(event);
+                _apply(event, recorded: record);
                 if (phase == SessionPhase.playing) automation.receive(event);
               }
               _notify();
@@ -367,7 +386,10 @@ extension _SessionConnection on GameSession {
         !askingId &&
         allowsMissions &&
         RegExp(r'^请输入此[帐账]号的密码\s*[:：]$').hasMatch(question);
-    if (!askingFengyunPassword &&
+    final declared =
+        _effectiveAnsiAdapter?.lines.loginPrompt(question, askingId) ?? false;
+    if (!declared &&
+        !askingFengyunPassword &&
         !(askingId ? _accountQuestion : _passwordQuestion).hasMatch(question)) {
       return;
     }

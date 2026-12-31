@@ -881,7 +881,7 @@ String buildChronicleShareText(
             .join(' · ');
 
   final lines = <String>[
-    '【旧梦 · $year ${s.period.label}江湖行迹录】',
+    '【旧梦泥巴 · $year ${s.period.label}江湖行迹录】',
     '侠名：$hero · 称号：【${s.badgeTitle}】',
     '「${s.couplet}」',
     '━━━━━━━━━━━━━━',
@@ -919,7 +919,7 @@ String buildChronicleShareText(
       '▶ 闭关与机枢：盘面闭关 ${(s.cultivationMinutes / 60).toStringAsFixed(1)}h · 机枢命中 ${s.automationHits} 次 · 江湖传音 ${s.chatSent} 条',
     );
   }
-  lines.addAll(['━━━━━━━━━━━━━━', '— 旧梦客户端 · 岁华留痕 —']);
+  lines.addAll(['━━━━━━━━━━━━━━', '— 旧梦泥巴 · 岁华留痕 —']);
   return lines.join('\n');
 }
 

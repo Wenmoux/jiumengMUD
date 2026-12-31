@@ -1,5 +1,5 @@
 // [INPUT]: 独立角色会话、入境页、工作台、全局外观与连接偏好。
-// [OUTPUT]: 当前账号工作台、后台会话、系统保活与音乐生命周期。
+// [OUTPUT]: 当前账号工作台和终端、远程网页地址、后台会话、保活与音乐生命周期。
 // [POS]: Windows 和 Android 的应用组合根。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -260,6 +260,7 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final sessions = ClientSessions();
   late final remoteAccess = RemoteAccessService(sessions);
+  bool _tunnelStarting = false;
   late final background = AndroidBackground(sessions.liveCount);
   late final multiAccount = MultiAccountController(
     sessions: sessions,
@@ -291,6 +292,9 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     background.start();
+    remoteAccess.onTunnelChanged = () {
+      if (mounted) setState(() {});
+    };
     Future.wait([
       ClientPreferences.instance.loadDarkTheme().then<Object>((v) => v),
       ClientPreferences.instance.loadPortraitLayout().then<Object>((v) => v),
@@ -344,6 +348,27 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
     await _openAccounts(ctx);
   }
 
+  Future<void> _toggleTunnel() async {
+    if (_tunnelStarting || remoteAccess.tunnelUrl != null) {
+      await remoteAccess.stopTunnel();
+      return;
+    }
+    setState(() => _tunnelStarting = true);
+    try {
+      await remoteAccess.startTunnel();
+    } on Object {
+      if (mounted && remoteAccess.running) {
+        _messengerKey.currentState?.showSnackBar(
+          const SnackBar(
+            content: Text('公网连接未建立，请检查 cloudflared 和网络。本机链接仍可使用。'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _tunnelStarting = false);
+    }
+  }
+
   Future<void> _toggleRemoteAccess() async {
     try {
       if (remoteAccess.running) {
@@ -354,12 +379,9 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
       await remoteAccess.start();
       if (mounted) {
         setState(() {});
-        final url = remoteAccess.url;
-        if (url != null) {
-          _messengerKey.currentState?.showSnackBar(
-            SnackBar(content: Text('远程网页已开启：$url')),
-          );
-        }
+        _messengerKey.currentState?.showSnackBar(
+          const SnackBar(content: Text('远程网页已开启，可在机枢设置的「参数」中复制访问链接')),
+        );
       }
     } on Object catch (error) {
       _messengerKey.currentState?.showSnackBar(
@@ -483,7 +505,7 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '旧梦',
+      title: '旧梦泥巴',
       navigatorKey: _navKey,
       scaffoldMessengerKey: _messengerKey,
       debugShowCheckedModeBanner: false,
@@ -502,10 +524,7 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
                 final desktopMode =
                     !portrait && box.maxWidth >= 900 && box.maxHeight >= 480;
                 return ListenableBuilder(
-                   listenable: Listenable.merge([
-                     sessions,
-                     multiAccount.structure,
-                   ]),
+                  listenable: multiAccount.structure,
                   builder: (context, _) {
                     final entered = multiAccount.enteredSessions;
                     final activeIdx = entered.indexOf(session);
@@ -522,6 +541,10 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
                         ClientPreferences.instance.save(terminalMode: value);
                       },
                       remoteRunning: remoteAccess.running,
+                      remoteUrl: remoteAccess.url,
+                      tunnelUrl: remoteAccess.tunnelUrl,
+                      tunnelStarting: _tunnelStarting,
+                      toggleTunnel: () => unawaited(_toggleTunnel()),
                       toggleRemote: () => unawaited(_toggleRemoteAccess()),
                       autoReconnect: autoReconnect,
                       playerAvatar: playerAvatar,
@@ -582,7 +605,7 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
                         ClientPreferences.instance.save(debugTrace: value);
                       },
                       setPortraitLayout: _setPortrait,
-                      leave: sessions.leave,
+                      leave: () => multiAccount.leaveSession(s),
                       visualPreferences: visualPreferences,
                       updateVisualPreferences: _updateVisual,
                       multiAccount: multiAccount,
@@ -594,7 +617,14 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
                         : IndexedStack(
                             index: activeIdx < 0 ? 0 : activeIdx,
                             children: [
-                              for (final s in entered) buildWorkspace(s),
+                              for (final s in entered)
+                                ListenableBuilder(
+                                  key: ObjectKey(s),
+                                  listenable: identical(s, session)
+                                      ? s
+                                      : multiAccount.structure,
+                                  builder: (context, _) => buildWorkspace(s),
+                                ),
                             ],
                           );
 
@@ -621,12 +651,15 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
                           ),
                         ),
                         if (!sessions.entered)
-                          Entry(
+                          ListenableBuilder(
                             key: ObjectKey(session),
-                            session: session,
-                            toggleTheme: _toggleTheme,
-                            initialConnection: _prefill[session],
-                            openAccounts: () => _openAccounts(context),
+                            listenable: session,
+                            builder: (context, _) => Entry(
+                              session: session,
+                              toggleTheme: _toggleTheme,
+                              initialConnection: _prefill[session],
+                              openAccounts: () => _openAccounts(context),
+                            ),
                           ),
                       ],
                     );

@@ -124,7 +124,7 @@ extension _WorkspaceChat on _WorkspaceState {
                       ),
                     ),
                   ),
-                  _chatTools(mobile: false),
+                  if (!widget.terminalMode) _chatTools(mobile: false),
                 ],
               ),
             ),

@@ -1,13 +1,15 @@
-// [INPUT]: ANSI 已完成行、括号房名、房名加区域及声明出口词。
+// [INPUT]: ANSI 已完成行、房间与实体规则、方向词和动作模板。
 // [OUTPUT]: 房名、区域、方向与进出动作、对象查看动作与等级标记。
 // [POS]: 忽略输入暂存标记；提示符结束，下一房间清除旧对象。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
+import '../ansi_adapter_rules.dart' show AnsiLineRules;
 import '../models.dart';
 
 class AnsiRoomObserver {
   String area = '';
   final actors = <String>{};
+  final items = <String>{};
   bool exitsKnown = false;
   bool _collecting = false;
   final _description = <String>[];
@@ -96,13 +98,19 @@ class AnsiRoomObserver {
     String? description,
     List<GameAction>? objects,
   })
-  observe(String input, {String? visible, bool pkuxkx = false}) {
+  observe(
+    String input, {
+    String? visible,
+    bool pkuxkx = false,
+    AnsiLineRules? rules,
+  }) {
     final plain = visible ?? input.replaceAll(_sgr, '');
     final line = plain.replaceFirst(RegExp(r'^>\s*'), '').trim();
-    final name = headingName(line, pkuxkx: pkuxkx);
+    final name = rules?.heading(line) ?? headingName(line, pkuxkx: pkuxkx);
     if (name != null && name.isNotEmpty) {
       area = _regionHeading.firstMatch(line)?[2] ?? '';
       actors.clear();
+      items.clear();
       exitsKnown = false;
       _collecting = true;
       _description.clear();
@@ -124,7 +132,7 @@ class AnsiRoomObserver {
         objects: null,
       );
     }
-    final description = _exitText(line, pkuxkx: pkuxkx);
+    final description = rules?.exits(line) ?? _exitText(line, pkuxkx: pkuxkx);
     if (description == null) {
       if (plain.trim() == '>') {
         _collecting = false;
@@ -137,20 +145,26 @@ class AnsiRoomObserver {
           objects: null,
         );
       } else if (_collecting && exitsKnown && _objects.length < 200) {
-        final match = _object.firstMatch(line);
-        if (match != null) {
-          final id = match[2]!.trim().toLowerCase();
-          if (match[3] != null) actors.add(id);
+        final entity = rules?.entity(line);
+        final match = entity == null ? _object.firstMatch(line) : null;
+        if (entity != null || match != null) {
+          final id = entity?.id ?? match![2]!.trim().toLowerCase();
+          if (entity?.person == true || match?[3] != null) actors.add(id);
+          if (entity?.person == false) items.add(id);
           final count = _occurrences.update(
             id,
             (n) => n + 1,
             ifAbsent: () => 1,
           );
+          final target = count == 1 ? id : '$id $count';
           _objects.add(
             GameAction(
               key: id,
-              label: match[1]!.trim(),
-              command: 'look $id${count == 1 ? '' : ' $count'}',
+              label: entity?.label ?? match![1]!.trim(),
+              command: 'look $target',
+              menu: entity == null
+                  ? const []
+                  : rules!.actions(target, entity.person),
             ),
           );
           return (
@@ -178,6 +192,7 @@ class AnsiRoomObserver {
   void clear() {
     area = '';
     actors.clear();
+    items.clear();
     exitsKnown = false;
     _collecting = false;
     _description.clear();

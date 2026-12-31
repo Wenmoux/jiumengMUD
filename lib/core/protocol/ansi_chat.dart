@@ -121,11 +121,12 @@ ChatCategory? ansiChatCategory(
   String raw, {
   Map<String, ChatCategory?> overrides = const {},
   bool fallbackUnknown = false,
+  ChatCategory? Function(String)? matchLine,
 }) {
   var text = AnsiRendition.text(raw).trimLeft();
   if (text.startsWith('>')) text = text.substring(1).trimLeft();
   final match = _prefix.firstMatch(text);
-  if (match == null) return null;
+  if (match == null) return matchLine?.call(text);
   final tag =
       (match.group(1) ?? match.group(2) ?? match.group(3) ?? match.group(4))!
           .trim();
@@ -146,6 +147,8 @@ ChatCategory? ansiChatCategory(
     }
     if (selected != null) return overrides[selected];
   }
+  final matched = matchLine?.call(text);
+  if (matched != null) return matched;
   if (builtinAnsiChannels.containsKey(tag)) return builtinAnsiChannels[tag];
   if (match.group(2) == null) return null;
   if (overrides.containsKey('*')) return overrides['*'];

@@ -1,5 +1,5 @@
 // [INPUT]: ZJ/ANSI 会话、幻想國度档案、风云使命、协议主状态与端点分类。
-// [OUTPUT]: 横竖屏工作台、分类与指令槽数据、GPS 浮窗、机器人与脚本流程编辑。
+// [OUTPUT]: 原工作台、终端、远程访问入口、分类与指令槽、GPS 和脚本编辑。
 // [POS]: 组合工作台与会话浮层。见闻与顶部传音独立保存阅读和跟随状态，指令区共用分类选择状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -125,6 +125,10 @@ class Workspace extends StatefulWidget {
     this.terminalMode = false,
     this.setTerminalMode = ignoreWorkspaceBool,
     this.remoteRunning = false,
+    this.remoteUrl,
+    this.tunnelUrl,
+    this.tunnelStarting = false,
+    this.toggleTunnel = ignoreWorkspace,
     this.toggleRemote = ignoreWorkspace,
     this.autoReconnect = false,
     this.setAutoReconnect = ignoreWorkspaceBool,
@@ -153,6 +157,10 @@ class Workspace extends StatefulWidget {
   final bool terminalMode;
   final ValueChanged<bool> setTerminalMode;
   final bool remoteRunning;
+  final Uri? remoteUrl;
+  final Uri? tunnelUrl;
+  final bool tunnelStarting;
+  final VoidCallback toggleTunnel;
   final VoidCallback toggleRemote;
   final bool autoReconnect;
   final ValueChanged<bool> setAutoReconnect;
@@ -202,6 +210,16 @@ class _WorkspaceState extends State<Workspace> {
   bool _gpsOpen = false;
   bool _gpsExpanded = false;
   bool _terminalMapVisible = true;
+  final _terminalAnswer = TextEditingController();
+  GameEvent? _lastTerminalPrompt;
+  bool _terminalGpsExpanded = false;
+  bool _terminalSideVisible = false;
+  bool _terminalCommandsVisible = true;
+  List<GameAction>? _terminalMenu;
+  GameEvent? _terminalMenuPanel;
+  int _terminalMenuRoom = -1;
+  int _terminalMenuGeneration = -1;
+  int _settingsIndexOnOpen = 0;
   Rect? _robotMonitorFrame;
   bool _robotMonitorMinimized = false;
   final _gpsFrame = ValueNotifier<Rect?>(null);
@@ -211,6 +229,14 @@ class _WorkspaceState extends State<Workspace> {
   SessionAutomation? _javascriptInputRuntime;
   int _javascriptInputRevision = 0;
   late final VoidCallback _javascriptSessionListener = _watchJavaScriptInput;
+  void _syncTerminalPrompt() {
+    final next = widget.terminalMode ? _terminalPrompt : null;
+    if (identical(_lastTerminalPrompt, next)) return;
+    _lastTerminalPrompt = next;
+    _terminalAnswer.clear();
+    if (next != null) _terminalSideVisible = false;
+  }
+
   late final VoidCallback _javascriptInputListener = _applyJavaScriptInput;
   final commandFocus = FocusNode();
   final dialogCommandFocus = FocusNode();
@@ -259,6 +285,8 @@ class _WorkspaceState extends State<Workspace> {
   bool miniMode = false;
   bool systemMini = false;
   bool settingsOpen = false;
+  _AutomationSettings? _automationPage;
+  List<AutomationAlias>? _pageAliases;
   late final CharacterFolioController characterFolio = CharacterFolioController(
     session: widget.session,
     onNotice: _commandRejected,
@@ -420,6 +448,8 @@ class _WorkspaceState extends State<Workspace> {
       if (mounted) _commandRejected(_automationError(error));
     });
     widget.session.addListener(_javascriptSessionListener);
+    widget.session.addListener(_syncTerminalPrompt);
+    _syncTerminalPrompt();
     _watchJavaScriptInput();
     if (portraitPreview) _setNativePortrait(true);
     characterFolio.load();
@@ -438,11 +468,21 @@ class _WorkspaceState extends State<Workspace> {
   @override
   void didUpdateWidget(covariant Workspace oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.terminalMode != oldWidget.terminalMode ||
+        widget.session != oldWidget.session) {
+      _terminalSideVisible = false;
+      _terminalMenu = null;
+      _terminalMenuPanel = null;
+      _followedEvent = null;
+    }
     if (oldWidget.session != widget.session) {
       oldWidget.session.removeListener(_javascriptSessionListener);
+      oldWidget.session.removeListener(_syncTerminalPrompt);
+      widget.session.addListener(_syncTerminalPrompt);
       widget.session.addListener(_javascriptSessionListener);
       _watchJavaScriptInput();
     }
+    _syncTerminalPrompt();
     if (oldWidget.multiAccount != widget.multiAccount ||
         oldWidget.session != widget.session) {
       oldWidget.multiAccount?.unregisterSettingsOpener(
@@ -459,6 +499,7 @@ class _WorkspaceState extends State<Workspace> {
   @override
   void dispose() {
     widget.session.removeListener(_javascriptSessionListener);
+    widget.session.removeListener(_syncTerminalPrompt);
     _javascriptInputRuntime?.removeListener(_javascriptInputListener);
     _javascriptInputRuntime = null;
     if (identical(_windowOwner, this)) {
@@ -476,6 +517,7 @@ class _WorkspaceState extends State<Workspace> {
     _gpsFrame.dispose();
     _gpsExpandedFrame.dispose();
     command.dispose();
+    _terminalAnswer.dispose();
     commandFocus.dispose();
     dialogCommandFocus.dispose();
     chatDraft.dispose();
@@ -700,7 +742,7 @@ class _WorkspaceState extends State<Workspace> {
                 if (characterFolio.isOpen) {
                   characterFolio.close();
                 } else if (settingsOpen) {
-                  setState(() => settingsOpen = false);
+                  _closeSettings();
                 } else if (subPanel != null) {
                   _closeSub();
                 } else if (localPanel != null) {
@@ -729,12 +771,12 @@ class _WorkspaceState extends State<Workspace> {
                                     ? _settingsScreen()
                                     : miniMode
                                     ? _miniWindow()
+                                    : widget.terminalMode
+                                    ? _terminalLayout()
                                     : narrow
                                     ? _portraitLayout(
                                         canSwitch: portraitPreview,
                                       )
-                                    : widget.terminalMode
-                                    ? _terminalLayout()
                                     : _desktopLayout(),
                               ),
                             ],
@@ -742,9 +784,12 @@ class _WorkspaceState extends State<Workspace> {
                         ),
                       ),
                     ),
-                    if (_gpsOpen && !settingsOpen && !miniMode)
+                    if (_gpsOpen &&
+                        !settingsOpen &&
+                        !miniMode &&
+                        !widget.terminalMode)
                       _gpsFloatingLayer(narrow: narrow),
-                    if (!settingsOpen && !miniMode)
+                    if (!settingsOpen && !miniMode && !widget.terminalMode)
                       CharacterFolioOverlay(
                         controller: characterFolio,
                         playerAvatar: widget.playerAvatar,
@@ -759,11 +804,13 @@ class _WorkspaceState extends State<Workspace> {
                       listenable: session,
                       builder: (context, _) =>
                           !miniMode &&
+                              !widget.terminalMode &&
+                              !settingsOpen &&
                               (session.automation.running ||
                                   session.automation.activeScriptTitle !=
                                       null ||
                                   session.hasEnabledLuaPlugin ||
-                                  session.luaPluginLogLines.isNotEmpty)
+                                  session.hasLuaLog)
                           ? _robotMonitorOverlay(narrow: narrow)
                           : const SizedBox.shrink(),
                     ),
@@ -819,7 +866,7 @@ class _WorkspaceState extends State<Workspace> {
                 const SizedBox(width: 9),
                 if (!narrow) ...[
                   Text(
-                    '旧梦',
+                    '旧梦泥巴',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontSize: 17,
                       fontWeight: FontWeight.w600,
@@ -900,7 +947,7 @@ class _WorkspaceState extends State<Workspace> {
                   color: Jianghu.line(context).withValues(alpha: .75),
                 ),
                 IconButton(
-                  tooltip: widget.terminalMode ? '切回旧梦工作台' : '切换终端样式',
+                  tooltip: widget.terminalMode ? '切回工作台' : '切换终端样式',
                   onPressed: () => widget.setTerminalMode(!widget.terminalMode),
                   style: IconButton.styleFrom(
                     minimumSize: const Size(28, 28),

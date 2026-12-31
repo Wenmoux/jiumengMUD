@@ -34,6 +34,7 @@ const _fields = {
   'appearance': {
     'theme',
     'portrait',
+    'terminalMode',
     'reconnect',
     'playerAvatar',
     'readingFont',
@@ -61,6 +62,7 @@ const _ansiFields = {
   'channels',
   'statusFields',
   'adapterBinding',
+  'adapterAutoLogin',
   'shooterCooldown',
   'missions',
   'filters',
@@ -233,6 +235,9 @@ _Sections _portable(Object? source, {required bool importing}) {
           for (final key in allowed)
             if (profile.containsKey(key)) key: profile[key],
         });
+      } else if (k == 'adapterAutoLogin' &&
+          !{'true', 'false', ''}.contains(value)) {
+        throw const FormatException('自动登录设置无效');
       } else if (k == 'channels') {
         parseAnsiChannels(jsonDecode(value));
       } else if (k == 'statusFields') {
@@ -548,7 +553,7 @@ SettingsRestore _preview(File config, File source) {
         throw const FormatException('整卷超过 256 MiB');
       }
       if (!listEqualsBytes(input.readSync(_magic.length), _magic)) {
-        throw const FormatException('请选择旧梦 .jmbak 配置卷');
+        throw const FormatException('请选择旧梦泥巴 .jmbak 配置卷');
       }
       final size = input.readSync(4);
       if (size.length != 4) throw const FormatException('配置卷索引截断');

@@ -1,5 +1,5 @@
 // [INPUT]: Flutter DartProject、Win32 消息循环与宿主窗口。
-// [OUTPUT]: 创建「旧梦」Windows 窗口并启动 Dart 应用。
+// [OUTPUT]: 创建「旧梦泥巴」Windows 窗口并启动 Dart 应用。
 // [POS]: Windows runner 的原生进程入口。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 #include <flutter/dart_project.h>
@@ -31,7 +31,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"\u65e7\u68a6", origin, size)) {
+  if (!window.Create(L"\u65e7\u68a6\u6ce5\u5df4", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

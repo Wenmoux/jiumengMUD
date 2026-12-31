@@ -80,7 +80,7 @@ class MainActivity : FlutterActivity() {
                 val name = call.argument<String>("name")
                 val bytes = call.argument<ByteArray>("bytes")
                 val limit = when (name) {
-                    "jiumeng-map.json", "jiumeng-map.json.gz" -> 8 * 1024 * 1024
+                    "旧梦泥巴-地图.json", "旧梦泥巴-地图.json.gz", "jiumeng-map.json", "jiumeng-map.json.gz" -> 8 * 1024 * 1024
                     else -> 0
                 }
                 if (limit == 0 || bytes == null || bytes.isEmpty() || bytes.size > limit || pending != null) {
@@ -109,9 +109,10 @@ class MainActivity : FlutterActivity() {
             val name = call.argument<String>("name")
             val bytes = call.argument<String>("text")?.toByteArray(Charsets.UTF_8)
             val limit = when (name) {
-                "jiumeng-map.json" -> 8 * 1024 * 1024
+                "旧梦泥巴-地图.json", "jiumeng-map.json" -> 8 * 1024 * 1024
                 "ansi-groups.json" -> 16 * 1024 * 1024
-                "ng-robots.json", "ng-triggers.json" -> 3_200_000
+                "旧梦泥巴-别名.json", "旧梦泥巴-机器人.json", "旧梦泥巴-触发器.json",
+                "旧梦泥巴-回放.json", "channels.json", "ng-robots.json", "ng-triggers.json" -> 3_200_000
                 else -> 0
             }
             if (limit == 0 || bytes == null || bytes.size > limit || pending != null) {

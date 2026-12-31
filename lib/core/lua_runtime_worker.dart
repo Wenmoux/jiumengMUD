@@ -1,6 +1,6 @@
-// [INPUT]: 模块Lua源码、5.1引导、变量与历史行快照、跨Isolate中断。
+// [INPUT]: Lua 源码、5.1 引导、插件回调包装、会话快照和跨 Isolate 中断。
 // [OUTPUT]: 函数环境、Result取值、有界宿主效果与可写泛型循环变量。
-// [POS]: Lua工作进程；模块独立VM保留闭包，同步宿主不直接触碰会话。
+// [POS]: 模块独立 VM 保留闭包和插件变量，按请求刷新房间快照与虚拟地图。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 part of 'lua_runtime.dart';
@@ -181,6 +181,7 @@ class _LuaModuleState {
       _register('SetVariable', _set);
       _register('GetVar', _get);
       _register('GetVariable', _get);
+      _register('Delete', _delete);
       _register('Run', _order);
       _register('Send', _send);
       _register('Note', _note);
@@ -190,8 +191,11 @@ class _LuaModuleState {
       _register('AddTimer', _timer);
       _register('DelTimer', _timerCancel);
       _register('GpsGo', _gpsNavigate);
+      _register('GpsStop', _gpsStop);
       _register('GpsGetRoomData', _getRoomData);
       _register('GpsSetRoomData', _setRoomData);
+      _register('__jiumeng_session', _sessionView);
+      _register('__jiumeng_cancel_all', _cancelTimers);
       _register('__jiumeng_read_file', _readFile);
       _register('__jiumeng_write_file', _writeFile);
       if (!state.doString(
@@ -212,12 +216,14 @@ class _LuaModuleState {
   late final Map<String, String> _virtualFiles;
   final state = LuaState.newState(memoryLimit: _luaMemoryLimit);
   bool _loaded = false;
-  Map<String, String> _variables = const {};
+  final _variables = <String, String>{};
   final _effects = <LuaHostEffect>[];
   int _orders = 0, _characters = 0;
   String? _hostFailure;
   List<String> _rawHistory = const [];
   Map<String, String> _roomData = const {};
+  Map<String, Object?> _sessionData = const {};
+  final _roomWrites = <String, String>{};
 
   void _register(String name, int Function(LuaState) action) {
     state.register(name, (lua) {
@@ -236,16 +242,35 @@ class _LuaModuleState {
 
   List<LuaHostEffect> execute(_LuaRequest request) {
     _rawHistory = request.rawHistory;
-    _roomData = request.roomData;
-    _variables = {
-      for (final entry in request.variables.entries)
-        entry.key.toLowerCase(): entry.value,
-    };
+    final refreshSession =
+        _sessionData.isNotEmpty || request.sessionData != null;
+    _sessionData = request.sessionData ?? const {};
+    _roomWrites.clear();
+    if (request.roomData case final snapshot?) _roomData = snapshot;
+    if (request.gpsMap case final content?) {
+      _replaceFile('gps_map.tsv', content);
+    }
+    if (request.variables case final variables?) {
+      _variables.clear();
+      for (final entry in variables.entries) {
+        _variables[entry.key.toLowerCase()] = entry.value;
+      }
+    }
     _effects.clear();
     _orders = _characters = 0;
     _hostFailure = null;
     state.setTop(0);
+    if (!_loaded || refreshSession) {
+      state.createTable(0, 0);
+      state.setGlobal('__jiumeng_snapshot');
+    }
     if (!_loaded) {
+      state.pushString(module);
+      state.setGlobal('__jiumeng_module');
+      if (!state.doString(_luaPluginApi, chunkName: 'plugin_api')) {
+        throw FormatException(state.toStr(-1) ?? 'Lua插件接口载入失败');
+      }
+      state.setTop(0);
       if (!state.doString(
         _lua51MutableGenericFor(source),
         chunkName: '$module.lua',
@@ -256,7 +281,12 @@ class _LuaModuleState {
       state.setTop(0);
     }
     if (_hostFailure case final failure?) throw FormatException(failure);
-    final names = request.function.split('.');
+    final function = switch (request.function) {
+      'OnReceive' => '__jiumeng_receive',
+      'OnSend' => '__jiumeng_send',
+      _ => request.function,
+    };
+    final names = function.split('.');
     state.getGlobal(names.first);
     if (!state.isFunction(-1) && names.length == 1) {
       state.pop(1);
@@ -265,6 +295,9 @@ class _LuaModuleState {
       state.getField(-1, module);
       state.remove(-2);
       state.remove(-2);
+      if (!state.isTable(-1)) {
+        throw FormatException('Lua源码没有声明函数：${request.function}');
+      }
       state.getField(-1, names.first);
       state.remove(-2);
     }
@@ -315,15 +348,22 @@ class _LuaModuleState {
     _effects.add(effect);
   }
 
+  void _setVariable(String key, String value) {
+    if (value.length > _luaValueLimit ||
+        (_variables.length >= _luaVariableLimit &&
+            !_variables.containsKey(key))) {
+      throw const FormatException('Lua变量数量或文字超过上限');
+    }
+    _variables[key] = value;
+    _effect(LuaHostEffect(LuaHostEffectKind.set, value, name: key));
+  }
+
   int _set(LuaState lua) {
     final count = lua.getTop();
     if (count < 2 || count.isOdd) lua.error2('变量赋值需要名称和值成对出现');
     for (var index = 1; index < count; index += 2) {
       final key = _key(lua.checkString(index));
-      final value = lua.checkString(index + 1);
-      if (value.length > _luaValueLimit) lua.error2('变量文字超过上限');
-      _variables[key] = value;
-      _effect(LuaHostEffect(LuaHostEffectKind.set, value, name: key));
+      _setVariable(key, lua.checkString(index + 1));
     }
     return 0;
   }
@@ -331,6 +371,23 @@ class _LuaModuleState {
   int _get(LuaState lua) {
     if (lua.getTop() != 1) lua.error2('变量读取需要一个名称');
     lua.pushString(_variables[_key(lua.checkString(1))]);
+    return 1;
+  }
+
+  void _clearVariable(String name) {
+    _variables.removeWhere((key, _) => key == name || key.startsWith('$name.'));
+    _effect(LuaHostEffect(LuaHostEffectKind.clear, '', name: name));
+  }
+
+  int _delete(LuaState lua) {
+    if (lua.getTop() != 1) lua.error2('Delete需要一个变量名');
+    _clearVariable(_key(lua.checkString(1)));
+    return 0;
+  }
+
+  int _sessionView(LuaState lua) {
+    final section = lua.checkString(1);
+    _pushSessionValue(lua, _sessionData[section]);
     return 1;
   }
 
@@ -354,7 +411,8 @@ class _LuaModuleState {
     if (lua.getTop() != 2) lua.error2('GpsGetRoomData需要地点编号和字段名');
     final roomId = lua.checkString(1);
     final key = lua.checkString(2);
-    lua.pushString(_roomData[jsonEncode([roomId, key])]);
+    final name = jsonEncode([roomId, key]);
+    lua.pushString(_roomWrites[name] ?? _roomData[name]);
     return 1;
   }
 
@@ -371,13 +429,9 @@ class _LuaModuleState {
         _luaControl.hasMatch(roomId + key)) {
       lua.error2('GPS地点扩展参数无效');
     }
-    _effect(
-      LuaHostEffect(
-        LuaHostEffectKind.roomDataWrite,
-        value,
-        name: jsonEncode([roomId, key]),
-      ),
-    );
+    final name = jsonEncode([roomId, key]);
+    _roomWrites[name] = value;
+    _effect(LuaHostEffect(LuaHostEffectKind.roomDataWrite, value, name: name));
     return 0;
   }
 
@@ -397,6 +451,12 @@ class _LuaModuleState {
     if (lua.getTop() != 2) lua.error2('Lua虚拟文件写入参数无效');
     final path = lua.checkString(1).replaceAll('\\', '/');
     final content = lua.checkString(2);
+    _replaceFile(path, content);
+    _effect(LuaHostEffect(LuaHostEffectKind.fileWrite, content, name: path));
+    return 0;
+  }
+
+  void _replaceFile(String path, String content) {
     final prior = _virtualFiles[path] ?? '';
     final total = _virtualFiles.values.fold<int>(
       0,
@@ -407,12 +467,9 @@ class _LuaModuleState {
         path.contains('..') ||
         content.length > 8 * 1024 * 1024 ||
         total - prior.length + content.length > 8 * 1024 * 1024) {
-      _hostFailure = 'Lua虚拟文件路径或容量无效';
-      lua.error2(_hostFailure!);
+      throw const FormatException('Lua虚拟文件路径或容量无效');
     }
     _virtualFiles[path] = content;
-    _effect(LuaHostEffect(LuaHostEffectKind.fileWrite, content, name: path));
-    return 0;
   }
 
   int _send(LuaState lua) {
@@ -462,17 +519,9 @@ class _LuaModuleState {
       for (final step in program.evaluate(_variables, [], '')) {
         switch (step.op) {
           case ScriptOp.set:
-            _variables[step.name] = step.value;
-            _effect(
-              LuaHostEffect(LuaHostEffectKind.set, step.value, name: step.name),
-            );
+            _setVariable(step.name, step.value);
           case ScriptOp.clear:
-            _variables.removeWhere(
-              (key, _) => key == step.name || key.startsWith('${step.name}.'),
-            );
-            _effect(
-              LuaHostEffect(LuaHostEffectKind.clear, '', name: step.name),
-            );
+            _clearVariable(step.name);
           case ScriptOp.note:
             _effect(LuaHostEffect(LuaHostEffectKind.note, step.value));
           case ScriptOp.send:
@@ -546,6 +595,16 @@ class _LuaModuleState {
       lua.error2(_hostFailure!);
     }
     _effect(LuaHostEffect(LuaHostEffectKind.timerCancel, '', name: name));
+    return 0;
+  }
+
+  int _cancelTimers(LuaState lua) {
+    _effect(const LuaHostEffect(LuaHostEffectKind.timerCancelAll, ''));
+    return 0;
+  }
+
+  int _gpsStop(LuaState lua) {
+    _effect(const LuaHostEffect(LuaHostEffectKind.gpsStop, ''));
     return 0;
   }
 

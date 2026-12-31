@@ -739,6 +739,13 @@ bool _sensitivePrompt(String input) => RegExp(
   caseSensitive: false,
 ).hasMatch(visibleText(input));
 
+String _resolveInputTemplate(String template, String value) {
+  if (template.isEmpty) return value;
+  return template.contains(r'$txt#')
+      ? template.replaceAll(r'$txt#', value)
+      : '$template $value';
+}
+
 class _InputTemplateView extends StatefulWidget {
   const _InputTemplateView(
     this.prompt,
@@ -823,12 +830,7 @@ class _InputTemplateViewState extends State<_InputTemplateView> {
   void send() {
     final value = input.text;
     if (value.trim().isEmpty || RegExp(r'[\r\n\x00]').hasMatch(value)) return;
-    final template = widget.template;
-    final command = template.isEmpty
-        ? value
-        : template.contains(r'$txt#')
-        ? template.replaceAll(r'$txt#', value)
-        : '$template $value';
+    final command = _resolveInputTemplate(widget.template, value);
     if (widget.submit([command])) input.clear();
   }
 }

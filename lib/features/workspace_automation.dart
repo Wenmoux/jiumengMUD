@@ -1,22 +1,29 @@
-// [INPUT]: 当前会话自动化、Lua 插件宿主、账号方案库与脚本文件。
+// [INPUT]: 会话自动化、Lua 插件状态流、账号方案库与脚本文件。
 // [OUTPUT]: 机器人与触发器编辑、独立 Lua 插件导入、离线预检、启停和移除。
-// [POS]: 横竖屏共用机枢；Lua 插件和自动化方案按当前账号持久化。
+// [POS]: 横竖屏共用机枢；复用会话插件实例，按账号恢复缺失插件与方案。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 part of 'workspace.dart';
 
 extension _WorkspaceAutomation on _WorkspaceState {
-  Widget _automationSettingsPage() => _settingsPage(
-    title: '触发器与机器人',
-    lead: _AutomationSettings(
-      key: ValueKey(widget.session.automationScope),
-      session: widget.session,
-      openBuiltin: (order) {
-        _closeSettings();
-        widget.session.send(order);
-      },
-    ),
-  );
+  Widget _automationSettingsPage() {
+    final session = widget.session;
+    final key = ValueKey((session, session.automationScope));
+    final aliases = session.automationAliases;
+    // 会话原文变化时复用子树，脚本状态和插件列表由各自的监听器更新。
+    if (_automationPage?.key != key || !identical(aliases, _pageAliases)) {
+      _pageAliases = aliases;
+      _automationPage = _AutomationSettings(
+        key: key,
+        session: session,
+        openBuiltin: (order) {
+          _closeSettings();
+          session.send(order);
+        },
+      );
+    }
+    return _settingsPage(title: '触发器与机器人', lead: _automationPage);
+  }
 }
 
 String _automationError(Object error) => switch (error) {
@@ -49,6 +56,9 @@ class _AutomationSettingsState extends State<_AutomationSettings>
   late final luaStorage = LuaPluginStorage(scope ?? 'demo');
   late final runtime = widget.session.automation;
   StreamSubscription<LuaPluginBundle>? _luaFileSubscription;
+  LuaPluginHost? _luaHost;
+  StreamSubscription<Object?>? _luaHostSubscription;
+  bool _savingFiles = false, _filesDirty = false;
   var library = AutomationStorage.empty;
   List<LuaPluginRecord> luaPlugins = const [];
   Map<String, String> icons = const {};
@@ -63,47 +73,108 @@ class _AutomationSettingsState extends State<_AutomationSettings>
     super.initState();
     bots = widget.quick;
     _luaFileSubscription = widget.session.luaPluginFileChanges.listen((bundle) {
-      unawaited(_persistLuaPluginFiles(bundle.id));
+      unawaited(_persistLuaPluginFiles(bundle));
+    });
+    _luaHost = widget.session.luaPlugins;
+    _luaHostSubscription = _luaHost!.pluginChanges.listen((_) {
+      if (!mounted) return;
+      final current = _luaHost!.pluginInfos;
+      final byId = {for (final plugin in current) plugin.id: plugin};
+      final next = [
+        for (final record in luaPlugins)
+          if (byId[record.bundle.id] case final info?)
+            LuaPluginRecord(
+              record.bundle,
+              enabled: info.enabled,
+              validated: record.validated,
+            )
+          else
+            record,
+      ];
+      if (next.length != luaPlugins.length ||
+          next.asMap().entries.any(
+            (entry) => entry.value.enabled != luaPlugins[entry.key].enabled,
+          )) {
+        setState(() => luaPlugins = List.unmodifiable(next));
+      }
     });
     _load();
   }
 
-  Future<void> _persistLuaPluginFiles(String id) async {
+  Future<void> _persistLuaPluginFiles(LuaPluginBundle bundle) async {
     if (scope == null || scope != widget.session.automationScope || !writable) {
       return;
     }
-    if (!luaPlugins.any((record) => record.bundle.id == id)) return;
+    if (!luaPlugins.any((record) => identical(record.bundle, bundle))) return;
+    _filesDirty = true;
+    if (_savingFiles) return;
+    _savingFiles = true;
     try {
-      await luaStorage.save(luaPlugins);
+      do {
+        _filesDirty = false;
+        await luaStorage.save(luaPlugins);
+      } while (_filesDirty);
     } catch (failure) {
       if (mounted) setState(() => error = _automationError(failure));
+    } finally {
+      _savingFiles = false;
     }
   }
 
   @override
   void dispose() {
     _luaFileSubscription?.cancel();
+    _luaHostSubscription?.cancel();
     super.dispose();
   }
 
   Future<void> _load() async {
     try {
       if (scope == null) return;
-      final data = await storage.read();
-      final savedIcons = await storage.readIcons();
-      await widget.session.loadAutomationAliases();
-      final savedLua = await luaStorage.read();
+      final host = _luaHost = widget.session.luaPlugins;
+      final (data, savedIcons, savedLua, _) = await (
+        storage.read(),
+        storage.readIcons(),
+        luaStorage.read(),
+        widget.session.loadAutomationAliases(),
+      ).wait;
+      bool currentHost() =>
+          mounted &&
+          scope == widget.session.automationScope &&
+          identical(host, widget.session.luaPlugins);
+      if (!currentHost()) return;
+      final failed = <String>[];
+      final restored = <LuaPluginRecord>[];
       for (final record in savedLua) {
-        final installed = await widget.session.installLuaPlugin(
-          record.bundle,
-          enabled: record.enabled,
+        final id = record.bundle.id;
+        if (host.installed(id) == null) {
+          final installed = await widget.session.installLuaPlugin(
+            record.bundle,
+            enabled: record.enabled,
+          );
+          if (!currentHost()) return;
+          if (!installed) failed.add(record.bundle.name);
+        }
+        final current = host.installed(id);
+        if (current == null) {
+          restored.add(record);
+          continue;
+        }
+        restored.add(
+          LuaPluginRecord(
+            current.bundle,
+            enabled: current.enabled,
+            validated: record.validated,
+          ),
         );
-        if (!installed) throw const FormatException('Lua 插件启动失败');
       }
       if (mounted) {
         setState(() {
           library = data;
-          luaPlugins = savedLua;
+          luaPlugins = restored;
+          if (failed.isNotEmpty) {
+            error = 'Lua 插件启动失败：${failed.join('、')}，详情见日志';
+          }
           icons = savedIcons;
           bots =
               widget.quick ||
@@ -113,7 +184,7 @@ class _AutomationSettingsState extends State<_AutomationSettings>
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && scope == widget.session.automationScope) {
         setState(() => error = '无法读取本机方案，原文件已保留：${_automationError(e)}');
       }
     } finally {
@@ -247,6 +318,8 @@ class _AutomationSettingsState extends State<_AutomationSettings>
             : 'look',
         gpsAtlas: () => widget.session.gps.atlas,
         gpsRevision: () => widget.session.gps.atlasRevision,
+        sessionData: widget.session.luaPlugins.sessionData,
+        roomData: widget.session.luaPlugins.roomData,
         companions: [
           for (final installed in luaPlugins)
             if (installed.bundle.id != record.bundle.id) installed.bundle,

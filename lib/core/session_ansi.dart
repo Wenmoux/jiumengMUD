@@ -180,7 +180,6 @@ extension GameSessionAnsi on GameSession {
           ? original.replaceFirst('>', '')
           : original;
       final plain = AnsiRendition.text(line);
-      receiveLuaPluginLine(line, visible: plain);
       final trimmed = plain.trim();
       if (!_ansiRefresh.entered && _pkuxkxLogin.includesEcho(plain)) {
         _replaceAnsiTail(null);
@@ -193,8 +192,10 @@ extension GameSessionAnsi on GameSession {
           continue;
         }
       }
+      receiveLuaPluginLine(line, visible: plain);
       if (_missionLine(plain)) {
         _replaceAnsiTail(null);
+        _append(terminalLog, GameEvent(EventKind.text, row.display), 900);
         continue;
       }
       _inspectGenericLogin(plain, tail: false);
@@ -225,6 +226,8 @@ extension GameSessionAnsi on GameSession {
         continue;
       }
       if (_readAnsiActorProbe(line)) {
+        _replaceAnsiTail(null);
+        _append(terminalLog, GameEvent(EventKind.text, row.display), 900);
         actorResponse = true;
         continue;
       }
@@ -234,7 +237,8 @@ extension GameSessionAnsi on GameSession {
       final documentLine =
           backgroundDocument ||
           ansiPanels.waiting &&
-              (ansiPanels.documentQuery ||
+              (_ansiRefresh.ruleMatch != null ||
+                  ansiPanels.documentQuery ||
                   {
                     AnsiPanelType.commerce,
                     AnsiPanelType.activation,
@@ -245,11 +249,26 @@ extension GameSessionAnsi on GameSession {
                   }.contains(ansiPanels.type));
       ansiPanels.line(line, visible: plain, finishPrompt: _canFinishAnsiPrompt);
       _commitAnsiLine(row.display);
+      final lines = _effectiveAnsiAdapter?.lines;
+      if (!documentLine && lines != null) {
+        final button = lines.button(
+          trimmed.replaceFirst(_ansiPromptPrefix, ''),
+        );
+        if (button != null) {
+          final remaining = shortcuts.where((item) => item.key != button.key);
+          shortcuts = [...remaining.take(63), button];
+          automation.receive(
+            GameEvent(EventKind.shortcuts, line, actions: [button]),
+          );
+          continue;
+        }
+      }
       // 查询题头和编号名册不是房间，保留原场景与在场人物。
       if (documentLine && !_ansiRefresh.queryRoom) {
         final candidate = _ansiRefresh.roomCandidate;
-        if (AnsiRoomObserver.headingName(trimmed, pkuxkx: _pkuxkx != null) !=
-            null) {
+        if (lines?.heading(trimmed) != null ||
+            AnsiRoomObserver.headingName(trimmed, pkuxkx: _pkuxkx != null) !=
+                null) {
           candidate
             ..clear()
             ..add(line);
@@ -257,7 +276,8 @@ extension GameSessionAnsi on GameSession {
           candidate.add(line);
         }
         if (candidate.isNotEmpty &&
-            AnsiRoomObserver.exitLine(trimmed, pkuxkx: _pkuxkx != null)) {
+            (lines?.exits(trimmed) != null ||
+                AnsiRoomObserver.exitLine(trimmed, pkuxkx: _pkuxkx != null))) {
           for (final roomLine in candidate) {
             _observeAnsiScene(roomLine);
           }
@@ -329,6 +349,7 @@ extension GameSessionAnsi on GameSession {
       _onAnsiAutoHealth();
       if (!_ansiRefresh.rawMode &&
           legacyAutoLogin &&
+          _effectiveAnsiAdapter?.json['connectCommands'] == null &&
           _ansiRefresh.entered &&
           _ansiRoom.exitsKnown &&
           !_ansiRefresh.initialStatus &&
@@ -363,6 +384,7 @@ extension GameSessionAnsi on GameSession {
       }
     }
     if (endOfRecord) _finishAnsiTelnetRecord();
+    if (prompt) _runConnectCommands();
     ansiColumns = mathMax(ansiColumns, terminal.widestColumn);
     terminalRevision++;
     _notify();
@@ -373,14 +395,19 @@ extension GameSessionAnsi on GameSession {
 
   void _replaceAnsiTail(GameEvent? next, {bool committed = false}) {
     final old = _ansiTail;
-    final index = old == null ? -1 : log.lastIndexOf(old);
-    if (next == null) {
-      if (index >= 0) log.removeAt(index);
-    } else if (index >= 0) {
-      log[index] = next;
-    } else {
-      _append(log, next, 900);
+    void update(List<GameEvent> output) {
+      final index = old == null ? -1 : output.lastIndexOf(old);
+      if (next == null) {
+        if (index >= 0) output.removeAt(index);
+      } else if (index >= 0) {
+        output[index] = next;
+      } else {
+        _append(output, next, 900);
+      }
     }
+
+    update(log);
+    update(terminalLog);
     _ansiTail = committed ? null : next;
   }
 
@@ -614,7 +641,10 @@ extension GameSessionAnsi on GameSession {
         return false;
       }
     }
-    final kind = _ansiRefresh.manualRaw ? null : AnsiPanels.classify(input);
+    final textOnly =
+        _ansiRefresh.manualRaw ||
+        _effectiveAnsiAdapter?.json['panels']?['unmatched'] == 'text';
+    final kind = textOnly ? null : AnsiPanels.classify(input);
     if (kind == AnsiPanelType.environment) {
       final match = RegExp(
         r'^(set|unset)\s+([A-Za-z][A-Za-z0-9_/-]*)(?:\s+(.*))?$',
@@ -659,6 +689,7 @@ extension GameSessionAnsi on GameSession {
     if (!_writeAnsiCommand(input, manual: manual)) return false;
     if (_ansiRefresh.entered &&
         !_refreshAfterMove &&
+        _effectiveAnsiAdapter?.lines.refreshAfterMove == null &&
         ansiProfile == AnsiProfile.xianlv &&
         _connection!.autoLogin &&
         _isAnsiMovement(input.trim())) {
@@ -672,7 +703,7 @@ extension GameSessionAnsi on GameSession {
       // 命令回显另起本地行，不覆盖当前服务端提示。
       _commitAnsiLine(_ansiTerminal?.current ?? '');
       _ansiTerminal?.finishInput();
-      _append(log, GameEvent(EventKind.text, '› $input'), 900);
+      _appendLog(GameEvent(EventKind.text, '› $input'));
       terminalRevision++;
     }
     _notify();
@@ -689,6 +720,7 @@ extension GameSessionAnsi on GameSession {
       line,
       visible: plain,
       pkuxkx: _pkuxkx != null,
+      rules: _effectiveAnsiAdapter?.lines,
     );
     var confirmedMove = false;
     if (observed.room case final name?) {
@@ -783,6 +815,7 @@ extension GameSessionAnsi on GameSession {
     state.roomCandidate.clear();
     state.status.observe('>');
     automation.receivePrompt();
+    _runConnectCommands();
     _notify();
   }
 }

@@ -11,6 +11,7 @@ import '../catalog.dart';
 import '../message_regex.dart';
 import 'ansi_catalog.dart';
 import 'ansi_grouped_menu.dart';
+import 'ansi_items.dart';
 import 'ansi_rendition.dart';
 
 const ansiRuleParseBudget = Duration(milliseconds: 250);
@@ -196,10 +197,13 @@ Map<String, dynamic> _parse(
   return result;
 }
 
-bool _hasLine(String source, String pattern) => source.split('\n').any((line) {
-  final match = compileMessageRegex(pattern).firstMatch(line);
-  return match != null && match.start == 0 && match.end == line.length;
-});
+bool _hasLine(String source, String pattern) {
+  final regex = compileMessageRegex(pattern);
+  return source.split('\n').any((line) {
+    final match = regex.firstMatch(line);
+    return match != null && match.start == 0 && match.end == line.length;
+  });
+}
 
 Map<String, dynamic> _rows(
   String raw,
@@ -209,19 +213,36 @@ Map<String, dynamic> _rows(
   final rowPattern = compileMessageRegex(spec['rowPattern'] as String);
   final split = spec['splitCellsPattern'] == null
       ? null
-      : RegExp(spec['splitCellsPattern'] as String);
+      : compileMessageRegex(spec['splitCellsPattern'] as String);
   final fields = spec['fields'] as Map;
   final entries = <Map<String, Object?>>[];
   final unknown = <String>[];
-  final regions = (spec['regions'] as List? ?? const []).cast<Map>();
+  final regions = [
+    for (final region in (spec['regions'] as List? ?? const []).cast<Map>())
+      (
+        region,
+        compileMessageRegex(region['startPattern'] as String),
+        region['endPattern'] == null
+            ? null
+            : compileMessageRegex(region['endPattern'] as String),
+      ),
+  ];
+  final rowLike = spec['rowLikePattern'] == null
+      ? null
+      : compileMessageRegex(spec['rowLikePattern'] as String);
   String? activeRegion;
+  RegExp? regionEnd;
   for (var line in plain.split('\n')) {
-    for (final region in regions) {
-      final heading = compileMessageRegex(region['startPattern'] as String)
-          .firstMatch(line);
+    if (regionEnd?.hasMatch(line) == true) {
+      activeRegion = null;
+      regionEnd = null;
+    }
+    for (final (region, pattern, end) in regions) {
+      final heading = pattern.firstMatch(line);
       if (heading == null || heading.start != 0 || heading.end != line.length)
         continue;
       activeRegion = region['name'] as String;
+      regionEnd = end;
       line = region['contentGroup'] == null
           ? ''
           : heading.group(region['contentGroup'] as int) ?? '';
@@ -234,9 +255,7 @@ Map<String, dynamic> _rows(
       if (cell.trim().isEmpty) continue;
       final match = rowPattern.firstMatch(cell);
       if (match == null || match.start != 0 || match.end != cell.length) {
-        if (spec['rowLikePattern'] is String &&
-            compileMessageRegex(spec['rowLikePattern'] as String)
-                .hasMatch(cell)) {
+        if (rowLike?.hasMatch(cell) == true) {
           unknown.add(cell);
         }
         continue;
@@ -259,6 +278,14 @@ Map<String, dynamic> _rows(
         for (final key in ['count', 'level']) {
           if (value[key] is String)
             value[key] = int.parse(value[key] as String);
+        }
+        if (spec['quantityPrefix'] == true) {
+          final item = AnsiItems.parseQuantity(
+            value['name'] as String,
+            value['count'] as int?,
+          );
+          value['name'] = item.name;
+          value['count'] = item.count;
         }
         if (activeRegion != null) value['region'] = activeRegion;
         if (spec['entryType'] != null) value['type'] = spec['entryType'];

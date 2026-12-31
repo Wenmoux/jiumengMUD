@@ -91,7 +91,7 @@ extension GameSessionAnsiRecovery on GameSession {
     state.inventory.waiting = false;
     ansiPanels.failure = reason;
     notice = '$reason 本次只显示原文，可重新查询。';
-    _append(log, GameEvent(EventKind.text, notice), 900);
+    _appendLog(GameEvent(EventKind.text, notice));
     if (show) {
       ansiPanels.title = title;
       _mergePanel(

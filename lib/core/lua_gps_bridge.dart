@@ -7,7 +7,7 @@ import 'dart:convert';
 
 import 'gps_atlas.dart';
 
-/// 为旧版 GPS Lua 建立稳定的数字房间编号。
+/// 为GPS Lua 建立稳定的数字房间编号。
 ///
 /// LordStar 的 `gps.lua` 使用数字编号并把编号嵌入出口字段。jiumeng
 /// 地图使用字符串 ID，因此优先复用参考 TSV 的编号，再为没有参考编号的
@@ -46,7 +46,7 @@ class LuaGpsBridge {
     }
 
     final rooms = atlas.rooms.values.toList()
-      // 当前实测地点优先复用旧版数字编号。参考节点不能抢占同一编号，
+      // 当前实测地点优先复用稳定数字编号。参考节点不能抢占同一编号，
       // 否则 dashui 的固定目标会落到 map-only 副本。
       ..sort((a, b) {
         final aReference = a.status == 'map-only' ? 1 : 0;
@@ -178,7 +178,7 @@ class LuaGpsBridge {
       final itemId = _clean(item.id.isEmpty ? item.name : item.id);
       objects.add('$itemName=$itemId');
     }
-    // Lua 任务插件只读取当前用户地图。把地点扩展压成短标记放入旧版
+    // Lua 任务插件只读取当前用户地图。把地点扩展压成短标记放入兼容字段
     // `ref` 列，避免把打水业务写进客户端或复制一份静态房间表。
     final ref = _luaReference(room);
     final hash = _hash(room.fingerprint);

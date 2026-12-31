@@ -1576,7 +1576,7 @@ class _ChroniclePosterDialogState extends State<_ChroniclePosterDialog> {
       if (byteData == null) return;
       final bytes = byteData.buffer.asUint8List();
       final year = DateTime.now().year;
-      final fileName = '旧梦-江湖岁华录-$year-${_theme.name}.png';
+      final fileName = '旧梦泥巴-江湖岁华录-$year-${_theme.name}.png';
 
       String? savedPath;
       if (defaultTargetPlatform == TargetPlatform.windows ||
@@ -1815,7 +1815,7 @@ class _PosterPalette {
             Color(0xffc9a85c),
             Color(0xffc85240),
           ],
-          bannerTitle: '旧梦江湖 · $year 岁华行迹录',
+          bannerTitle: '旧梦泥巴 · $year 岁华行迹录',
         ),
         ChroniclePosterTheme.xuanCeladon => _PosterPalette(
           bgTop: const Color(0xfff4eedc),
@@ -1837,7 +1837,7 @@ class _PosterPalette {
             Color(0xffc7933e),
             Color(0xffb84232),
           ],
-          bannerTitle: '旧梦江湖 · $year 岁华行迹录',
+          bannerTitle: '旧梦泥巴 · $year 岁华行迹录',
         ),
         ChroniclePosterTheme.crimsonGold => _PosterPalette(
           bgTop: const Color(0xff17090b),
@@ -1859,7 +1859,7 @@ class _PosterPalette {
             Color(0xffd18e3e),
             Color(0xffe84b3c),
           ],
-          bannerTitle: '旧梦江湖 · $year 英雄行迹帖',
+          bannerTitle: '旧梦泥巴 · $year 英雄行迹帖',
         ),
         ChroniclePosterTheme.celadonXianxia => _PosterPalette(
           bgTop: const Color(0xffebf4f0),
@@ -2308,7 +2308,7 @@ class _ChroniclePosterCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 7),
                   Text(
-                    '旧梦客户端 · 岁华留痕',
+                    '旧梦泥巴 · 岁华留痕',
                     style: TextStyle(fontSize: 10.5, color: p.textMuted),
                   ),
                 ],

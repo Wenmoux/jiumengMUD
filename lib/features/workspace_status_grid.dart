@@ -188,6 +188,8 @@ extension _StatusGrid on _WorkspaceState {
   }
 
   List<String> _defaultStatusFields(Map<String, CharacterValue> values) {
+    final configured = widget.session.ansiStatusFields;
+    if (configured.isNotEmpty) return configured;
     final subtitle = !values.containsKey('等级') && values.containsKey('称号')
         ? '称号'
         : '等级';

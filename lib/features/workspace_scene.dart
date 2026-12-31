@@ -437,10 +437,15 @@ extension _WorkspaceScene on _WorkspaceState {
     );
   }
 
-  Widget _eventLog({bool portrait = false}) => ListenableBuilder(
+  Widget _eventLog({
+    bool portrait = false,
+    bool terminal = false,
+  }) => ListenableBuilder(
     listenable: widget.session,
     builder: (context, _) {
-      final events = widget.session.isAnsi
+      final events = terminal
+          ? widget.session.terminalLog
+          : widget.session.isAnsi
           ? _ansiVisible(widget.session.log, (e) => e.text)
           : widget.session.log;
       final latest = events.isEmpty ? null : events.last;
@@ -478,6 +483,25 @@ extension _WorkspaceScene on _WorkspaceState {
           itemCount: events.length,
           itemBuilder: (context, index) {
             final event = events[index];
+            if (terminal) {
+              return GameRichText(
+                widget.session.isAnsi
+                    ? event.text
+                    : event.text
+                          .replaceAll(r'$br#', '\n')
+                          .replaceAllMapped(
+                            RegExp(r'\x1b([0-9]{3})'),
+                            (m) => '[${m[1]}] ',
+                          ),
+                ansiOnly: true,
+                style: const TextStyle(
+                  fontFamily: 'Consolas',
+                  fontFamilyFallback: Jianghu.reading,
+                  fontSize: 14,
+                  height: 1.4,
+                ),
+              );
+            }
             if (event.kind == EventKind.panel ||
                 event.kind == EventKind.map ||
                 event.kind == EventKind.requestCommand) {

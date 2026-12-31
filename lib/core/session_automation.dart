@@ -45,7 +45,7 @@ extension GameSessionAutomation on GameSession {
   }
 
   List<AutomationAlias> get automationAliases =>
-      _aliasesScope == automationScope ? List.unmodifiable(_aliases) : const [];
+      _aliasesScope == automationScope ? _aliases : const [];
 
   Future<void> loadAutomationAliases() async {
     final scope = automationScope;
@@ -76,15 +76,11 @@ extension GameSessionAutomation on GameSession {
   Future<bool> sendTypedExpanded(String input) async {
     if (ansiLoginPending) return sendAnsiInput(input, sensitive: true);
     final host = _luaPluginHost;
-    if (!_luaDispatching &&
-        host?.plugins.any((plugin) => plugin.enabled) == true) {
-      if (await host!.onSend(input)) return true;
-      _luaDispatching = true;
-      try {
-        return await sendTypedExpanded(input);
-      } finally {
-        _luaDispatching = false;
-      }
+    if (host != null && hasEnabledLuaPlugin) {
+      final generation = _generation;
+      if (await host.onSend(input)) return true;
+      if (generation != _generation || !identical(host, _luaPluginHost))
+        return false;
     }
     final scope = automationScope;
     final generation = _generation;

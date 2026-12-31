@@ -1,12 +1,14 @@
-// [INPUT]: GameSession、账号注册接口、自定义区服配置及主题回调。
+// [INPUT]: GameSession、账号注册接口、自定义区服、JSON 适配包选择器及主题回调。
 // [OUTPUT]: Windows 与 Android 共用的武侠古风登录、注册、自定义区服、初入江湖取名和离线入口。
 // [POS]: 桌面定高分栏。窄屏注册以短卷首和单列字段保留首屏操作，键盘出现时表单可滚。认证由 GameSession 执行。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
+import 'package:file_selector/file_selector.dart' show openFile, XTypeGroup;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../core/account_service.dart';
+import '../core/ansi_adapter_rules.dart';
 import '../core/models.dart';
 import '../core/session.dart';
 import '../core/protocol/ansi_protocol.dart';
@@ -77,6 +79,9 @@ class _EntryState extends State<Entry> {
   bool get hasServers => servers.isNotEmpty || savedCustomProfiles.isNotEmpty;
   bool customFormOpen = true;
   String? editingCustomKey;
+  ({AnsiAdapterPackage adapter, String source})? pendingRealmAdapter;
+  bool readingCustomForm = false;
+  bool customProfilesReady = false;
 
   GameSession get session => widget.session;
   bool get waiting =>
@@ -85,7 +90,8 @@ class _EntryState extends State<Entry> {
       registering ||
       savingConnection;
   bool get showRealms => page == _Page.login && session.realms.isNotEmpty;
-  bool get enabled => !waiting && session.credentialsLoaded;
+  bool get enabled =>
+      !waiting && !readingCustomForm && session.credentialsLoaded;
 
   @override
   void initState() {
@@ -113,8 +119,17 @@ class _EntryState extends State<Entry> {
       setState(() {
         savedCustomProfiles = profiles;
         servers = realms;
+        customProfilesReady = true;
         if (saved.isNotEmpty) {
-          _applyCustomConnectionData(saved);
+          _applyCustomConnectionData(
+            saved,
+            editingKey:
+                widget.initialConnection != null &&
+                    saved['host'] is String &&
+                    saved['account'] is String
+                ? connectionCredentialKey(saved)
+                : null,
+          );
         }
         if (widget.initialConnection != null) {
           page = _Page.custom;
@@ -140,6 +155,7 @@ class _EntryState extends State<Entry> {
     Map<String, dynamic> saved, {
     String? editingKey,
   }) {
+    pendingRealmAdapter = null;
     realmName.text = (saved['name'] as String? ?? '').trim();
     host.text = saved['host'] as String? ?? '';
     final p = saved['port'];
@@ -210,11 +226,13 @@ class _EntryState extends State<Entry> {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       page = target;
+      pendingRealmAdapter = null;
       reveal = registered = false;
       customReveal = false;
       feedback = '';
       if (target == _Page.custom) {
         customFormOpen = !hasServers;
+        if (hasServers) editingCustomKey = null;
         selectingServer = savedCustomProfiles.isEmpty && servers.isNotEmpty;
         selectedServer = null;
       }
@@ -250,8 +268,6 @@ class _EntryState extends State<Entry> {
       case _Page.custom:
         if (!await _persistCustomForm()) return;
         if (!mounted) return;
-        await _reloadSavedCustomProfiles();
-        if (!mounted) return;
         session.connectWithMode(
           (
             address: host.text.trim(),
@@ -273,26 +289,45 @@ class _EntryState extends State<Entry> {
 
   Future<bool> _persistCustomForm() async {
     setState(() => savingConnection = true);
+    final importing = pendingRealmAdapter != null;
     try {
-      await ClientPreferences.instance.saveRealm(_currentServer());
+      final realm = _currentServer();
+      final key = connectionCredentialKey({
+        ...realm.toJson(),
+        'account': character.text.trim(),
+      });
+      if (!await _saveRealmDraft(realm, accountKey: key) || !mounted) {
+        return false;
+      }
       await ClientPreferences.instance.saveCustomConnection(
-        host: host.text.trim(),
-        port: webSocket ? 0 : int.parse(port.text.trim()),
-        mode: connectionMode.name,
-        webSocket: webSocket,
-        encoding: ansiEncoding.name,
-        lineEnding: ansiLineEnding,
+        host: realm.host,
+        port: realm.port,
+        mode: realm.mode,
+        webSocket: realm.webSocket,
+        encoding: realm.encoding,
+        lineEnding: realm.lineEnding,
         account: character.text.trim(),
         password: secret.text,
         verification: verification.text,
         remember: rememberCustom,
-        name: realmName.text.trim(),
-        profile: ansiProfile.name,
+        name: realm.name,
+        profile: realm.profile,
         autoLogin: ansiAutoLogin,
       );
+      editingCustomKey = key;
+      await _reloadSavedCustomProfiles();
       return true;
+    } on FormatException catch (error) {
+      if (mounted) setState(() => feedback = error.message);
+      return false;
     } on Object {
-      if (mounted) setState(() => feedback = '连接配置或安全存储保存失败，请检查后重试');
+      if (mounted) {
+        setState(() {
+          feedback = importing && pendingRealmAdapter == null
+              ? '区服及适配包已保存，角色档案保存失败，请重试。'
+              : '连接配置或安全存储保存失败，请检查后重试';
+        });
+      }
       return false;
     } finally {
       if (mounted) setState(() => savingConnection = false);
@@ -310,7 +345,6 @@ class _EntryState extends State<Entry> {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => feedback = '');
     if (!await _persistCustomForm()) return;
-    await _reloadSavedCustomProfiles();
     if (!mounted) return;
     setState(() {
       customFormOpen = false;
@@ -504,6 +538,7 @@ class _EntryState extends State<Entry> {
     final label = switch (page) {
       _Page.login => waiting ? '正在登录…' : '登录并选择区服',
       _Page.register => waiting ? '正在注册…' : '提交注册',
+      _Page.custom when savingConnection => '正在保存…',
       _Page.custom => waiting ? '正在入境…' : '保存并进入江湖',
     };
     final message = feedback.isNotEmpty
@@ -567,6 +602,7 @@ class _EntryState extends State<Entry> {
                   onPressed: enabled
                       ? () => setState(() {
                           customFormOpen = false;
+                          pendingRealmAdapter = null;
                           selectedServer = null;
                           editingCustomKey = null;
                           feedback = '';
@@ -587,9 +623,13 @@ class _EntryState extends State<Entry> {
           SizedBox(height: dense || compactCustom ? 8 : 8),
           Divider(height: 1, color: Jianghu.line(context)),
           SizedBox(height: compactRegister || dense || compactCustom ? 10 : 18),
-          if (showingCustomList)
-            _customDirectory(formWidth)
-          else if (page == _Page.custom)
+          if (showingCustomList) ...[
+            Align(
+              alignment: Alignment.centerRight,
+              child: _adapterImportButton(),
+            ),
+            _customDirectory(formWidth),
+          ] else if (page == _Page.custom)
             ..._customFields(formWidth)
           else if (page == _Page.register && formWidth >= 460)
             _registerGrid(formWidth, compact: dense)
@@ -667,7 +707,7 @@ class _EntryState extends State<Entry> {
             spacing: 8,
             runSpacing: 2,
             children: [
-              if (widget.openAccounts != null && !waiting)
+              if (widget.openAccounts != null && !waiting && !readingCustomForm)
                 TextButton(
                   onPressed: widget.openAccounts,
                   style: _entryLinkStyle(colors),
@@ -694,7 +734,7 @@ class _EntryState extends State<Entry> {
                   style: _entryLinkStyle(colors),
                   child: const Text('切换明暗主题'),
                 ),
-              ] else if (page == _Page.custom && waiting)
+              ] else if (page == _Page.custom && waiting && !savingConnection)
                 TextButton(
                   onPressed: session.disconnect,
                   style: _entryLinkStyle(colors),

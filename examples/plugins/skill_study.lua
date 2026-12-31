@@ -1,9 +1,9 @@
--- [INPUT]: 接收新版 on_frame 文本帧，读取插件 cfg，调用 mud_send、mud_timer 和 mud_log。
+-- [INPUT]: 接收 on_frame 文本帧，读取插件 cfg，调用 mud_send、mud_timer 和 mud_log。
 -- [OUTPUT]: 提供 study start/stop/status，按技能上限逐项请教并记录受阻原因。
--- [POS]: fy26-junmxiao 的通用技能学习入口；不写死角色、等级或客户端路径。
+-- [POS]: 风云2026 的通用技能学习入口；不写死角色、等级或客户端路径。
 -- [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
--- 风云2026 技能学习 · 旧梦 Lua 插件
+-- 风云2026 技能学习 · 旧梦泥巴 Lua 插件
 --
 -- Commands:
 --   study start    读取技能表和研究上限后逐项请教

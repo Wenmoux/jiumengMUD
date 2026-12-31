@@ -1,6 +1,6 @@
-// [INPUT]: Lua模块、收发钩子、计时器、插件文件和当前 GPS 图集。
-// [OUTPUT]: LordStar Lua 宿主、插件拆分、生命周期日志、离线预检与 GPS/地点扩展效果。
-// [POS]: 会话自动化的 Lua 边界；插件状态与模块文件在宿主内隔离。
+// [INPUT]: Lua 模块、收发钩子、计时器、插件文件、会话快照和 GPS 图集。
+// [OUTPUT]: Lua 宿主、插件状态快照与通知、独立收包、离线预检与 GPS 效果。
+// [POS]: 会话保有插件实例与计时器，按地图版本共享只读快照。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 import 'dart:async';
 import 'dart:convert';
@@ -121,6 +121,7 @@ class LuaPluginHost {
     List<LuaPluginBundle> companions = const [],
     GpsAtlas Function()? gpsAtlas,
     int Function()? gpsRevision,
+    Map<String, Object?> Function()? sessionData,
     Map<String, String> Function()? roomData,
     void Function(String roomId, String key, String value)? writeRoomData,
   }) async {
@@ -134,12 +135,21 @@ class LuaPluginHost {
       notice: notices.add,
       gpsAtlas: gpsAtlas,
       gpsRevision: gpsRevision,
+      sessionData: sessionData,
       roomData: roomData,
       writeRoomData: writeRoomData,
     );
     try {
       for (final item in [...companions, bundle]) {
-        host.install(item);
+        host.install(
+          LuaPluginBundle(
+            id: item.id,
+            name: item.name,
+            entryModule: item.entryModule,
+            sources: item.sources,
+            files: item.files,
+          ),
+        );
       }
       for (final item in [...companions, bundle]) {
         await host.setEnabled(item.id, true);
@@ -160,6 +170,8 @@ class LuaPluginHost {
     required this.notice,
     this.onLog,
     this.navigateTo,
+    this.stopNavigation,
+    this.sessionData,
     this.filesChanged,
     this.roomData,
     this.writeRoomData,
@@ -174,20 +186,52 @@ class LuaPluginHost {
   /// 宿主不依赖 UI。会话层把它写入主日志，离线预演可以留空。
   final void Function(String plugin, String message)? onLog;
   final Future<bool> Function(String target)? navigateTo;
+  final void Function()? stopNavigation;
+  final Map<String, Object?> Function()? sessionData;
   final void Function(LuaPluginBundle bundle)? filesChanged;
   final Map<String, String> Function()? roomData;
   final void Function(String roomId, String key, String value)? writeRoomData;
   final GpsAtlas Function()? gpsAtlas;
   final int Function()? gpsRevision;
   final _plugins = <String, _Plugin>{};
+  final _pluginChanges = StreamController<Object?>.broadcast();
+  List<LuaPluginInfo> _infos = const [];
+  List<(_Plugin, int)> _active = const [];
+  Map<String, String>? _roomSnapshot;
+  int? _roomRevision;
   Map<String, String>? _gpsBridgeFiles;
   int _gpsBridgeRevision = -1;
   String? _gpsBridgeReferenceKey;
   bool _closed = false;
-  List<LuaPluginInfo> get plugins => List.unmodifiable([
-    for (final p in _plugins.values)
-      LuaPluginInfo(p.bundle.id, p.bundle.name, p.enabled),
-  ]);
+  bool get hasEnabled => _active.isNotEmpty;
+
+  bool isEnabled(String id) => _plugins[id]?.enabled == true;
+  List<LuaPluginInfo> get plugins => _infos;
+  Stream<Object?> get pluginChanges => _pluginChanges.stream;
+
+  /// Returns the immutable UI snapshot without allocating on each server line.
+  List<LuaPluginInfo> get pluginInfos => _infos;
+
+  // 在生命周期变化时替换快照，正在等待前一个插件的回包仍按原代次派发。
+  void _refreshPlugins() {
+    if (_closed) return;
+    _active = [
+      for (final plugin in _plugins.values)
+        if (plugin.enabled) (plugin, plugin.generation),
+    ];
+    _infos = List.unmodifiable([
+      for (final p in _plugins.values)
+        LuaPluginInfo(p.bundle.id, p.bundle.name, p.enabled),
+    ]);
+    if (!_pluginChanges.isClosed) _pluginChanges.add(null);
+  }
+
+  ({LuaPluginBundle bundle, bool enabled})? installed(String id) {
+    final plugin = _plugins[id];
+    if (plugin == null) return null;
+    return (bundle: plugin.bundle, enabled: plugin.enabled);
+  }
+
   List<LuaPluginParameter> parameters(String id) {
     final plugin = _get(id);
     return extractLuaPluginParameters(
@@ -204,12 +248,11 @@ class LuaPluginHost {
     if (updated == source) return plugin.bundle;
     plugin.bundle.sources[module] = updated;
     plugin.closeRuntime();
+    _refreshPlugins();
     _log(plugin, '参数已更新，下一次运行使用新配置');
     return plugin.bundle;
   }
 
-  Iterable<_Plugin> get _active =>
-      _plugins.values.where((p) => p.enabled).toList();
   void install(LuaPluginBundle bundle) {
     _check();
     if (bundle.id.isEmpty ||
@@ -219,25 +262,50 @@ class LuaPluginHost {
     }
     _plugins.remove(bundle.id)?.close();
     _plugins[bundle.id] = _Plugin(bundle);
+    _refreshPlugins();
     _log(_plugins[bundle.id]!, '插件加载成功');
   }
 
   Future<void> setEnabled(String id, bool enabled) async {
     final p = _get(id);
     if (!enabled) {
-      p.enabled = false;
-      p.closeRuntime();
+      if (!p.enabled && p.runtime == null) return;
+      p.close();
+      _refreshPlugins();
       _log(p, '插件已停用');
       return;
     }
+    if (p.starting case final pending?) {
+      try {
+        await pending;
+      } catch (_) {
+        // 启动失败已由启动流程隔离。调用方可立即重试。
+      }
+      if (p.enabled && p.runtime != null) return;
+    }
+    if (p.runtime?.isClosed == true) p.closeRuntime();
+    if (p.enabled && p.runtime != null) return;
     p.enabled = true;
+    _refreshPlugins();
+    final starting = _startPlugin(p);
+    p.starting = starting;
+    await starting;
+  }
+
+  Future<void> _startPlugin(_Plugin p) async {
+    final generation = p.generation;
     try {
       await _invoke(p, 'OnReceive', const ['', '']);
+      if (p.generation != generation) return;
       _log(p, '插件已启用');
     } catch (_) {
-      p.enabled = false;
-      p.closeRuntime();
+      if (p.generation == generation) {
+        p.close();
+        _refreshPlugins();
+      }
       rethrow;
+    } finally {
+      if (p.generation == generation) p.starting = null;
     }
   }
 
@@ -246,13 +314,20 @@ class LuaPluginHost {
     final p = _plugins.remove(id);
     if (p != null) {
       p.close();
+      _refreshPlugins();
       _log(p, '插件已卸载');
     }
   }
 
   Future<bool> onSend(String command) async {
-    for (final p in _active) {
-      final effects = await _invoke(p, 'OnSend', [command]);
+    for (final (p, generation) in _active) {
+      if (p.generation != generation) continue;
+      late final List<LuaHostEffect> effects;
+      try {
+        effects = await _invoke(p, 'OnSend', [command]);
+      } catch (_) {
+        continue;
+      }
       if (effects.any(
         (e) => e.kind == LuaHostEffectKind.result && e.value == '0',
       )) {
@@ -264,8 +339,16 @@ class LuaPluginHost {
   }
 
   Future<void> onReceive(String raw, {String? visible}) async {
-    for (final p in _active) {
-      await _invoke(p, 'OnReceive', [visible ?? raw, raw]);
+    if (!hasEnabled) return;
+    final arguments = [visible ?? raw, raw];
+    for (final (p, generation) in _active) {
+      if (p.generation != generation) continue;
+      try {
+        await _invoke(p, 'OnReceive', arguments);
+      } catch (_) {
+        // _invoke 已记录错误。单行参数或宿主回调失败时仍可继续使用健康 VM。
+        continue;
+      }
     }
   }
 
@@ -274,37 +357,65 @@ class LuaPluginHost {
     String function, {
     List<String> arguments = const [],
   }) => _invoke(_get(id), function, arguments);
+
+  Map<String, String>? _readRooms(int? revision) {
+    final read = roomData;
+    if (read == null) return null;
+    if (revision == null ||
+        _roomSnapshot == null ||
+        _roomRevision != revision) {
+      _roomSnapshot = Map.unmodifiable(read());
+      _roomRevision = revision;
+    }
+    return _roomSnapshot;
+  }
+
   Future<List<LuaHostEffect>> _invoke(
     _Plugin p,
     String function,
     List<String> arguments,
   ) async {
-    if (function != 'OnReceive') _log(p, '运行：$function');
-    final revision = gpsRevision?.call() ?? 0;
+    final generation = p.generation;
+    if (function != 'OnReceive' && function != '__jiumeng_tick') {
+      _log(p, '运行：$function');
+      if (generation != p.generation) return const [];
+    }
+    var dirtyFiles = false;
     try {
-      if (p.runtime != null && p.runtimeRevision != revision) {
-        p.closeRuntime();
-      }
-      if (p.runtime == null) {
-        final files = <String, String>{...p.bundle.files};
-        if (p.bundle.sources.containsKey('gps') && gpsAtlas != null) {
-          files.addAll(_bridgeFiles(p.bundle.files, revision));
-        }
-        p.runtime = ScriptLuaRuntime(sources: p.bundle.sources, files: files);
-        p.runtimeRevision = revision;
-      }
-      final effects = await p.runtime!.execute(
+      final bridge = gpsAtlas != null && p.bundle.sources.containsKey('gps');
+      final readRooms = roomData != null && p.readsRooms;
+      final revision = bridge || readRooms ? gpsRevision?.call() : null;
+      final rooms = readRooms ? _readRooms(revision) : null;
+      final mapRevision = revision ?? 0;
+      final refreshMap = bridge && p.mapRevision != mapRevision;
+      final map = refreshMap
+          ? _bridgeFiles(p.bundle.files, mapRevision)['gps_map.tsv']
+          : null;
+      final starting = p.runtime == null;
+      final runtime = p.runtime ??= ScriptLuaRuntime(
+        sources: p.bundle.sources,
+        files: map == null
+            ? p.bundle.files
+            : {...p.bundle.files, 'gps_map.tsv': map},
+      );
+      final effects = await runtime.execute(
         module: p.bundle.entryModule,
         function: function,
         arguments: arguments,
-        variables: const {},
-        roomData: roomData?.call() ?? const {},
+        variables: null,
+        roomData: rooms ?? const {},
+        sessionData: p.readsSession ? sessionData?.call() : null,
+        gpsMap: starting ? null : map,
         timeout: const Duration(seconds: 30),
       );
+      if (generation != p.generation) return const [];
+      p.mapRevision = mapRevision;
       for (final e in effects) {
+        if (generation != p.generation) return const [];
         switch (e.kind) {
           case LuaHostEffectKind.order:
-            if (!await _sendThroughHooks(p, e.value)) {
+            if (!await _sendThroughHooks(p, e.value) &&
+                generation == p.generation) {
               _log(p, '发送失败：${e.value}');
               notice('${p.bundle.name}: 指令未发送');
             }
@@ -317,22 +428,29 @@ class LuaPluginHost {
               e.name,
               v['delayMs'] as int,
               v['repetitions'] as int,
-              () => _timer(p, v['command'] as String),
+              () => _timer(p, e.name, v['command'] as String),
             );
           case LuaHostEffectKind.timerCancel:
             p.cancelTimer(e.name);
+          case LuaHostEffectKind.timerCancelAll:
+            p.cancelTimers();
           case LuaHostEffectKind.fileWrite:
             p.bundle.files[e.name] = e.value;
-            filesChanged?.call(p.bundle);
+            dirtyFiles = true;
           case LuaHostEffectKind.roomDataWrite:
             final pair = jsonDecode(e.name) as List<dynamic>;
             writeRoomData?.call(pair[0] as String, pair[1] as String, e.value);
+            _roomSnapshot = null;
           case LuaHostEffectKind.gpsNavigate:
             final navigate = navigateTo;
-            if (navigate == null || !await navigate(e.value)) {
+            if ((navigate == null || !await navigate(e.value)) &&
+                generation == p.generation) {
               _log(p, 'GPS定位失败：${e.value}');
               notice('${p.bundle.name}: GPS无法定位目标地点“${e.value}”');
             }
+          case LuaHostEffectKind.gpsStop:
+            stopNavigation?.call();
+          // 变量已由工作进程按调用顺序写入模块，后续钩子直接读取。
           case LuaHostEffectKind.set ||
               LuaHostEffectKind.clear ||
               LuaHostEffectKind.result:
@@ -341,37 +459,54 @@ class LuaPluginHost {
       }
       return effects;
     } catch (error) {
-      _log(p, '运行失败：$error');
+      if (generation != p.generation) return const [];
+      final stopped = p.runtime?.isClosed == true;
+      if (stopped) {
+        p.close();
+        _refreshPlugins();
+      }
+      _log(p, stopped ? '运行失败，插件已停用：$error' : '运行失败：$error');
       rethrow;
+    } finally {
+      if (dirtyFiles && generation == p.generation) {
+        try {
+          filesChanged?.call(p.bundle);
+        } catch (error) {
+          _log(p, '插件文件变更通知失败：$error');
+        }
+      }
     }
   }
 
-  Future<void> _timer(_Plugin p, String command) async {
+  static final _callbackTimer = RegExp(r'^__jiumeng_tick:(\d+)$');
+  static final _timerCommand = RegExp(
+    r'^\s*(?:(?:[gh]v=)?%%(?:[\w\u3400-\u9fff]+::)?)?([A-Za-z_][A-Za-z0-9_.]*)\(\)\s*$',
+  );
+
+  Future<void> _timer(_Plugin p, String name, String command) async {
     if (_closed || !p.enabled) return;
-    final m = RegExp(
-      r'^\s*gv=%%(?:[\w\u3400-\u9fff]+::)?([A-Za-z_][A-Za-z0-9_.]*)\(\)\s*$|^\s*%%(?:[\w\u3400-\u9fff]+::)?([A-Za-z_][A-Za-z0-9_.]*)\(\)\s*$|^\s*([A-Za-z_][A-Za-z0-9_.]*)\(\)\s*$',
-    ).firstMatch(command);
+    final tick = _callbackTimer.firstMatch(command);
+    if (tick != null) {
+      await _invoke(p, '__jiumeng_tick', [name, tick.group(1)!]);
+      return;
+    }
+    final m = _timerCommand.firstMatch(command);
     if (m == null) {
+      p.cancelTimer(name);
       _log(p, '计时器命令不支持：$command');
       notice('${p.bundle.name}: 不支持的计时器');
       return;
     }
-    await _invoke(p, m.group(1) ?? m.group(2) ?? m.group(3)!, const []);
+    await _invoke(p, m.group(1)!, const []);
   }
 
   Future<bool> _sendThroughHooks(_Plugin source, String command) async {
     if (command.isEmpty) return true;
     // LordStar 的 Run/Send 会重新进入 OnSend。这样 dashui 发出的 gt
     // 才能被同包 GPS 插件拦截，而普通指令仍会落到游戏会话。
-    for (final p in _active) {
-      final effects = await _invoke(p, 'OnSend', [command]);
-      if (effects.any(
-        (e) => e.kind == LuaHostEffectKind.result && e.value == '0',
-      )) {
-        _log(p, '命令已拦截：$command');
-        return true;
-      }
-    }
+    final generation = source.generation;
+    if (await onSend(command)) return true;
+    if (source.generation != generation) return false;
     final sent = await dispatch(command);
     _log(source, sent ? '已发送：$command' : '发送失败：$command');
     return sent;
@@ -404,12 +539,15 @@ class LuaPluginHost {
   void close() {
     if (_closed) return;
     _closed = true;
+    _roomSnapshot = null;
     _gpsBridgeFiles = null;
     _gpsBridgeReferenceKey = null;
     for (final p in _plugins.values) {
       p.close();
     }
     _plugins.clear();
+    _refreshPlugins();
+    unawaited(_pluginChanges.close());
   }
 
   Map<String, String> _bridgeFiles(
@@ -454,7 +592,29 @@ class _Plugin {
   final LuaPluginBundle bundle;
   final _timers = <String, Timer>{};
   ScriptLuaRuntime? runtime;
-  int runtimeRevision = 0;
+  Future<void>? starting;
+  int generation = 0;
+  int? mapRevision;
+  // 包内 require 的模块也能读取地点。动态索引全局函数时保留快照。
+  static final _dynamicAccess = RegExp(
+    r'\b(?:_G|_ENV)\b\s*\[|\b(?:loadstring|getfenv)\s*\(',
+  );
+  static final _roomAccess = RegExp(
+    r'GpsGetRoomData|\bGPS\s*(?:\.\s*(?:GetRoomData|Get)\b|\[)|'
+    r'=\s*GPS\b(?!\s*[.(])',
+  );
+  static final _sessionAccess = RegExp(
+    r'\b(?:Room|Person|Attributes|Inventory|Session)\b|'
+    r'\bGPS\s*(?:[.(\[]|$)|=\s*GPS\b',
+  );
+  late final bool dynamicAccess = bundle.sources.values.any(
+    _dynamicAccess.hasMatch,
+  );
+  late final bool readsRooms =
+      dynamicAccess || bundle.sources.values.any(_roomAccess.hasMatch);
+  late final bool readsSession =
+      dynamicAccess || bundle.sources.values.any(_sessionAccess.hasMatch);
+
   bool enabled = false;
   void arm(
     String name,
@@ -466,18 +626,24 @@ class _Plugin {
     var remaining = count;
     final interval = Duration(milliseconds: delay.clamp(1, 86400000));
     void schedule() {
-      _timers[name] = Timer(interval, () async {
-        if (!enabled) {
-          _timers.remove(name);
+      late final Timer timer;
+      timer = Timer(interval, () async {
+        if (!enabled || !identical(_timers[name], timer)) return;
+        try {
+          await callback();
+        } catch (_) {
+          // _invoke 已记录失败。只移除本次触发的计时器。
+          if (identical(_timers[name], timer)) _timers.remove(name);
           return;
         }
-        await callback();
+        if (!identical(_timers[name], timer)) return;
         if (count > 0 && --remaining <= 0) {
           _timers.remove(name);
           return;
         }
         if (enabled) schedule();
       });
+      _timers[name] = timer;
     }
 
     schedule();
@@ -487,11 +653,18 @@ class _Plugin {
     _timers.remove(name)?.cancel();
   }
 
-  void closeRuntime() {
+  void cancelTimers() {
     for (final t in _timers.values) {
       t.cancel();
     }
     _timers.clear();
+  }
+
+  void closeRuntime() {
+    generation++;
+    starting = null;
+    mapRevision = null;
+    cancelTimers();
     runtime?.close();
     runtime = null;
   }

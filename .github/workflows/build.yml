@@ -1,4 +1,8 @@
-name: Build jiumeng
+# [INPUT]: pubspec、版本标签、工作流序号及 Android 原签名。
+# [OUTPUT]: Windows ZIP、已签名 APK 和各渠道更新清单。
+# [POS]: GitHub Releases 的客户端版本与下载入口。
+# [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+name: 旧梦泥巴
 
 on:
   push:
@@ -9,7 +13,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: jiumeng-${{ github.ref }}
+  group: mud-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -23,9 +27,36 @@ jobs:
   analyze:
     name: Analyze Dart and Flutter
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build: ${{ steps.version.outputs.build }}
+      channel: ${{ steps.version.outputs.channel }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Resolve client and manifest version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | cut -d+ -f1)
+          channel=preview
+          version="$base-preview.$GITHUB_RUN_NUMBER"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            channel=stable
+            base="${GITHUB_REF_NAME#v}"
+            version="$base"
+          fi
+          # Reserve build numbers through 1.0.26+33.
+          build=$((33 + GITHUB_RUN_NUMBER))
+          [[ "$base" =~ ^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]
+          (( build <= 65535 ))
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
 
       - name: Install Flutter
         uses: subosito/flutter-action@v2
@@ -40,7 +71,7 @@ jobs:
         shell: bash
         run: |
           mapfile -t format_paths < <(
-            git diff --name-only "${GITHUB_SHA}^" "${GITHUB_SHA}" -- lib test \
+            git diff-tree --root --no-commit-id --name-only --diff-filter=ACMR -r "$GITHUB_SHA" -- lib test \
               | grep -E '\.(dart)$' || true
           )
           if [[ ${#format_paths[@]} -eq 0 ]]; then
@@ -92,15 +123,15 @@ jobs:
           if grep -Eq '^(ERROR|WARNING)\|' analyze.machine.json; then
             exit 1
           fi
-          if [[ $analyze_status -ne 0 ]]; then
-            echo 'Analyzer returned a non-zero status for info-level diagnostics only.'
+          if [[ $analyze_status -ne 0 ]] && ! grep -q '^INFO|' analyze.machine.json; then
+            exit "$analyze_status"
           fi
 
       - name: Upload analysis log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: jiumeng-analysis-log
+          name: mud-analysis-log
           path: analyze.machine.json
           if-no-files-found: ignore
           retention-days: 7
@@ -144,7 +175,12 @@ jobs:
         run: flutter pub get
 
       - name: Build Windows Release
-        run: flutter build windows --release
+        run: >-
+          flutter build windows --release
+          --build-name=${{ needs.analyze.outputs.version }}
+          --build-number=${{ needs.analyze.outputs.build }}
+          --dart-define=JIUMENG_UPDATE_CHANNEL=${{ needs.analyze.outputs.channel }}
+          --dart-define=JIUMENG_REPOSITORY=${{ github.repository }}
 
       - name: Package Windows Release
         shell: pwsh
@@ -153,18 +189,34 @@ jobs:
           if (-not (Test-Path $releaseDirectory)) {
             throw "Windows release directory was not created: $releaseDirectory"
           }
-          Compress-Archive -Path "$releaseDirectory\*" `
-            -DestinationPath "jiumeng-windows-x64.zip" -Force
-          Get-FileHash "jiumeng-windows-x64.zip" -Algorithm SHA256 |
-            ConvertTo-Json -Compress | Out-File "jiumeng-windows-x64.sha256.json"
+          $exe = Get-Item -LiteralPath "$releaseDirectory/jiumeng.exe"
+          $expected = '${{ needs.analyze.outputs.version }}+${{ needs.analyze.outputs.build }}'
+          if ($exe.VersionInfo.FileVersion -ne $expected -or
+              $exe.VersionInfo.FilePrivatePart -ne ${{ needs.analyze.outputs.build }}) {
+            throw 'Windows version differs from manifest'
+          }
+          $runtime = Join-Path $env:WINDIR 'System32'
+          foreach ($dll in 'msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','vcruntime140.dll','vcruntime140_1.dll') {
+            Copy-Item -LiteralPath (Join-Path $runtime $dll) -Destination $releaseDirectory -Force
+          }
+          & ./windows/portable/pack.ps1 -ReleaseDir $releaseDirectory -OutputExe '旧梦泥巴.exe'
+          $named = Rename-Item -LiteralPath $exe.FullName -NewName '旧梦泥巴.exe' -PassThru
+          $files = @($named.FullName, (Get-Item -LiteralPath "$releaseDirectory/data").FullName)
+          $files += (Get-ChildItem -LiteralPath $releaseDirectory -File -Filter '*.dll').FullName
+          Compress-Archive -LiteralPath $files `
+            -DestinationPath "旧梦泥巴.zip" -Force
+          $hash = Get-FileHash '旧梦泥巴.zip' -Algorithm SHA256
+          @{ Algorithm = $hash.Algorithm; Hash = $hash.Hash; Path = '旧梦泥巴.zip' } |
+            ConvertTo-Json -Compress | Out-File '旧梦泥巴.sha256.json'
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: jiumeng-windows-x64
+          name: 旧梦泥巴-Windows
           path: |
-            jiumeng-windows-x64.zip
-            jiumeng-windows-x64.sha256.json
+            旧梦泥巴.exe
+            旧梦泥巴.zip
+            旧梦泥巴.sha256.json
           if-no-files-found: error
           retention-days: 30
 
@@ -186,10 +238,10 @@ jobs:
         id: signing
         shell: bash
         run: |
-          if [[ -n "$ANDROID_KEYSTORE_BASE64" && \
-                -n "$ANDROID_KEYSTORE_PASSWORD" && \
-                -n "$ANDROID_KEY_ALIAS" && \
-                -n "$ANDROID_KEY_PASSWORD" ]]; then
+          if [[ "$ANDROID_KEYSTORE_BASE64" =~ [^[:space:]] &&
+                "$ANDROID_KEYSTORE_PASSWORD" =~ [^[:space:]] &&
+                "$ANDROID_KEY_ALIAS" =~ [^[:space:]] &&
+                "$ANDROID_KEY_PASSWORD" =~ [^[:space:]] ]]; then
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
@@ -223,23 +275,36 @@ jobs:
 
       - name: Build signed Android Release
         if: steps.signing.outputs.configured == 'true'
-        run: flutter build apk --release
+        run: >-
+          flutter build apk --release
+          --build-name=${{ needs.analyze.outputs.version }}
+          --build-number=${{ needs.analyze.outputs.build }}
+          --dart-define=JIUMENG_UPDATE_CHANNEL=${{ needs.analyze.outputs.channel }}
+          --dart-define=JIUMENG_REPOSITORY=${{ github.repository }}
 
       - name: Prepare Android artifact
         if: steps.signing.outputs.configured == 'true'
         shell: bash
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk jiumeng-android.apk
-          sha256sum jiumeng-android.apk > jiumeng-android.sha256
+          cp build/app/outputs/flutter-apk/app-release.apk 旧梦泥巴.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          certs=$("$tools/apksigner" verify --print-certs 旧梦泥巴.apk)
+          digest=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$certs")
+          [[ "$digest" == b86cacc29a00b6b4227c26f435c4f204f63e89ec34e32c618c540b1c52c1f4cd ]]
+          metadata=$("$tools/aapt" dump badging 旧梦泥巴.apk | sed -n '/^package: /p')
+          [[ "$metadata" == *"name='$ANDROID_PACKAGE'"* ]]
+          [[ "$metadata" == *"versionCode='${{ needs.analyze.outputs.build }}'"* ]]
+          [[ "$metadata" == *"versionName='${{ needs.analyze.outputs.version }}'"* ]]
+          sha256sum 旧梦泥巴.apk > 旧梦泥巴.sha256
 
       - name: Upload Android artifact
         if: steps.signing.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: jiumeng-android
+          name: 旧梦泥巴-Android
           path: |
-            jiumeng-android.apk
-            jiumeng-android.sha256
+            旧梦泥巴.apk
+            旧梦泥巴.sha256
           if-no-files-found: error
           retention-days: 30
 
@@ -248,108 +313,10 @@ jobs:
         shell: bash
         run: rm -rf "$RUNNER_TEMP/jiumeng-signing"
 
-  preview:
-    name: Publish preview release
-    if: github.ref == 'refs/heads/main' && always() && needs.windows.result == 'success'
-    needs:
-      - windows
-      - android
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@v4
-
-      - name: Download preview artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: jiumeng-*
-          merge-multiple: true
-          path: preview-assets
-
-      - name: Create preview manifest
-        shell: bash
-        env:
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          windows_sha256=$(sha256sum preview-assets/jiumeng-windows-x64.zip | awk '{print $1}')
-          windows_size=$(stat -c '%s' preview-assets/jiumeng-windows-x64.zip)
-          version_name=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | cut -d+ -f1)
-          cat > preview-assets/preview.json <<JSON
-          {
-            "schema": 1,
-            "product": "jiumeng",
-            "channel": "preview",
-            "version": "${version_name}-preview.${GITHUB_RUN_NUMBER}",
-            "build": ${GITHUB_RUN_NUMBER},
-            "commit": "${GITHUB_SHA}",
-            "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "packages": {
-              "windows-x64": {
-                "format": "zip",
-                "url": "https://github.com/${REPOSITORY}/releases/download/preview/jiumeng-windows-x64.zip",
-                "size": ${windows_size},
-                "sha256": "${windows_sha256}"
-              }
-            }
-          }
-          JSON
-          if [[ -f preview-assets/jiumeng-android.apk ]]; then
-            android_sha256=$(sha256sum preview-assets/jiumeng-android.apk | awk '{print $1}')
-            android_size=$(stat -c '%s' preview-assets/jiumeng-android.apk)
-            jq \
-              --arg url "https://github.com/${REPOSITORY}/releases/download/preview/jiumeng-android.apk" \
-              --arg sha256 "$android_sha256" \
-              --argjson size "$android_size" \
-              '.packages.android = {format: "apk", url: $url, size: $size, sha256: $sha256}' \
-              preview-assets/preview.json > preview-assets/preview.tmp.json
-            mv preview-assets/preview.tmp.json preview-assets/preview.json
-          fi
-
-      - name: Update preview release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view preview --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload preview \
-              preview-assets/jiumeng-windows-x64.zip \
-              preview-assets/jiumeng-windows-x64.sha256.json \
-              preview-assets/preview.json \
-              --repo "$GITHUB_REPOSITORY" \
-              --clobber
-            if [[ -f preview-assets/jiumeng-android.apk ]]; then
-              gh release upload preview preview-assets/jiumeng-android.apk preview-assets/jiumeng-android.sha256 \
-                --repo "$GITHUB_REPOSITORY" \
-                --clobber
-            fi
-          else
-            assets=(
-              preview-assets/jiumeng-windows-x64.zip
-              preview-assets/jiumeng-windows-x64.sha256.json
-              preview-assets/preview.json
-            )
-            if [[ -f preview-assets/jiumeng-android.apk ]]; then
-              assets+=(preview-assets/jiumeng-android.apk preview-assets/jiumeng-android.sha256)
-            fi
-            gh release create preview "${assets[@]}" \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "旧梦 Preview" \
-              --prerelease \
-              --notes "main 分支最新可运行预览包。此版本用于体验验证。"
-          fi
-          gh release edit preview \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "旧梦 Preview" \
-            --prerelease
-
-  release:
+  publish:
     name: Publish GitHub Release and update manifest
-    if: startsWith(github.ref, 'refs/tags/v') && always() && needs.windows.result == 'success'
-    needs:
-      - windows
-      - android
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    needs: [analyze, windows, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -360,74 +327,67 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Create remote update manifest
+      - name: Publish packages before advertising the new build
+        working-directory: release-assets
         shell: bash
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
-          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ needs.analyze.outputs.channel }}
+          VERSION: ${{ needs.analyze.outputs.version }}
+          BUILD: ${{ needs.analyze.outputs.build }}
         run: |
           set -euo pipefail
-          version="${RELEASE_TAG#v}"
-          release_base="https://github.com/${REPOSITORY}/releases/download/${RELEASE_TAG}"
-
-          windows_sha256=$(sha256sum release-assets/jiumeng-windows-x64.zip | awk '{print $1}')
-          windows_size=$(stat -c '%s' release-assets/jiumeng-windows-x64.zip)
-          windows_url="${release_base}/jiumeng-windows-x64.zip"
-
-          cat > release-assets/latest.json <<JSON
-          {
-            "schema": 1,
-            "product": "jiumeng",
-            "channel": "stable",
-            "version": "${version}",
-            "build": ${GITHUB_RUN_NUMBER},
-            "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "packages": {
-              "windows-x64": {
-                "format": "zip",
-                "url": "${windows_url}",
-                "size": ${windows_size},
-                "sha256": "${windows_sha256}"
-              }
-            }
+          tag="$GITHUB_REF_NAME"
+          manifest=latest.json
+          title='旧梦泥巴'
+          options=(--generate-notes)
+          if [[ "$CHANNEL" == preview ]]; then
+            tag=preview
+            manifest=preview.json
+            options=(--prerelease --notes '旧梦泥巴 · main 分支预览包。')
+          fi
+          assets=(旧梦泥巴.exe 旧梦泥巴.zip 旧梦泥巴.sha256.json)
+          if [[ -f 旧梦泥巴.apk ]]; then
+            assets+=(旧梦泥巴.apk 旧梦泥巴.sha256)
+          fi
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
+              --target "$GITHUB_SHA" --title "$title" "${options[@]}"
+          fi
+          gh release upload "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          release_id=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)
+          uploaded=$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id")
+          package() {
+            local file="$1" size hash url
+            size=$(stat -c '%s' "$file")
+            hash=$(sha256sum "$file" | awk '{print $1}')
+            url=$(jq -er --arg name "$file" --argjson size "$size" --arg hash "sha256:$hash" '
+              .assets[] | select(.name == $name and .size == $size and
+                (.digest == null or .digest == $hash)) | .browser_download_url' <<< "$uploaded")
+            jq -n --arg format "${file##*.}" --arg url "$url" \
+              --argjson size "$size" --arg sha256 "$hash" \
+              '{format: $format, url: $url, size: $size, sha256: $sha256}'
           }
-          JSON
-
-          if [[ -f release-assets/jiumeng-android.apk ]]; then
-            android_sha256=$(sha256sum release-assets/jiumeng-android.apk | awk '{print $1}')
-            android_size=$(stat -c '%s' release-assets/jiumeng-android.apk)
-            android_url="${release_base}/jiumeng-android.apk"
-            jq \
-              --arg url "$android_url" \
-              --arg sha256 "$android_sha256" \
-              --argjson size "$android_size" \
-              '.packages.android = {format: "apk", url: $url, size: $size, sha256: $sha256}' \
-              release-assets/latest.json > release-assets/latest.tmp.json
-            mv release-assets/latest.tmp.json release-assets/latest.json
+          android=null
+          if [[ -f 旧梦泥巴.apk ]]; then
+            android=$(package 旧梦泥巴.apk)
           fi
-
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" \
-              release-assets/jiumeng-windows-x64.zip \
-              release-assets/latest.json \
-              --repo "$GITHUB_REPOSITORY" \
-              --clobber
-          else
-            gh release create "$RELEASE_TAG" \
-              release-assets/jiumeng-windows-x64.zip \
-              release-assets/latest.json \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "旧梦 ${RELEASE_TAG}" \
-              --generate-notes
-          fi
-          if [[ -f release-assets/jiumeng-android.apk ]]; then
-            gh release upload "$RELEASE_TAG" \
-              release-assets/jiumeng-android.apk \
-              --repo "$GITHUB_REPOSITORY" \
-              --clobber
+          windows=$(package 旧梦泥巴.zip)
+          portable=$(package 旧梦泥巴.exe)
+          jq -n --arg channel "$CHANNEL" --arg version "$VERSION" --argjson build "$BUILD" \
+            --arg commit "$GITHUB_SHA" --argjson windows "$windows" \
+            --argjson portable "$portable" --argjson android "$android" '
+            {schema: 1, product: "jiumeng", channel: $channel, version: $version,
+             build: $build, commit: $commit, publishedAt: (now | todateiso8601),
+             packages: ({"windows-x64": $windows, "windows-portable": $portable, android: $android} | with_entries(select(.value != null)))}
+            ' > "$manifest"
+          gh release upload "$tag" "$manifest" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --title "$title" --draft=false
+          if [[ "$CHANNEL" == preview ]]; then
+            gh release edit preview --repo "$GITHUB_REPOSITORY" "${options[@]}"
+            for file in jiumeng-windows-x64.zip jiumeng-windows-x64.sha256.json; do
+              if jq -e --arg name "$file" '.assets | any(.name == $name)' <<< "$uploaded" >/dev/null; then
+                gh release delete-asset preview "$file" --repo "$GITHUB_REPOSITORY" --yes
+              fi
+            done
           fi

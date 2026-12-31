@@ -1,8 +1,8 @@
--- [INPUT]: 接收新版 on_frame 文本帧，读取插件 cfg，调用 mud_send、mud_timer 和 mud_log。
+-- [INPUT]: 接收 on_frame 文本帧，读取插件 cfg，调用 mud_send、mud_timer 和 mud_log。
 -- [OUTPUT]: 提供 koudao start/stop/status，完成工事接差、动态击杀、斥候返程和结算。
--- [POS]: fy26-junmxiao 的寇岛工事 Lua 入口；不修改客户端源码。
+-- [POS]: 风云2026 的寇岛工事 Lua 入口；不修改客户端源码。
 -- [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
--- 风云2026 寇岛西北工事 · 旧梦 Lua 插件
+-- 风云2026 寇岛西北工事 · 旧梦泥巴 Lua 插件
 --
 -- Commands:
 --   koudao start   start one loop from 寇岛入口
@@ -626,8 +626,7 @@ local function handle_send(command)
 end
 
 local function handle_receive(first, second)
-  -- Jiumeng supplies (visible, raw). Either projection can omit a line, so
-  -- process both together. State transitions make duplicate lines idempotent.
+  -- 客户端同时传入可见文本和原文。合并两者补全缺行，用状态转换消除重复。
   local visible = clean(first)
   local raw = clean(second)
   if raw ~= "" and visible ~= "" and raw ~= visible then
@@ -638,7 +637,7 @@ local function handle_receive(first, second)
   if visible == "" then return 1 end
   if not S.active then return 1 end
 
-  -- 先处理整包中的终结/刷怪事件，再逐行解析。这样即使 Jiumeng
+  -- 先处理整包中的终结/刷怪事件，再逐行解析。这样即使 客户端
   -- 把“死了 + 下一只怪”合在同一条回包，旧战斗定时器也会先被撤销。
   if S.state == "fighting" and is_target_dead(visible) then
     stop_fight_timer()
@@ -669,7 +668,7 @@ local function handle_receive(first, second)
     end
     if begin_monster_from_push(visible) then return 1 end
   end
-  -- Jiumeng passes the complete visible reply here. Parse the complete id here
+  -- 客户端 passes the complete visible reply here. Parse the complete id here
   -- reply once, then process every line for passive server events.
   if S.state == "id_collect" and handle_id_reply(visible) then
     return 1

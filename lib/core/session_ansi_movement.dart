@@ -7,8 +7,10 @@ part of 'session.dart';
 
 extension _AnsiMovement on GameSession {
   bool get _refreshAfterMove =>
-      _effectiveAnsiAdapter?.id == 'ydzs-ansi' ||
-      connectionAddress.trim() == '115.29.226.27' && connectionPort == 5555;
+      _effectiveAnsiAdapter?.lines.refreshAfterMove ??
+      (_effectiveAnsiAdapter?.id == 'ydzs-ansi' ||
+          connectionAddress.trim() == '115.29.226.27' &&
+              connectionPort == 5555);
 
   bool _isAnsiMovement(String order) =>
       GpsEdge.isDirection(order) || exits.any((exit) => exit.command == order);

@@ -1,5 +1,5 @@
-// [INPUT]: ClientPreferences INI 写入与 ANSI 区服端点。
-// [OUTPUT]: 幻想國度指令预设、端点频道、分类、适配包绑定、方向及账号小游戏冷却。
+// [INPUT]: ClientPreferences INI、ANSI 区服端点与预检后的文字适配包。
+// [OUTPUT]: 区服预设绑定、自动登录初值、端点频道、分类、方向及账号小游戏冷却。
 // [POS]: ANSI 使用独立 section；ZJ shortcuts 与安全存储不迁移。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -55,6 +55,18 @@ const fantatopiaAnsiGroups = [
 ];
 
 extension AnsiAdapterPreferences on ClientPreferences {
+  String _realmScope(CustomRealm realm) => jsonEncode([
+    AnsiProfile.scopeFor(realm.mode, realm.profile),
+    realm.host.trim().toLowerCase(),
+    realm.port,
+  ]);
+
+  Future<bool> realmAutoLogin(CustomRealm realm) async {
+    if (realm.mode != 'ansi' || realm.webSocket) return true;
+    final section = ansiSection(_realmScope(realm));
+    return await _load('adapterAutoLogin', '', section: section) != 'false';
+  }
+
   Future<Directory> get ansiAdapterDirectory async {
     final config = await _resolveFile();
     final generation = await _load('generation', '', section: 'storage');
@@ -75,6 +87,7 @@ extension AnsiAdapterPreferences on ClientPreferences {
   Future<void> saveAnsiAdapterBinding(String scope, String? digest) =>
       _updateSection(ansiSection(scope), {
         'adapterBinding': digest ?? '',
+        if (digest == null) 'adapterAutoLogin': '',
       }, reportFailure: true);
 
   Future<void> saveAnsiAdapterConfiguration(
@@ -278,12 +291,10 @@ extension AnsiPreferences on ClientPreferences {
     }
   }
 
-  Future<void> saveGpsUiConfig(
-    String worldKey,
-    Map<String, dynamic> config,
-  ) => _updateSection(ansiSection('gps:$worldKey'), {
-    'gpsUiConfig': jsonEncode(config),
-  }, reportFailure: true);
+  Future<void> saveGpsUiConfig(String worldKey, Map<String, dynamic> config) =>
+      _updateSection(ansiSection('gps:$worldKey'), {
+        'gpsUiConfig': jsonEncode(config),
+      }, reportFailure: true);
 
   String ansiSection(String scope) =>
       'ansi_${sha256.convert(utf8.encode(scope))}';
@@ -291,6 +302,76 @@ extension AnsiPreferences on ClientPreferences {
 
 class AnsiAdapterStorage {
   const AnsiAdapterStorage();
+
+  Future<String?> realmBinding(CustomRealm realm, AnsiAdapterPackage adapter) {
+    _checkRealm(realm, adapter);
+    final prefs = ClientPreferences.instance;
+    return prefs.loadAnsiAdapterBinding(prefs._realmScope(realm));
+  }
+
+  void _checkRealm(CustomRealm realm, AnsiAdapterPackage adapter) {
+    if (realm.mode != 'ansi' ||
+        realm.webSocket ||
+        !adapter.profiles.contains(realm.profile)) {
+      throw const FormatException('请选择适配包支持的 ANSI 文字区服');
+    }
+    if (realm.host.trim().isEmpty || realm.port < 1 || realm.port > 65535) {
+      throw const FormatException('请填写有效的主机和端口');
+    }
+    if (adapter.connection != null &&
+        !adapter.declaresEndpoint(realm.host, realm.port)) {
+      throw const FormatException('主机或端口与适配包声明不符，请核对或移除待绑定的适配包');
+    }
+  }
+
+  // 区服页只绑定规则，工作台读取包内默认菜单并优先使用已保存的分类。
+  Future<void> bindRealm(
+    CustomRealm realm,
+    String source, {
+    required bool autoLogin,
+    required String? expectedBinding,
+    required Map<String, String> expectedProfiles,
+  }) async {
+    final adapter = AnsiAdapterPackage.decode(source);
+    _checkRealm(realm, adapter);
+    final prefs = ClientPreferences.instance;
+    final section = prefs.ansiSection(prefs._realmScope(realm));
+    final digest = await _store(source);
+    final previous = {
+      'adapterBinding': expectedBinding ?? '',
+      'adapterAutoLogin': await prefs._load(
+        'adapterAutoLogin',
+        '',
+        section: section,
+      ),
+    };
+    final next = {'adapterBinding': digest, 'adapterAutoLogin': '$autoLogin'};
+    final profiles = await prefs.savedConnectionProfiles();
+    final shared = profiles.where(
+      (p) => CustomRealm.fromProfile(p).key == realm.key,
+    );
+    if (shared.length != expectedProfiles.length ||
+        shared.any((p) => expectedProfiles[p.key] != p.profile)) {
+      throw const FormatException('区服账号已变化，请返回列表重新选择区服。');
+    }
+    await prefs._updateSection(
+      section,
+      next,
+      expected: previous,
+      reportFailure: true,
+    );
+    try {
+      await prefs.saveRealm(realm);
+    } catch (_) {
+      await prefs._updateSection(
+        section,
+        previous,
+        expected: next,
+        reportFailure: true,
+      );
+      rethrow;
+    }
+  }
 
   Future<AnsiAdapterPackage?> load(String scope, String profile) async {
     final prefs = ClientPreferences.instance;
@@ -349,6 +430,17 @@ class AnsiAdapterStorage {
           ),
       previous: previous,
     );
+    final digest = await _store(source);
+    await prefs.saveAnsiAdapterConfiguration(
+      scope,
+      digest,
+      merged,
+      expected: {'groups': baseline, 'adapterBinding': binding ?? ''},
+    );
+    return adapter;
+  }
+
+  Future<String> _store(String source) async {
     final digest = sha256.convert(utf8.encode(source)).toString();
     final directory = await ClientPreferences.instance.ansiAdapterDirectory;
     await directory.create(recursive: true);
@@ -368,13 +460,7 @@ class AnsiAdapterStorage {
         if (await temporary.exists()) await temporary.delete();
       }
     }
-    await prefs.saveAnsiAdapterConfiguration(
-      scope,
-      digest,
-      merged,
-      expected: {'groups': baseline, 'adapterBinding': binding ?? ''},
-    );
-    return adapter;
+    return digest;
   }
 
   Future<void> uninstall(String scope) =>

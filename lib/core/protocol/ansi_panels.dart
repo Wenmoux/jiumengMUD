@@ -736,7 +736,7 @@ class AnsiPanels {
           panelPart: person != null && characterInspection
               ? PanelPart.secondaryActions
               : PanelPart.primaryActions,
-          columns: 4,
+          columns: type == AnsiPanelType.skills ? 2 : 4,
           actions: actions,
         ),
       if (command == 'skills')

@@ -1,4 +1,4 @@
-// [INPUT]: 主动 hp/score 查询期间的 ANSI 状态行。
+// [INPUT]: 本人 hp/score 状态行与通过适配包校验的本人属性字段。
 // [OUTPUT]: 本人属性、等级和称号，保留负值、零值和中文道行原文。
 // [POS]: 只采集本人查询。武学归为经验，缺项用已返回状态补足。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -93,17 +93,29 @@ class AnsiStatusObserver {
         '头衔' => '称号',
         _ => name,
       };
-      final pair = value.replaceAll(',', '').split('/');
-      _values[name] = CharacterValue(
-        name,
-        value,
-        '',
-        null,
-        current: num.tryParse(pair.first),
-        maximum: pair.length > 1 ? num.tryParse(pair[1].trim()) : null,
-      );
-      if (name == '气血') hpRevision++;
+      _update(name, value);
     }
+  }
+
+  void updateFields(Map<String, String> fields) => fields.forEach(_update);
+
+  void _update(String name, String value) {
+    if (value.trim().isEmpty) return;
+    final pair = value.replaceAll(',', '').split('/');
+    num? number(String text) {
+      final result = num.tryParse(text.trim());
+      return result != null && result.isFinite ? result : null;
+    }
+
+    _values[name] = CharacterValue(
+      name,
+      value,
+      '',
+      null,
+      current: number(pair.first),
+      maximum: pair.length == 2 ? number(pair.last) : null,
+    );
+    if (name == '气血') hpRevision++;
   }
 
   void clear() {

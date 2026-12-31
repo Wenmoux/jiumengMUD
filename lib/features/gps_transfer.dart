@@ -21,7 +21,7 @@ import 'jianghu_ui.dart';
 
 const _types = [
   XTypeGroup(
-    label: '旧梦地图包',
+    label: '旧梦泥巴地图包',
     extensions: ['json', 'gz'],
     mimeTypes: ['application/json', 'text/plain', 'application/octet-stream'],
   ),
@@ -391,7 +391,7 @@ class _TransferState extends State<_Transfer> {
       copy ? '确认复制' : '确认导出',
     );
     if (!confirmed || !mounted) return;
-    final name = compressed ? 'jiumeng-map.json.gz' : 'jiumeng-map.json';
+    final name = compressed ? '旧梦泥巴-地图.json.gz' : '旧梦泥巴-地图.json';
     final text = compressed ? null : await encodeGpsMapPackageJson(current);
     final bytes = compressed
         ? await encodeGpsMapPackageGzip(current)

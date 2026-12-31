@@ -1,5 +1,5 @@
 // [INPUT]: ANSI 适配包 JSON、Telnet 档案表、既有菜单、参数与有界正则契约。
-// [OUTPUT]: 频道归属、适配菜单、声明结束串、命令桶索引和冻结的路由匹配。
+// [OUTPUT]: 可选连接预设、声明端点匹配、频道归属、适配菜单、结束串和命令路由。
 // [POS]: ANSI 规则编译入口；不读取线路、不保存配置、不执行游戏命令。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -8,11 +8,12 @@ import 'dart:convert';
 import 'ansi_commands.dart';
 import 'catalog.dart';
 import 'message_regex.dart';
-import 'models.dart' show ChatCategory;
+import 'models.dart' show ChatCategory, GameAction;
 import 'protocol/ansi_chat.dart';
 import 'protocol/ansi_profile.dart';
 
 part 'ansi_adapter_validation.dart';
+part 'ansi_line_rules.dart';
 
 const maxAnsiAdapterBytes = 4 * 1024 * 1024;
 final _recordEndSgr = RegExp(r'\x1b\[[0-9;]*m');
@@ -139,6 +140,7 @@ class AnsiAdapterRule {
   String get id => spec['id'] as String;
   String get family => spec['family'] as String;
   bool get panel => spec['mode'] == 'panel';
+  bool get builtin => spec['mode'] == 'builtin';
   bool get attachment => spec['attachment'] != null;
   String? get refreshCommand => spec['refreshCommand'] as String?;
   String get title =>
@@ -202,14 +204,25 @@ class AnsiAdapterMatch {
   String get wireCommand => rule.wireCommand(command, captures);
 }
 
+typedef AnsiAdapterConnection = ({
+  String? name,
+  String host,
+  int port,
+  String protocol,
+  String encoding,
+  String lineEnding,
+  bool autoLogin,
+});
+
 class AnsiAdapterPackage {
   AnsiAdapterPackage._(
     this.json,
+    this.connection,
     this.menus,
     this.parsers,
     this.rules,
     this.channels,
-  ) {
+  ) : lines = AnsiLineRules(json) {
     for (final rule in rules) {
       if (rule.refreshCommand != null)
         refresh[rule.family] = rule.refreshCommand!;
@@ -230,6 +243,8 @@ class AnsiAdapterPackage {
     }
   }
   final Map<String, dynamic> json;
+  final AnsiAdapterConnection? connection;
+  final AnsiLineRules lines;
   final Map<String, ChatCategory?> channels;
   final List<AnsiCommandGroup> menus;
   final Map<String, Map<String, dynamic>> parsers;
@@ -245,6 +260,13 @@ class AnsiAdapterPackage {
   String? get recordEnd => json['recordEnd'] as String?;
   String? get recordEndText => recordEnd?.replaceAll(_recordEndSgr, '');
   List<String> get profiles => List<String>.from(json['scope']['profiles']);
+
+  bool declaresEndpoint(String host, int port) {
+    final preset = connection;
+    return preset != null &&
+        preset.host.toLowerCase() == host.trim().toLowerCase() &&
+        preset.port == port;
+  }
 
   List<AnsiCommandGroup> mergeMenus(
     List<AnsiCommandGroup> existing, {
@@ -342,6 +364,18 @@ class AnsiAdapterPackage {
       'rules',
       'recordEnd',
       'channels',
+      'statusFields',
+      'gpsWorldKey',
+      'metadata',
+      'connectCommands',
+      'login',
+      'room',
+      'roomEntities',
+      'person',
+      'object',
+      'serverCommands',
+      'chatChannels',
+      'panels',
     }, '适配包');
     if (utf8.encode(jsonEncode(p)).length > maxAnsiAdapterBytes ||
         p['format'] != 'jiumeng-ansi-adapter' ||
@@ -352,8 +386,44 @@ class AnsiAdapterPackage {
     _id(p['id'], '适配包 id');
     adapterString(p['name'], '适配包 name', limit: 128);
     _positive(p['version'], '适配包 version', 2147483647);
-    if (p['connection'] != null) _connection(p['connection']);
+    final connection = p['connection'] == null
+        ? null
+        : _connection(p['connection']);
     if (p.containsKey('recordEnd')) _checkRecordEnd(p['recordEnd']);
+    if (p.containsKey('statusFields')) {
+      final slots = adapterList(p['statusFields'], 'statusFields', 7);
+      if (slots.length != 7 || slots.toSet().length != 7) {
+        throw const FormatException('statusFields 须包含昵称旁字段和六个不同属性');
+      }
+      for (final name in slots) {
+        adapterString(name, 'statusFields 字段名', limit: 24);
+      }
+    }
+    if (p.containsKey('gpsWorldKey')) {
+      adapterString(p['gpsWorldKey'], 'gpsWorldKey', limit: 256);
+    }
+    if (p.containsKey('metadata') && p['metadata'] is! Map) {
+      throw const FormatException('metadata 须为对象');
+    }
+    if (p.containsKey('panels')) {
+      final panels = adapterObject(p['panels'], {'unmatched'}, 'panels');
+      _choice(panels['unmatched'], {'text', 'builtin'}, 'panels.unmatched');
+    }
+    if (p.containsKey('connectCommands')) {
+      for (final order in adapterList(
+        p['connectCommands'],
+        'connectCommands',
+        16,
+      )) {
+        final text = adapterString(order, '连接指令', limit: 256);
+        if (text.trim() != text ||
+            text.startsWith('_') ||
+            text.contains(';') ||
+            hasAnsiCommandMacro(text)) {
+          throw const FormatException('连接指令须为单条游戏命令');
+        }
+      }
+    }
     final scope = adapterObject(p['scope'], {'mode', 'profiles'}, 'scope');
     if (scope['mode'] != 'ansi') throw const FormatException('适配包只支持 ANSI');
     final profiles = adapterList(
@@ -432,6 +502,7 @@ class AnsiAdapterPackage {
     }
     return AnsiAdapterPackage._(
       _freeze(p),
+      connection,
       menus,
       Map.unmodifiable(parsers),
       List.unmodifiable(rules),

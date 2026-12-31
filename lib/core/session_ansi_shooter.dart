@@ -185,8 +185,8 @@ extension GameSessionAnsiShooter on GameSession {
         if (robot.logs.isEmpty) '暂无日志，启动后显示战斗与击杀进度。',
         ...robot.logs,
         '',
-        '按原版规则自动操作；通关冷却30分钟。',
-        '角色奖励只提交原版结算指令，到账以服务器为准。',
+        '按当前规则自动操作；通关冷却30分钟。',
+        '角色奖励只提交当前结算指令，到账以服务器为准。',
         if (binding.sender.logs.isNotEmpty) ...[
           '',
           '结算队列日志（不代表奖励到账）',

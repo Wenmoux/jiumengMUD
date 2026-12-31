@@ -21,9 +21,10 @@ extension GameSessionGps on GameSession {
             endpoint.isEmpty ||
             connectionAccount.trim().isEmpty
         ? 'demo'
-        : _officialFengyun
-        ? 'fengyun2026.top:ansi:utf8'
-        : '$protocolId:${ansiProfile.name}:$endpoint:$connectionPort';
+        : _effectiveAnsiAdapter?.json['gpsWorldKey'] as String? ??
+              (_officialFengyun
+                  ? 'fengyun2026.top:ansi:utf8'
+                  : '$protocolId:${ansiProfile.name}:$endpoint:$connectionPort');
     final controller = _gps = GpsController(
       worldKey: key,
       storage: MapStorage(
@@ -98,6 +99,15 @@ extension GameSessionGps on GameSession {
     }
   }
 
+  bool isRoomPerson(GameAction object) {
+    final scene = _evennia;
+    if (scene != null) return !scene.itemKeys.contains(object.key);
+    if (isAnsi && _ansiRoom.items.contains(object.key)) return false;
+    return isAnsi && _ansiRoom.actors.contains(object.key) ||
+        vitalsFor(object.key) != null ||
+        !AnsiItems.hasQuantity(visibleText(object.label).trim());
+  }
+
   void _gpsScene() {
     final target = _gps;
     if (target == null || !canSend || ansiLoginPending || room.isEmpty) return;
@@ -111,12 +121,7 @@ extension GameSessionGps on GameSession {
       if (name.isEmpty || name.length > 256 || object.key.length > 256)
         continue;
       final entry = GpsEntry(name: name, id: object.key);
-      final person = scene != null
-          ? !scene.itemKeys.contains(object.key)
-          : isAnsi && _ansiRoom.actors.contains(object.key) ||
-              vitalsFor(object.key) != null ||
-              !AnsiItems.hasQuantity(name);
-      if (person) {
+      if (isRoomPerson(object)) {
         people.add(entry);
       } else {
         items.add(entry);

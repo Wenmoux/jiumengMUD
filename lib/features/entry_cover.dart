@@ -27,7 +27,7 @@ class _InkCover extends StatelessWidget {
         InkSeal('旧梦', size: wide ? 46 : 30),
         Flexible(
           child: Text(
-            '旧梦江湖',
+            '旧梦泥巴',
             style: TextStyle(
               color: dark ? gold : Jianghu.ink(context),
               fontSize: wide ? 48 : 26,

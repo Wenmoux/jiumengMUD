@@ -40,7 +40,8 @@ String defaultConnectionDisplayName(String name, String profile, String host) {
   final trimmed = name.trim();
   if (trimmed.isNotEmpty) return trimmed;
   if (profile == AnsiProfile.fengyun.name) return AnsiProfile.fengyun.label;
-  if (profile == AnsiProfile.fantatopia.name) return AnsiProfile.fantatopia.label;
+  if (profile == AnsiProfile.fantatopia.name)
+    return AnsiProfile.fantatopia.label;
   final lowerHost = host.trim().toLowerCase();
   if (profile == 'pkuxkx' || lowerHost.contains('pkuxkx')) return '北大侠客行';
   if (profile == 'xianlv') return '仙侣区服';
@@ -193,7 +194,8 @@ extension ConnectionPreferences on ClientPreferences {
     dynamic raw, {
     required String? lastHashKey,
   }) {
-    if (raw is! Map<String, dynamic> || !validProfileTransport(raw)) return null;
+    if (raw is! Map<String, dynamic> || !validProfileTransport(raw))
+      return null;
     if (raw case {
       'host': final String host,
       'account': final String account,
@@ -215,7 +217,8 @@ extension ConnectionPreferences on ClientPreferences {
       final profile = AnsiProfile.ids.contains(raw['profile'])
           ? raw['profile'] as String
           : 'xianlv';
-      final encoding = {'auto', 'gbk', 'utf8'}.contains(raw['encoding'])
+      final encoding =
+          {'auto', 'gbk', 'utf8', 'latin1'}.contains(raw['encoding'])
           ? raw['encoding'] as String
           : 'auto';
       final lineEnding = {'\r\n', '\n', '\r'}.contains(raw['lineEnding'])
@@ -404,7 +407,7 @@ extension ConnectionPreferences on ClientPreferences {
         RegExp(r'[\x00-\x1f]').hasMatch(host) ||
         RegExp(r'[\x00-\x1f]').hasMatch(account) ||
         !{'zj', 'ansi'}.contains(mode) ||
-        !{'auto', 'gbk', 'utf8'}.contains(encoding) ||
+        !{'auto', 'gbk', 'utf8', 'latin1'}.contains(encoding) ||
         !AnsiProfile.ids.contains(profile) ||
         !validProfileTransport(config) ||
         !{'\r\n', '\n', '\r'}.contains(lineEnding) ||

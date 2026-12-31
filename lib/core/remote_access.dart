@@ -1,6 +1,6 @@
-// [INPUT]: 旧梦 ClientSessions、GameSession、房间状态和远程命令。
-// [OUTPUT]: 随机本地端口的令牌保护网页端，共享桌面端会话。
-// [POS]: 远程访问边界，不负责协议解析，不复制会话状态。
+// [INPUT]: ClientSessions、GameSession、GpsAtlas、cloudflared 与令牌授权请求。
+// [OUTPUT]: 回环服务、可选 Quick Tunnel、会话摘要、单会话快照与手输命令。
+// [POS]: 桌面会话的网页入口。服务持有隧道子进程，每条连接独立选择会话。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import 'dart:async';
@@ -8,223 +8,682 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'ansi_commands.dart' show containsRobotMenuCommand, hasAnsiCommandMacro;
 import 'client_sessions.dart';
+import 'gps_atlas.dart';
 import 'models.dart';
 import 'session.dart';
 
-class RemoteAccessService {
-  RemoteAccessService(this.sessions) {
-    sessions.addListener(_syncSessions);
-    _syncSessions();
+class _QuickTunnel {
+  static final _address = RegExp(
+    r'https://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.trycloudflare\.com/?(?=[\s|"]|$)',
+  );
+  final origin = Completer<Uri?>();
+  late final Future<Uri> ready;
+  Uri? url;
+  Future<Process>? spawning;
+  void drain(Stream<List<int>> output) {
+    void readLine(String line) {
+      if (origin.isCompleted) return;
+      final match = _address.firstMatch(line);
+      if (match != null) origin.complete(Uri.parse(match[0]!));
+    }
+
+    output
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter())
+        .listen(
+          readLine,
+          onError: (Object _) {
+            if (!origin.isCompleted) origin.complete(null);
+          },
+        );
   }
+
+  Future<void> close() async {
+    if (!origin.isCompleted) origin.complete(null);
+    final pending = spawning;
+    if (pending == null) return;
+    try {
+      final process = await pending.timeout(const Duration(seconds: 2));
+      process.kill();
+      await process.exitCode.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () {
+          process.kill(ProcessSignal.sigkill);
+          return process.exitCode;
+        },
+      );
+    } on TimeoutException {
+      unawaited(
+        pending.then((process) => process.kill(), onError: (Object _) {}),
+      );
+    } on ProcessException {
+      // 启动异常由 ready 传给调用方。
+    }
+  }
+}
+
+class RemoteAccessService {
+  RemoteAccessService(this.sessions);
 
   final ClientSessions sessions;
   HttpServer? _server;
-  final _clients = <WebSocket>{};
-  final _sessionListeners = <GameSession, void Function()>{};
   String? _token;
-  bool _broadcastScheduled = false;
+  bool _disposed = false;
+  int _generation = 0;
+  Future<void>? _opening;
+  Future<void> _closing = Future.value();
+  _QuickTunnel? _tunnel;
+  Future<void> _tunnelClosing = Future.value();
+  void Function()? onTunnelChanged;
+  Uri? get tunnelUrl => _tunnel?.url;
+
+  final _clients = <WebSocket, String>{};
+  final _sending = Set<GameSession>.identity();
+  final _tunnelSockets = <WebSocket>{};
+  final _byId = <String, GameSession>{};
+  final _listeners = Map<GameSession, void Function()>.identity();
+  final _ids = Expando<String>();
+  int _nextId = 0;
+  final _dirty = <String>{};
+  bool _listChanged = false;
+  Timer? _broadcastTimer;
 
   bool get running => _server != null;
   int? get port => _server?.port;
   String? get token => _token;
 
   Uri? get url {
-    final port = this.port;
-    final token = _token;
-    if (port == null || token == null) return null;
+    if (!running) return null;
+    final port = this.port!;
     return Uri(
       scheme: 'http',
       host: '127.0.0.1',
       port: port,
-      queryParameters: {'token': token},
+      queryParameters: {'token': _token!},
     );
   }
 
-  Future<void> start() async {
-    if (running) return;
-    final token = _newToken();
-    final server = await HttpServer.bind(
-      InternetAddress.loopbackIPv4,
-      0,
-      shared: false,
+  /// 返回带当前令牌的公网地址。隧道启动失败时抛出异常，本地地址由 url 提供。
+  Future<Uri> startTunnel() {
+    if (_disposed) return Future.error(StateError('远程服务已释放'));
+    final active = _tunnel;
+    if (active != null) return active.ready;
+    final tunnel = _tunnel = _QuickTunnel();
+    return tunnel.ready = _startTunnel(tunnel);
+  }
+
+  Future<Uri> _startTunnel(_QuickTunnel tunnel) async {
+    try {
+      await start();
+      await _tunnelClosing;
+      final local = url;
+      if (_tunnel != tunnel || local == null) throw StateError('隧道启动已取消');
+      final binary = Platform.isWindows ? 'cloudflared.exe' : 'cloudflared';
+      final args = ['tunnel', '--no-autoupdate', '--loglevel', 'info'];
+      tunnel.spawning = Process.start(binary, [...args, '--url', local.origin]);
+      final process = await tunnel.spawning!;
+      tunnel.drain(process.stdout);
+      tunnel.drain(process.stderr);
+      unawaited(
+        process.exitCode.then((_) {
+          if (_tunnel != tunnel) return;
+          if (!tunnel.origin.isCompleted) tunnel.origin.complete(null);
+          tunnel.spawning = null;
+          unawaited(stopTunnel());
+        }),
+      );
+      final origin = await tunnel.origin.future.timeout(
+        const Duration(seconds: 30),
+      );
+      if (_tunnel != tunnel || origin == null) {
+        throw StateError('隧道已停止或启动失败');
+      }
+      final remote = tunnel.url = origin.replace(
+        queryParameters: local.queryParameters,
+      );
+      onTunnelChanged?.call();
+      return remote;
+    } catch (_) {
+      if (_tunnel == tunnel) await stopTunnel();
+      rethrow;
+    }
+  }
+
+  Future<void> stopTunnel() {
+    final tunnel = _tunnel;
+    if (tunnel == null) return _tunnelClosing;
+    _tunnel = null;
+    final sockets = _tunnelSockets.toList();
+    final closing = _tunnelClosing = Future.wait<void>([
+      _tunnelClosing,
+      tunnel.close(),
+      for (final socket in sockets) _close(socket),
+    ]).then<void>((_) {});
+    scheduleMicrotask(() => onTunnelChanged?.call());
+    return closing;
+  }
+
+  Future<void> start() {
+    if (_disposed) return Future.error(StateError('远程服务已释放'));
+    if (running) return Future.value();
+    final generation = _generation;
+    return _opening ??= _bind(generation).whenComplete(() {
+      if (_generation == generation) _opening = null;
+    });
+  }
+
+  Future<void> _bind(int generation) async {
+    await _closing;
+    if (_generation != generation) return;
+    final random = Random.secure();
+    final token = base64UrlEncode(
+      List.generate(24, (_) => random.nextInt(256)),
     );
-    _token = token;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    if (_generation != generation) {
+      await server.close(force: true);
+      return;
+    }
     _server = server;
-    server.listen(_handleRequest, onError: (_) {});
+    _token = token;
+    sessions.addListener(_syncSessions);
+    _syncSessions();
+    server.listen(
+      (request) => _handleRequest(server, request),
+      onError: (Object _) {
+        if (identical(server, _server)) unawaited(stop());
+      },
+      onDone: () {
+        if (identical(server, _server)) unawaited(stop());
+      },
+    );
   }
 
-  Future<void> stop() async {
+  Future<void> stop() {
+    final pending = _opening;
     final server = _server;
+    if (pending == null && server == null && _tunnel == null) return _closing;
+    // 在第一个异步关闭操作前撤销授权，迟到的绑定和升级均失效。
+    _generation++;
+    _opening = null;
     _server = null;
     _token = null;
-    for (final client in _clients.toList()) {
-      await client.close(WebSocketStatus.goingAway, 'remote service stopped');
-    }
-    _clients.clear();
-    await server?.close(force: true);
-  }
-
-  Future<void> dispose() async {
-    sessions.removeListener(_syncSessions);
-    for (final entry in _sessionListeners.entries) {
+    _broadcastTimer?.cancel();
+    _broadcastTimer = null;
+    _dirty.clear();
+    _listChanged = false;
+    if (server != null) sessions.removeListener(_syncSessions);
+    for (final entry in _listeners.entries) {
       entry.key.removeListener(entry.value);
     }
-    _sessionListeners.clear();
-    await stop();
+    _listeners.clear();
+    _byId.clear();
+    _sessionList = null;
+    _links = Expando();
+    final tunnelClosing = stopTunnel();
+    final sockets = _clients.keys.toList();
+    _clients.clear();
+    return _closing = Future.wait<void>([
+      tunnelClosing,
+      if (pending != null) pending.catchError((Object _) {}),
+      if (server != null) server.close(force: true).then<void>((_) {}),
+      for (final socket in sockets) _close(socket),
+    ]).then<void>((_) {});
+  }
+
+  Future<void> dispose() {
+    _disposed = true;
+    onTunnelChanged = null;
+    return stop();
+  }
+
+  Future<void> _close(WebSocket socket) async {
+    _tunnelSockets.remove(socket);
+    _clients.remove(socket);
+    try {
+      await socket
+          .close(WebSocketStatus.goingAway)
+          .timeout(const Duration(seconds: 2));
+    } on StateError {
+      // 写入端已关闭。
+    } on IOException {
+      // 对端已断开。
+    } on TimeoutException {
+      // WebSocket 继续执行自身的关闭超时。
+    }
   }
 
   void _syncSessions() {
-    final current = sessions.all.toSet();
-    for (final session in _sessionListeners.keys.toList()) {
-      if (current.contains(session)) continue;
-      final listener = _sessionListeners.remove(session);
-      if (listener != null) session.removeListener(listener);
-    }
-    for (final session in sessions.all) {
-      if (_sessionListeners.containsKey(session)) continue;
-      void changed() => _scheduleBroadcast();
-      _sessionListeners[session] = changed;
+    final current = sessions.all;
+    // 每条连接各自选择角色，只有名册变化才需要调整监听。
+    if (identical(current, _sessionList)) return;
+    _sessionList = current;
+    final live = Set<GameSession>.identity()..addAll(current);
+    _byId.removeWhere((id, session) {
+      if (live.contains(session)) return false;
+      session.removeListener(_listeners.remove(session)!);
+      return true;
+    });
+    for (final session in current) {
+      if (_listeners.containsKey(session)) continue;
+      final id = _ids[session] ??= 's${++_nextId}';
+      _byId[id] = session;
+      (String, SessionPhase, bool) summary() =>
+          (session.connectionAccount, session.phase, session.canSend);
+      var previous = summary();
+      void changed() {
+        final next = summary();
+        final changedSummary = next != previous;
+        previous = next;
+        if (_clients.isEmpty) return;
+        if (changedSummary) _listChanged = true;
+        _dirty.add(id);
+        _scheduleBroadcast();
+      }
+
+      _listeners[session] = changed;
       session.addListener(changed);
+    }
+    if (_clients.isNotEmpty) {
+      _listChanged = true;
+      _scheduleBroadcast();
     }
   }
 
   void _scheduleBroadcast() {
-    if (_clients.isEmpty || _broadcastScheduled) return;
-    _broadcastScheduled = true;
-    scheduleMicrotask(() {
-      _broadcastScheduled = false;
-      if (_clients.isNotEmpty) _broadcast();
-    });
+    _broadcastTimer ??= Timer(const Duration(milliseconds: 50), _broadcast);
   }
 
-  Future<void> _handleRequest(HttpRequest request) async {
-    final supplied = request.uri.queryParameters['token'];
-    if (supplied != _token) {
-      request.response
-        ..statusCode = HttpStatus.unauthorized
-        ..headers.contentType = ContentType.text
-        ..write('unauthorized');
-      await request.response.close();
-      return;
+  String get _defaultId => _ids[sessions.selected]!;
+
+  void _broadcast() {
+    _broadcastTimer = null;
+    final encoded = <String, String>{};
+    for (final socket in _clients.keys.toList()) {
+      var id = _clients[socket]!;
+      if (!_byId.containsKey(id)) {
+        id = _defaultId;
+        _clients[socket] = id;
+      }
+      if (!_listChanged && !_dirty.contains(id)) continue;
+      _send(socket, encoded.putIfAbsent(id, () => _snapshot(id)));
     }
-    if (WebSocketTransformer.isUpgradeRequest(request)) {
-      final socket = await WebSocketTransformer.upgrade(request);
-      _attach(socket);
-      return;
+    _dirty.clear();
+    _listChanged = false;
+  }
+
+  Future<void> _handleRequest(HttpServer server, HttpRequest request) async {
+    final response = request.response;
+    try {
+      response.headers
+        ..set(HttpHeaders.cacheControlHeader, 'no-store')
+        ..set('Referrer-Policy', 'no-referrer')
+        ..set('X-Frame-Options', 'DENY');
+      final token = _token;
+      final query = request.uri.queryParametersAll;
+      final path = request.uri.path.isEmpty ? '/' : request.uri.path;
+      final host = request.headers[HttpHeaders.hostHeader]?.singleOrNull;
+      final tunnel = _tunnel;
+      final remote = tunnel?.url;
+      final publicHost =
+          remote != null &&
+          (host == remote.authority || host == '${remote.host}:443');
+      if (!identical(server, _server) ||
+          token == null ||
+          query['token']?.singleOrNull != token) {
+        response.statusCode = HttpStatus.unauthorized;
+      } else if (host == null ||
+          (!publicHost &&
+              host != url?.authority &&
+              host != 'localhost:$port')) {
+        response.statusCode = HttpStatus.forbidden;
+      } else if (WebSocketTransformer.isUpgradeRequest(request)) {
+        final origins = request.headers['origin'];
+        final origin = origins?.singleOrNull;
+        // cloudflared 可保留公网 Host，也可将它改写为回环地址。
+        final viaTunnel =
+            publicHost || (remote != null && origin == remote.origin);
+        final expected = viaTunnel ? remote.origin : 'http://$host';
+        if (origins != null && origin != expected) {
+          response.statusCode = HttpStatus.forbidden;
+        } else {
+          final socket = await WebSocketTransformer.upgrade(
+            request,
+            maxPayloadLength: 65536,
+          );
+          if (!identical(server, _server) ||
+              _token != token ||
+              (viaTunnel && tunnel != _tunnel)) {
+            await _close(socket);
+          } else {
+            if (viaTunnel) _tunnelSockets.add(socket);
+            _attach(socket);
+          }
+          return;
+        }
+      } else if (path == '/' || path == '/index.html') {
+        response
+          ..headers.contentType = ContentType.html
+          ..write(_page);
+      } else if (path == '/health') {
+        response
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({'ok': true, 'port': port}));
+      } else if (path == '/snapshot') {
+        final id = query['sessionId']?.singleOrNull ?? _defaultId;
+        response.headers.contentType = ContentType.json;
+        if (_byId.containsKey(id)) {
+          response.write(_snapshot(id));
+        } else {
+          response.statusCode = HttpStatus.notFound;
+          response.write(_error('unknown_session'));
+        }
+      } else {
+        response.statusCode = HttpStatus.notFound;
+      }
+      await response.close();
+    } on StateError {
+      // 停止时 HTTP 服务会强制关闭未完成的响应。
+    } on IOException {
+      // 连接在 HTTP 响应或升级期间断开。
+    } on FormatException {
+      response.statusCode = HttpStatus.badRequest;
+      await response.close();
     }
-    final path = request.uri.path.isEmpty ? '/' : request.uri.path;
-    if (path == '/' || path == '/index.html') {
-      request.response
-        ..headers.contentType = ContentType.html
-        ..headers.set(HttpHeaders.cacheControlHeader, 'no-store')
-        ..write(_page());
-    } else if (path == '/health') {
-      request.response
-        ..headers.contentType = ContentType.json
-        ..write(jsonEncode({'ok': true, 'port': port}));
-    } else if (path == '/snapshot') {
-      request.response
-        ..headers.contentType = ContentType.json
-        ..headers.set(HttpHeaders.cacheControlHeader, 'no-store')
-        ..write(jsonEncode(_snapshotBundle()));
-    } else {
-      request.response.statusCode = HttpStatus.notFound;
-    }
-    await request.response.close();
   }
 
   void _attach(WebSocket socket) {
-    _clients.add(socket);
-    var selected = 0;
-    socket.add(jsonEncode({'type': 'snapshot', ..._snapshotBundle()}));
+    final id = _defaultId;
+    _clients[socket] = id;
+    socket.pingInterval = const Duration(seconds: 30);
     socket.listen(
-      (message) async {
-        if (message is! String) return;
+      (message) {
+        if (!_clients.containsKey(socket)) return;
         try {
-          final raw = jsonDecode(message);
-          if (raw is! Map) return;
-          final type = raw['type'];
-          if (type == 'select') {
-            selected =
-                _int(raw['session'])?.clamp(0, sessions.all.length - 1) ?? 0;
-            socket.add(
-              jsonEncode({'type': 'snapshot', ..._snapshot(selected)}),
-            );
-          } else if (type == 'command' && raw['command'] is String) {
-            final index = _int(raw['session']) ?? selected;
-            if (index < 0 || index >= sessions.all.length) return;
-            selected = index;
-            sessions.all[index].sendTyped(raw['command'] as String);
-          }
-        } on Object {
-          socket.add(
-            jsonEncode({'type': 'error', 'message': 'invalid request'}),
+          unawaited(
+            _receive(socket, message is String ? jsonDecode(message) : null),
           );
+        } on FormatException {
+          _send(socket, _error('invalid_request'));
         }
       },
-      onDone: () => _clients.remove(socket),
-      onError: (_) => _clients.remove(socket),
+      onDone: () {
+        _clients.remove(socket);
+        _tunnelSockets.remove(socket);
+      },
+      onError: (Object _) => unawaited(_close(socket)),
       cancelOnError: true,
     );
+    _send(socket, _snapshot(id));
   }
 
-  void _broadcast() {
-    if (_clients.isEmpty) return;
-    final payload = jsonEncode({'type': 'snapshot', ..._snapshotBundle()});
-    for (final client in _clients.toList()) {
-      try {
-        client.add(payload);
-      } on Object {
-        _clients.remove(client);
+  String _error(String code) => jsonEncode({'type': 'error', 'message': code});
+
+  static final _sensitive = RegExp(
+    r'密码|口令|password|passphrase',
+    caseSensitive: false,
+  );
+  static final _invalidLine = RegExp(r'[\r\n\x00]');
+  final _panelIds = Expando<int>();
+  int _nextPanelId = 0;
+
+  GameEvent? _prompt(GameSession session) {
+    final panel = session.panel;
+    if (session.ansiLoginPending ||
+        panel == null ||
+        panel.catalogOperation != null)
+      return null;
+    return panel.confirmation != null ||
+            panel.panelPart == PanelPart.inputTemplate
+        ? panel
+        : null;
+  }
+
+  String _inputContext(GameSession session) {
+    final prompt = _prompt(session);
+    return [
+      session.missionGeneration,
+      session.ansiLoginPending,
+      session.ansiLoginSensitive,
+      session.ansiLoginAwaitingEnter,
+      if (prompt != null) _panelIds[prompt] ??= ++_nextPanelId,
+    ].join(':');
+  }
+
+  bool _answer(
+    GameSession session,
+    GameEvent panel,
+    String input, {
+    String? template,
+  }) {
+    final value = input.trim();
+    if (panel.confirmation case final confirmation?) {
+      if (value.toLowerCase() == 'n') {
+        session.dismissPanel();
+        return true;
       }
+      if (confirmation.quantity) {
+        if (!RegExp(r'^[1-9][0-9]*$').hasMatch(value) ||
+            int.tryParse(value) == null) {
+          return false;
+        }
+      } else if (value.toLowerCase() != 'y') {
+        return false;
+      }
+      final amount = confirmation.quantity ? value : confirmation.initial;
+      return session.submitPanel(panel, [
+        for (final order in confirmation.orders)
+          order.replaceAll(r'$N', amount),
+      ]);
+    }
+    final marker = panel.text.indexOf(r'$zj#');
+    final source =
+        template ?? (marker < 0 ? '' : panel.text.substring(marker + 4));
+    final resolved = source.isEmpty
+        ? input
+        : source.contains(r'$txt#')
+        ? source.replaceAll(r'$txt#', input)
+        : '$source $input';
+    return session.submitPanel(panel, [
+      resolved,
+    ], echo: !_sensitive.hasMatch(visibleText(panel.text)));
+  }
+
+  Future<bool> _dispatch(
+    GameSession session,
+    String command,
+    bool action,
+  ) async {
+    if (session.ansiLoginPending)
+      return !action && await session.sendTypedExpanded(command);
+    final prompt = _prompt(session);
+    if (prompt != null) return !action && _answer(session, prompt, command);
+    if (containsRobotMenuCommand(command)) return false;
+    if (session.isMissionCommand(command)) return session.send(command);
+    if (!action) return session.sendTypedExpanded(command);
+    final actions = [
+      ...session.exits,
+      ...session.shortcuts,
+      ...session.objects,
+      for (final event in session.panelOutput) ...event.actions,
+      for (final event in session.panelOutput)
+        for (final item in event.inventory ?? const <InventoryItem>[])
+          ...item.actions,
+    ];
+    if (!actions.any((item) => item.command == command)) return false;
+    if (command.startsWith('_')) return session.send(command);
+    if (command.contains(r'$txt#')) {
+      session.openPanel(
+        GameEvent(
+          EventKind.panel,
+          r'请输入内容$zj#' + command,
+          panelPart: PanelPart.inputTemplate,
+        ),
+      );
+      return true;
+    }
+    if (command.contains(';') || hasAnsiCommandMacro(command))
+      return session.sendTypedExpanded(command);
+    return session.send(command);
+  }
+
+  Future<void> _receive(WebSocket socket, Object? message) async {
+    if (message is! Map<String, dynamic> || message['sessionId'] is! String) {
+      _send(socket, _error('invalid_request'));
+      return;
+    }
+    final id = message['sessionId'] as String;
+    final session = _byId[id];
+    final command = message['command'];
+    final requestId = message['requestId'];
+    String? error;
+    if (session == null) {
+      error = 'unknown_session';
+    } else if (message['type'] == 'select') {
+      _clients[socket] = id;
+      _send(socket, _snapshot(id));
+      return;
+    } else if (message['type'] != 'command' &&
+            message['type'] != 'panelInput' ||
+        command is! String ||
+        command.length > 8192 ||
+        _invalidLine.hasMatch(command) ||
+        message['type'] == 'panelInput' &&
+            (message['value'] is! String ||
+                (message['value'] as String).length > 8192 ||
+                _invalidLine.hasMatch(message['value'] as String)) ||
+        message['type'] == 'command' &&
+            command.trim().isEmpty &&
+            !session.ansiLoginAwaitingEnter &&
+            _prompt(session) == null) {
+      error = 'invalid_request';
+    } else if (_clients[socket] != id ||
+        (requestId != null ||
+                message.containsKey('context') ||
+                session.ansiLoginPending ||
+                _prompt(session) != null) &&
+            message['context'] != _inputContext(session)) {
+      error = 'selection_mismatch';
+    } else if (!session.canSend ||
+        session.ansiLoginPending && message['type'] == 'panelInput' ||
+        !_sending.add(session)) {
+      error = 'command_rejected';
+    } else {
+      try {
+        final prompt = _prompt(session);
+        final accepted = message['type'] == 'panelInput'
+            ? prompt != null &&
+                  _answer(
+                    session,
+                    prompt,
+                    message['value'] as String,
+                    template: command,
+                  )
+            : await _dispatch(session, command, message['action'] == true);
+        if (!accepted) {
+          error = 'command_rejected';
+        }
+      } on Object {
+        error = 'command_rejected';
+      } finally {
+        _sending.remove(session);
+      }
+    }
+    if (!_clients.containsKey(socket)) return;
+    if (requestId is int) {
+      _send(
+        socket,
+        jsonEncode({
+          'type': error == null ? 'accepted' : 'error',
+          'sessionId': id,
+          'requestId': requestId,
+          if (error != null) 'message': error,
+        }),
+      );
+    } else if (error != null) {
+      _send(socket, _error(error));
     }
   }
 
-  Map<String, Object?> _snapshotBundle() => {
+  void _send(WebSocket socket, String payload) {
+    try {
+      socket.add(payload);
+    } on Object {
+      unawaited(_close(socket));
+    }
+  }
+
+  String _snapshot(String id) => jsonEncode({
+    'type': 'snapshot',
     'sessions': [
-      for (final (index, session) in sessions.all.indexed)
-        _snapshot(index, session),
+      for (final entry in _byId.entries)
+        {
+          'id': entry.key,
+          'account': entry.value.connectionAccount,
+          'phase': entry.value.phase.name,
+          'canSend': entry.value.canSend,
+        },
     ],
+    'selectedId': id,
+    'context': _inputContext(_byId[id]!),
+    'session': _detail(id, _byId[id]!),
+  });
+
+  // GpsAtlas 以新实例发布修改。索引随地图回收，按房间读取相邻边。
+  var _links = Expando<Map<String, List<GpsEdge>>>();
+  List<GameSession>? _sessionList;
+
+  Map<String, List<GpsEdge>> _index(GpsAtlas atlas) {
+    final links = <String, List<GpsEdge>>{};
+    for (final edge in atlas.edges.values) {
+      if (edge.status == 'disabled') continue;
+      (links[edge.from] ??= []).add(edge);
+      if (edge.from != edge.to) (links[edge.to] ??= []).add(edge);
+    }
+    return links;
+  }
+
+  Map<String, String> _action(GameAction action) => {
+    'key': action.key,
+    'label': visibleText(action.label),
+    'command': action.command,
   };
 
-  Map<String, Object?> _snapshot(int index, [GameSession? source]) {
-    final session =
-        source ?? (index < sessions.all.length ? sessions.all[index] : null);
-    if (session == null) return {'index': index};
+  Map<String, Object?> _detail(String id, GameSession session) {
     final gps = session.activeGps;
     final gpsCurrentId = gps?.currentId;
-    final gpsRoom = gps == null || gpsCurrentId == null
-        ? null
-        : gps.atlas.rooms[gpsCurrentId];
-    final people = [
-      for (final action in session.objects)
-        if (session.vitalsFor(action.key) != null)
-          {'key': action.key, 'label': visibleText(action.label)},
-    ];
-    final items = [
-      for (final action in session.objects)
-        if (session.vitalsFor(action.key) == null)
-          {'key': action.key, 'label': visibleText(action.label)},
-    ];
+    final gpsRoom = gps?.atlas.rooms[gpsCurrentId];
+    final people = <Map<String, String>>[];
+    final items = <Map<String, String>>[];
+    final objects = <Map<String, String>>[];
+    for (final action in session.objects) {
+      final object = _action(action);
+      objects.add(object);
+      (session.isRoomPerson(action) ? people : items).add(object);
+    }
     final nearby = <Map<String, Object?>>[];
     if (gps != null && gpsCurrentId != null) {
-      for (final edge in gps.atlas.edges.values) {
-        if (edge.from != gpsCurrentId && edge.to != gpsCurrentId) continue;
-        final room = gps.atlas.rooms[
-          edge.from == gpsCurrentId ? edge.to : edge.from
-        ];
+      final atlas = gps.atlas;
+      final links = _links[atlas] ??= _index(atlas);
+      for (final edge in links[gpsCurrentId] ?? const <GpsEdge>[]) {
+        final outgoing = edge.from == gpsCurrentId;
+        final room = atlas.rooms[outgoing ? edge.to : edge.from];
         if (room == null) continue;
         nearby.add({
           'command': edge.command,
+          'outgoing': outgoing,
           'name': room.name,
           'x': room.x,
           'y': room.y,
         });
       }
     }
+    final panel = session.panel;
+    final log = session.terminalLog;
     return {
-      'index': index,
+      'id': id,
       'phase': session.phase.name,
       'account': session.connectionAccount,
       'host': session.connectionAddress,
@@ -233,26 +692,15 @@ class RemoteAccessService {
       'room': visibleText(session.room),
       'description': visibleText(session.description),
       'canSend': session.canSend,
+      'sensitive': session.ansiLoginSensitive,
+      'awaitingEnter': session.ansiLoginAwaitingEnter,
       'status': [
         for (final value in session.primaryPlayerStatus)
           {'name': visibleText(value.name), 'value': visibleText(value.value)},
       ],
-      'exits': [
-        for (final action in session.exits)
-          {
-            'key': action.key,
-            'label': visibleText(action.label),
-            'command': action.command,
-          },
-      ],
-      'objects': [
-        for (final action in session.objects)
-          {
-            'key': action.key,
-            'label': visibleText(action.label),
-            'command': action.command,
-          },
-      ],
+      'exits': session.exits.map(_action).toList(),
+      'shortcuts': session.shortcuts.map(_action).toList(),
+      'objects': objects,
       'people': people,
       'items': items,
       'map': {
@@ -263,67 +711,303 @@ class RemoteAccessService {
         'nearby': nearby,
       },
       'inventory': [
-        for (final event in session.panelOutput)
-          for (final item in event.inventory ?? const <InventoryItem>[])
-            {
-              'name': visibleText(item.name),
-              'count': item.count,
-              'description': visibleText(item.description),
-            },
+        for (final item in session.inventoryItems)
+          {
+            'name': visibleText(item.name),
+            'count': item.count,
+            'description': visibleText(item.description),
+          },
       ],
       'chats': [
-        for (final item in session.chat.reversed.take(100).toList().reversed)
+        for (final item in session.chat.skip(max(0, session.chat.length - 100)))
           {'text': visibleText(item.text), 'category': item.category.name},
       ],
       'log': [
-        for (final event in session.log.reversed.take(200).toList().reversed)
-          {'kind': event.kind.name, 'text': event.text},
+        for (final event in log.skip(max(0, log.length - 200)))
+          {'kind': event.kind.name, 'text': visibleText(event.text)},
       ],
-      'panel': session.panel == null
+      'panel': panel == null
           ? null
           : {
-              'kind': session.panel!.kind.name,
-              'text': session.panel!.text,
+              'kind': panel.kind.name,
+              'part': panel.panelPart?.name,
+              'text': visibleText(panel.text),
+              if (panel.confirmation case final confirmation?)
+                'confirmation': {
+                  'prompt': visibleText(confirmation.prompt),
+                  'quantity': confirmation.quantity,
+                },
               'actions': [
-                for (final action in session.panel!.actions)
-                  {
-                    'label': visibleText(action.label),
-                    'command': action.command,
-                  },
+                for (final event in session.panelOutput)
+                  ...event.actions.map(_action),
+                for (final event in session.panelOutput)
+                  for (final item in event.inventory ?? const <InventoryItem>[])
+                    ...item.actions.map(_action),
               ],
             },
     };
   }
-
-  String _page() => r'''<!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>旧梦远程网页端</title>
-<style>
-body{margin:0;background:#11181b;color:#e7e3d6;font:14px system-ui,"Microsoft YaHei",sans-serif}
-header{padding:10px 14px;border-bottom:1px solid #35454a;display:flex;gap:10px;align-items:center}
-main{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:calc(100vh - 55px)}
-section{padding:10px;overflow:auto}.terminal{white-space:pre-wrap;font-family:Consolas,"Courier New",monospace;line-height:1.45}
-.card{border:1px solid #35454a;border-radius:6px;padding:9px;margin-bottom:8px}.muted{color:#92a19d}
-.mini-map{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:7px}.mini-map span{border:1px solid #536d6a;border-radius:4px;padding:5px;text-align:center;font-size:12px}
-input,button,select{background:#1f2b30;color:#e7e3d6;border:1px solid #536d6a;border-radius:4px;padding:7px}input{width:calc(100% - 80px)}
-</style>
-<header><strong>旧梦远程网页端</strong><select id="sessions"></select><span id="state" class="muted">连接中</span></header>
-<main><section><div id="room" class="card"></div><div id="out" class="terminal"></div><div><input id="cmd" autocomplete="off" placeholder="输入命令"><button id="send">发送</button></div></section><section><div id="map" class="card"></div><div id="status" class="card"></div><div id="people" class="card"></div><div id="items" class="card"></div><div id="inventory" class="card">背包状态由工作台同步</div><div id="chat" class="card"></div></section></main>
-<script>
-const q=new URLSearchParams(location.search), token=q.get('token'), ws=new WebSocket((location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/?token='+encodeURIComponent(token));
-const $=id=>document.getElementById(id), sessions=$('sessions'); let current=0;
-function esc(x){return String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
-function render(bundle){const list=bundle.sessions||[]; sessions.innerHTML=list.map((s,i)=>'<option value="'+i+'">'+esc(s.account||('会话 '+(i+1)))+'</option>').join(''); sessions.value=current; const s=list[current]||{}; $('state').textContent=s.phase||'空闲'; $('room').innerHTML='<b>'+esc(s.room||'未定位')+'</b><br><span class="muted">'+esc(s.description||'')+'</span><br>'+esc((s.exits||[]).map(x=>x.label).join('  ')); const m=s.map||{}; $('map').innerHTML='<b>小地图</b><br><span class="muted">'+esc(m.area||'')+'</span><div class="mini-map">'+(m.nearby||[]).map(x=>'<span>'+esc(x.command)+'<br>'+esc(x.name)+'</span>').join('')+'</div><span class="muted">'+esc(m.status||'')+'</span>'; $('status').innerHTML='<b>属性</b><br>'+(s.status||[]).map(x=>esc(x.name)+' '+esc(x.value)).join('<br>'); $('people').innerHTML='<b>此地人物</b><br>'+(s.people||[]).map(x=>esc(x.label)).join('<br>')||'<b>此地人物</b><br>暂无数据'; $('items').innerHTML='<b>此地物件</b><br>'+(s.items||[]).map(x=>esc(x.label)).join('<br>')||'<b>此地物件</b><br>暂无数据'; $('inventory').innerHTML='<b>背包</b><br>'+(s.inventory||[]).map(x=>esc(x.name)+(x.count==null?'':' ×'+esc(x.count))).join('<br>')||'<b>背包</b><br>暂无数据'; $('chat').innerHTML='<b>聊天</b><br>'+(s.chats||[]).slice(-30).map(x=>esc(x.text)).join('<br>'); $('out').textContent=(s.log||[]).map(x=>x.text).join('\n')+'\n'; $('out').scrollTop=$('out').scrollHeight}
-ws.onopen=()=>{$('state').textContent='已连接';ws.send(JSON.stringify({type:'select',session:current}))}; ws.onclose=()=>{$('state').textContent='已断开'}; ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='snapshot')render(m)}catch(_){}};
-sessions.onchange=()=>{current=Number(sessions.value)||0;ws.send(JSON.stringify({type:'select',session:current}))}; function send(){const v=$('cmd').value.trim();if(!v)return;ws.send(JSON.stringify({type:'command',session:current,command:v}));$('cmd').value=''} $('send').onclick=send;$('cmd').onkeydown=e=>{if(e.key==='Enter')send()};
-</script></html>''';
-
-  String _newToken() {
-    final random = Random.secure();
-    final bytes = List<int>.generate(24, (_) => random.nextInt(256));
-    return base64UrlEncode(bytes).replaceAll('=', '');
-  }
-
-  int? _int(Object? value) =>
-      value is num ? value.toInt() : int.tryParse('$value');
 }
+
+const _page = r'''<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>旧梦泥巴远程网页端</title>
+<style>
+* { box-sizing: border-box }
+body {
+  margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+  background: #11181b; color: #e7e3d6; font: 14px/1.5 system-ui,"Microsoft YaHei",sans-serif;
+  overflow-wrap: anywhere; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+header, footer, .actions { display: flex; gap: 8px; align-items: center }
+header, footer { padding: 8px 12px; border-bottom: 1px solid #35454a }
+footer { border-top: 1px solid #35454a; padding-bottom: max(8px,env(safe-area-inset-bottom)) }
+main { display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(0,1fr) 340px; grid-template-rows: minmax(0,1fr) }
+section, aside { padding: 10px; overflow-y: auto; overscroll-behavior: contain }
+section { display: flex; flex-direction: column; gap: 8px }
+.card { border: 1px solid #35454a; border-radius: 6px; padding: 9px; white-space: pre-wrap }
+aside .card { margin-bottom: 8px }
+#room { flex: none; max-height: 40%; overflow: auto }
+#out { flex: 1; min-height: 0; overflow: auto; white-space: pre-wrap; font: 14px/1.5 Consolas,monospace }
+#state { color: #a9b8b4 }
+#error { color: #ffc49a; padding: 0 12px }
+.actions { flex-wrap: wrap; margin-top: 6px }
+input, button, select {
+  font: inherit; min-height: 44px; min-width: 0; max-width: 100%; padding: 7px 11px;
+  background: #1f2b30; color: inherit; border: 1px solid #536d6a; border-radius: 5px;
+}
+input, select { flex: 1; font-size: 16px }
+button { cursor: pointer; touch-action: manipulation }
+button:active { background: #37524e }
+button:disabled { opacity: .55 }
+#send { padding-inline: 18px; color: #efdb9a }
+#toggle { display: none }
+@media (max-width: 720px) {
+  header strong { display: none }
+  #toggle { display: block }
+  main { grid-template-columns: minmax(0,1fr) }
+  main:not(.details) aside, main.details section { display: none }
+  header, footer, section, aside { padding-inline: 8px }
+  section { padding-block: 6px }
+}
+</style>
+<header>
+  <strong>旧梦泥巴远程网页端</strong>
+  <select id="sessions" aria-label="切换会话" disabled></select>
+  <span id="state" role="status">连接中</span>
+  <button id="toggle" aria-controls="details">详情</button>
+</header>
+<main id="main">
+  <section>
+    <div id="room" class="card"></div>
+    <div id="out" tabindex="0" aria-label="游戏日志"></div>
+  </section>
+  <aside id="details">
+    <div id="panel" class="card" hidden></div>
+    <div id="map" class="card"></div>
+    <div id="status" class="card"></div>
+    <div id="people" class="card"></div>
+    <div id="items" class="card"></div>
+    <div id="inventory" class="card"></div>
+    <div id="chat" class="card"></div>
+  </aside>
+</main>
+<div id="error" role="alert"></div>
+<footer>
+  <input id="cmd" aria-label="输入命令" placeholder="输入命令" autocomplete="off" autocapitalize="off"
+         autocorrect="off" spellcheck="false" enterkeyhint="send" maxlength="8192" disabled>
+  <button id="send" disabled>发送</button>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+const sessions = $('sessions'), input = $('cmd'), out = $('out');
+const url = new URL('/', location.href);
+url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+url.searchParams.set('token', new URLSearchParams(location.search).get('token'));
+const ws = new WebSocket(url.href);
+const phases = {idle:'空闲', connecting:'连接中', signingIn:'登录中', playing:'在线', closed:'离线', demo:'演示'};
+let current = null, pending = null, commandPending = null, requestSequence = 0;
+let panelTemplate = null;
+let currentContext = '', lastList = '', composing = false, follow = true;
+const rendered = new Map();
+
+function controls() {
+  const online = ws.readyState === WebSocket.OPEN;
+  sessions.disabled = !online || !!pending || !!commandPending || !sessions.options.length;
+  const disabled = !online || !!pending || !!commandPending || !current?.canSend;
+  input.disabled = $('send').disabled = disabled;
+  document.querySelectorAll('.actions button').forEach(button => button.disabled = disabled);
+}
+
+function card(id, title, text, actions = []) {
+  const signature = JSON.stringify([title, text, actions]);
+  if (rendered.get(id) === signature) return;
+  rendered.set(id, signature);
+  const box = $(id), heading = document.createElement('strong');
+  heading.textContent = title;
+  box.replaceChildren(heading);
+  if (text) box.append('\n' + text);
+  const buttons = document.createElement('div');
+  const owner = current.id;
+  buttons.className = 'actions';
+  for (const action of actions) {
+    if (!action.command) {
+      box.append('\n' + action.label);
+      continue;
+    }
+    const button = document.createElement('button');
+    button.textContent = action.label || action.command;
+    button.onclick = () => {
+      if (current.id !== owner || !button.isConnected) return;
+      if (action.command.includes('$txt#')) {
+        panelTemplate = action.command;
+        input.value = '';
+        input.placeholder = '输入内容';
+        input.focus({preventScroll: true});
+        return;
+      }
+      send(action.command, true);
+    };
+    buttons.append(button);
+  }
+  if (buttons.childElementCount) box.append(buttons);
+}
+
+function render(bundle) {
+  const {sessions: list, selectedId, session} = bundle;
+  if (pending && selectedId !== pending && list.some(item => item.id === pending)) return;
+  pending = null;
+  const options = list.map(item => [item.id, (item.account || '会话') + ' · ' + item.id]);
+  const signature = JSON.stringify(options);
+  if (signature !== lastList) {
+    sessions.replaceChildren(...options.map(([id, label]) => new Option(label, id)));
+    lastList = signature;
+  }
+  sessions.value = selectedId;
+  const switched = current?.id !== selectedId;
+  if (switched || (current?.sensitive ?? false) !== session.sensitive) {
+    input.value = '';
+    composing = false;
+    input.type = session.sensitive ? 'password' : 'text';
+  }
+  if (switched) {
+    commandPending = null;
+    panelTemplate = null;
+    rendered.clear();
+    $('details').scrollTop = $('room').scrollTop = 0;
+    follow = true;
+  }
+  current = session;
+  currentContext = bundle.context || session.context || '';
+  input.placeholder = session.sensitive ? '输入口令' : session.awaitingEnter ? '按回车进入' : '输入命令';
+  if (panelTemplate) input.placeholder = '输入内容';
+  $('state').textContent = phases[session.phase] || session.phase;
+  card('room', session.room || '未定位', session.description, [...session.exits, ...session.shortcuts]);
+  const map = session.map;
+  const nearby = map.nearby.map(edge => (edge.outgoing ? edge.command + ' → ' : '← ') + edge.name);
+  card('map', '小地图', [map.area, map.current, ...nearby, map.status].filter(Boolean).join('\n'));
+  card('status', '属性', session.status.map(item => item.name + ' ' + item.value).join('\n') || '暂无数据');
+  card('people', '此地人物', session.people.length ? '' : '暂无数据', session.people);
+  card('items', '此地物件', session.items.length ? '' : '暂无数据', session.items);
+  card('inventory', '背包', session.inventory.map(item => item.name + (item.count == null ? '' : ' ×' + item.count)).join('\n') || '暂无数据');
+  card('chat', '聊天', session.chats.slice(-30).map(item => item.text).join('\n'));
+  $('panel').hidden = !session.panel;
+  if (session.panel) {
+    const prompt = session.panel.confirmation;
+    const actions = session.panel.actions || [];
+    card('panel', '互动', prompt ? prompt.prompt : session.panel.text, actions);
+  }
+  const log = session.log.map(event => event.text).join('\n');
+  if (out.textContent !== log) out.textContent = log;
+  if (follow) out.scrollTop = out.scrollHeight;
+  controls();
+}
+
+out.onscroll = () => {
+  if (out.clientHeight) follow = out.scrollHeight - out.clientHeight - out.scrollTop < 24;
+};
+new ResizeObserver(() => {
+  if (follow) out.scrollTop = out.scrollHeight;
+}).observe(out);
+if (window.visualViewport) {
+  const fit = () => {
+    if (visualViewport.scale === 1) document.body.style.height = visualViewport.height + 'px';
+  };
+  visualViewport.addEventListener('resize', fit);
+  fit();
+}
+$('toggle').onclick = () => {
+  const details = $('main').classList.toggle('details');
+  $('toggle').textContent = details ? '返回' : '详情';
+  if (!details && follow) out.scrollTop = out.scrollHeight;
+};
+ws.onclose = () => {
+  $('state').textContent = '已断开';
+  controls();
+};
+ws.onmessage = event => {
+  const message = JSON.parse(event.data);
+  if (message.type === 'snapshot') render(message);
+  if (message.type === 'accepted' && commandPending &&
+      message.requestId === commandPending.id &&
+      message.sessionId === commandPending.sessionId) {
+    if (input.value === commandPending.value) input.value = '';
+    panelTemplate = null;
+    commandPending = null;
+    controls();
+  }
+  if (message.type === 'error') {
+    if (message.requestId != null && commandPending &&
+        message.requestId === commandPending.id) {
+      commandPending = null;
+    } else {
+      pending = null;
+      sessions.value = current?.id || '';
+    }
+    $('error').textContent = message.message === 'command_rejected' ? '指令未发送，请检查会话状态' : '请求失败，请重新选择会话';
+    controls();
+  }
+};
+sessions.onchange = () => {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  $('error').textContent = '';
+  pending = sessions.value;
+  controls();
+  ws.send(JSON.stringify({type: 'select', sessionId: pending}));
+};
+function send(command, action = false) {
+  if (input.disabled || ws.readyState !== WebSocket.OPEN || sessions.value !== current.id) return;
+  if (!command.trim() && !current.awaitingEnter) return;
+  $('error').textContent = '';
+  const id = ++requestSequence;
+  commandPending = {id, sessionId: current.id, value: command};
+  controls();
+  ws.send(JSON.stringify({type: 'command', action, sessionId: current.id, context: currentContext, requestId: id, command}));
+  return true;
+}
+function sendPanelInput(template, value) {
+  if (input.disabled || ws.readyState !== WebSocket.OPEN || sessions.value !== current.id) return;
+  const id = ++requestSequence;
+  commandPending = {id, sessionId: current.id, value};
+  controls();
+  ws.send(JSON.stringify({type: 'panelInput', sessionId: current.id, context: currentContext,
+    requestId: id, command: template, value}));
+}
+function submit() {
+  if (!composing && (panelTemplate ? sendPanelInput(panelTemplate, input.value) : send(input.value))) {
+    input.focus({preventScroll: true});
+  }
+}
+$('send').onclick = submit;
+input.oncompositionstart = () => composing = true;
+input.oncompositionend = () => composing = false;
+input.onkeydown = event => {
+  if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229 && !event.repeat) {
+    event.preventDefault();
+    submit();
+  }
+};
+</script>
+</html>''';

@@ -1,11 +1,11 @@
-// [INPUT]: 适配包的菜单、解析描述、展示、规则及动作声明。
-// [OUTPUT]: 预检后的菜单引用图和只读解析、展示、操作契约。
+// [INPUT]: 适配包的连接预设、菜单、解析描述、展示、规则及动作声明。
+// [OUTPUT]: ANSI 连接预设、菜单引用图和只读解析、展示、操作契约。
 // [POS]: ANSI 适配包编译器的结构校验，与运行态线路隔离。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 part of 'ansi_adapter_rules.dart';
 
-void _connection(dynamic raw) {
+AnsiAdapterConnection _connection(dynamic raw) {
   final c = adapterObject(raw, {
     'name',
     'host',
@@ -18,16 +18,41 @@ void _connection(dynamic raw) {
   if (c['name'] != null) {
     adapterString(c['name'], 'connection name', limit: 128);
   }
-  adapterString(c['host'], 'connection host', limit: 256);
-  if (c['port'] is! int || c['port'] < 1 || c['port'] > 65535) {
+  final host = adapterString(c['host'], 'connection host', limit: 256).trim();
+  if (host.isEmpty || RegExp(r'[\s/\\@?#]').hasMatch(host)) {
+    throw const FormatException('connection host 请填写域名或 IP，端口单独填写');
+  }
+  if (host.contains(':')) {
+    try {
+      Uri.parseIPv6Address(host);
+    } on FormatException {
+      throw const FormatException('connection host 请填写有效的 IPv6 地址或单独的主机名');
+    }
+  }
+  final port = c['port'];
+  if (port is! int || port < 1 || port > 65535) {
     throw const FormatException('connection port 无效');
   }
   _choice(c['protocol'], {'ansi'}, 'connection protocol');
-  _choice(c['encoding'], {'auto', 'utf8', 'gbk'}, 'connection encoding');
+  _choice(c['encoding'], {
+    'auto',
+    'utf8',
+    'gbk',
+    'latin1',
+  }, 'connection encoding');
   _choice(c['lineEnding'], {'\r\n', '\n', '\r'}, 'connection lineEnding');
   if (c['autoLogin'] != null && c['autoLogin'] is! bool) {
     throw const FormatException('connection autoLogin 须为布尔值');
   }
+  return (
+    name: (c['name'] as String?)?.trim(),
+    host: host,
+    port: port,
+    protocol: c['protocol'] as String,
+    encoding: c['encoding'] as String,
+    lineEnding: c['lineEnding'] as String,
+    autoLogin: c['autoLogin'] as bool? ?? true,
+  );
 }
 
 void _checkMenus(List raw, List<AnsiCommandGroup> menus) {
@@ -84,6 +109,7 @@ Map<String, dynamic> _parser(dynamic raw) {
     'identity',
     'regions',
     'summaryMerge',
+    'quantityPrefix',
     'requireAtLeastOne',
     'unmatched',
     'entryType',
@@ -124,6 +150,7 @@ Map<String, dynamic> _parser(dynamic raw) {
       'identity',
       'regions',
       'summaryMerge',
+      'quantityPrefix',
       'requireAtLeastOne',
       'unmatched',
       'entryType',
@@ -167,6 +194,9 @@ Map<String, dynamic> _parser(dynamic raw) {
     if (key.endsWith('Pattern')) _pattern(p[key], key);
   }
   if (kind == 'rows') {
+    if (p.containsKey('quantityPrefix') && p['quantityPrefix'] is! bool) {
+      throw const FormatException('quantityPrefix 须为布尔值');
+    }
     if (p['entryType'] != null)
       adapterString(p['entryType'], 'entryType', limit: 64);
     _pattern(p['rowPattern'], 'rowPattern');
@@ -203,10 +233,12 @@ Map<String, dynamic> _parser(dynamic raw) {
       final r = adapterObject(region, {
         'name',
         'startPattern',
+        'endPattern',
         'contentGroup',
       }, 'region');
       _id(r['name'], 'region name');
       _pattern(r['startPattern'], 'startPattern');
+      if (r.containsKey('endPattern')) _pattern(r['endPattern'], 'endPattern');
       if (r.containsKey('contentGroup'))
         _positive(r['contentGroup'], 'contentGroup', 32);
     }
@@ -353,7 +385,13 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
   }, 'Rule');
   _id(r['id'], 'rule id');
   _id(r['family'], 'family');
-  _choice(r['mode'], {'panel', 'send'}, 'mode');
+  _choice(r['mode'], {'panel', 'send', 'builtin'}, 'mode');
+  if (r['mode'] == 'builtin' &&
+      (r['wireCommand'] != null ||
+          r['attachment'] != null ||
+          r['actions'] != null)) {
+    throw const FormatException('内置面板由命令选择解析器和动作');
+  }
   final m = adapterObject(r['match'], {
     'exact',
     'template',
@@ -440,7 +478,7 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
   } else if (r.containsKey('parserRef') ||
       r.containsKey('presentation') ||
       r.containsKey('completion')) {
-    throw const FormatException('send 规则不能声明解析、布局或收包策略');
+    throw const FormatException('仅 panel 规则可声明解析、布局或收包策略');
   }
   if (r.containsKey('attachment')) {
     final a = adapterObject(r['attachment'], {
@@ -453,8 +491,9 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
         r['mode'] != 'panel' ||
         parsers[r['parserRef']]?['kind'] != 'raw')
       throw const FormatException('仅支持 inspection.item 的物品 look 子规则');
-  } else if (exact.any((c) => c.split(' ').first == 'look') ||
-      m['template']?.startsWith('look ') == true) {
+  } else if (r['mode'] != 'builtin' &&
+      (exact.any((c) => c.split(' ').first == 'look') ||
+          m['template']?.startsWith('look ') == true)) {
     throw const FormatException('look 必须挂载 inspection.item，不能抢占人物 provider');
   }
   r['actions'] = adapterList(

@@ -1,5 +1,5 @@
 // [INPUT]: Workspace 的偏好设置回调、当前连接与媒体设置。
-// [OUTPUT]: 全窗口机枢、频道归属、主题、头像、自动化及配置卷与更新入口。
+// [OUTPUT]: 全窗口机枢、样式切换、远程链接、外观、自动化及配置卷与更新入口。
 // [POS]: 桌面侧栏与窄屏页签共用页面状态。设置组按内容栏宽排布。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -455,8 +455,7 @@ extension _WorkspaceSettingsScreen on _WorkspaceState {
     }
     try {
       final location = await getSaveLocation(
-        suggestedName:
-            'jiumeng-debug-${DateTime.now().millisecondsSinceEpoch}.log',
+        suggestedName: '旧梦泥巴-调试-${DateTime.now().millisecondsSinceEpoch}.log',
         acceptedTypeGroups: const [
           XTypeGroup(label: '日志文件', extensions: ['log', 'txt']),
         ],
@@ -490,6 +489,22 @@ extension _WorkspaceSettingsScreen on _WorkspaceState {
     subtitle: '管理协议连接、自动重连与横竖屏切换',
     groups: [
       _SettingsGroup('区服连接', [
+        _settingRow(
+          title: '连接超时',
+          subtitle: '${widget.session.connectTimeout.inSeconds} 秒',
+          leading: const Icon(Icons.timer_outlined),
+          child: Slider(
+            min: 5,
+            max: 60,
+            divisions: 11,
+            value: widget.session.connectTimeout.inSeconds.toDouble(),
+            onChanged: (value) => _refresh(
+              () => widget.session.setConnectTimeout(
+                Duration(seconds: value.round()),
+              ),
+            ),
+          ),
+        ),
         if (widget.openAccounts != null)
           ListTile(
             title: const Text('角色会话'),
@@ -576,22 +591,6 @@ extension _WorkspaceSettingsScreen on _WorkspaceState {
         ),
       ]),
       _SettingsGroup('窗口与出境', [
-        _settingRow(
-          title: '连接超时',
-          subtitle: '${widget.session.connectTimeout.inSeconds} 秒',
-          leading: const Icon(Icons.timer_outlined),
-          child: Slider(
-            min: 5,
-            max: 60,
-            divisions: 11,
-            value: widget.session.connectTimeout.inSeconds.toDouble(),
-            onChanged: (value) => _refresh(
-              () => widget.session.setConnectTimeout(
-                Duration(seconds: value.round()),
-              ),
-            ),
-          ),
-        ),
         SwitchListTile(
           title: const Text('竖屏布局'),
           subtitle: const Text('Windows 与手机共用同一房间排版'),
@@ -712,6 +711,43 @@ extension _WorkspaceSettingsScreen on _WorkspaceState {
             },
           ),
         ]),
+      _SettingsGroup('网页访问', [
+        SwitchListTile(
+          title: const Text('远程网页'),
+          subtitle: Text(
+            widget.remoteRunning
+                ? '本机端口 ${widget.remoteUrl?.port ?? ""}'
+                : '开启后生成临时访问链接',
+          ),
+          value: widget.remoteRunning,
+          onChanged: (_) => widget.toggleRemote(),
+        ),
+        if (widget.remoteRunning &&
+            defaultTargetPlatform == TargetPlatform.windows)
+          SwitchListTile(
+            title: const Text('Cloudflare 临时公网访问'),
+            subtitle: Text(
+              widget.tunnelStarting
+                  ? '正在连接 Cloudflare…'
+                  : '通过本机 cloudflared 转发，关闭后公网链接失效',
+            ),
+            value: widget.tunnelUrl != null || widget.tunnelStarting,
+            onChanged: (_) => widget.toggleTunnel(),
+          ),
+        if ((widget.tunnelUrl ?? widget.remoteUrl) case final url?)
+          ListTile(
+            title: Text(widget.tunnelUrl == null ? '复制本机访问链接' : '复制公网访问链接'),
+            subtitle: const Text('链接包含访问令牌，关闭后失效'),
+            trailing: const Icon(Icons.copy_outlined),
+            onTap: () async {
+              await Clipboard.setData(ClipboardData(text: url.toString()));
+              if (!mounted) return;
+              ScaffoldMessenger.of(context)
+                ..removeCurrentSnackBar()
+                ..showSnackBar(const SnackBar(content: Text('已复制访问链接')));
+            },
+          ),
+      ]),
       const _SettingsGroup('备份与更新', [WorkspaceTransfer()]),
     ],
   );
@@ -720,6 +756,7 @@ extension _WorkspaceSettingsScreen on _WorkspaceState {
     builder: (context, box) {
       final wide = box.maxWidth >= 900;
       return DefaultTabController(
+        initialIndex: _settingsIndexOnOpen,
         length: 6,
         child: CallbackShortcuts(
           bindings: {
@@ -761,7 +798,12 @@ extension _WorkspaceSettingsScreen on _WorkspaceState {
     },
   );
 
-  void _closeSettings() => _refresh(() => settingsOpen = false);
+  void _closeSettings() => _refresh(() {
+    _automationPage = null;
+    _pageAliases = null;
+    _settingsIndexOnOpen = 0;
+    settingsOpen = false;
+  });
 
   Widget _settingsMasthead(bool wide) => DecoratedBox(
     decoration: BoxDecoration(
@@ -793,6 +835,17 @@ extension _WorkspaceSettingsScreen on _WorkspaceState {
                 letterSpacing: 2.2,
               ),
             ),
+          ),
+          TextButton.icon(
+            key: const ValueKey('switch-workspace-style'),
+            onPressed: () {
+              widget.setTerminalMode(!widget.terminalMode);
+              _closeSettings();
+            },
+            icon: Icon(
+              widget.terminalMode ? Icons.dashboard_outlined : Icons.terminal,
+            ),
+            label: Text(widget.terminalMode ? '工作台' : '终端样式'),
           ),
           IconButton(
             onPressed: _closeSettings,

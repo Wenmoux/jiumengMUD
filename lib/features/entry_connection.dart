@@ -1,5 +1,5 @@
-// [INPUT]: 入境草稿、ANSI 档案、固定端点、线路编码及共享表单。
-// [OUTPUT]: 角色直连列表、完整连接表单和选区后的账号表单。
+// [INPUT]: 入境草稿、待绑定适配包、ANSI 档案、固定端点与线路编码。
+// [OUTPUT]: 角色直连列表、支持导入 JSON 的连接表单和选区后的账号表单。
 // [POS]: Entry 的连接表单分部；沿用同一草稿和主题。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -41,6 +41,7 @@ extension _EntryConnection on _EntryState {
 
   void _openNewCustomForm() {
     _refresh(() {
+      pendingRealmAdapter = null;
       realmName.clear();
       host.clear();
       port.clear();
@@ -68,7 +69,21 @@ extension _EntryConnection on _EntryState {
     bool enableLogin = false,
   }) async {
     if (!enabled) return;
-    _refresh(() => feedback = '');
+    _refresh(() {
+      feedback = '';
+      readingCustomForm = true;
+    });
+    try {
+      await _restoreSavedProfile(profile, enableLogin);
+    } finally {
+      if (mounted) _refresh(() => readingCustomForm = false);
+    }
+  }
+
+  Future<void> _restoreSavedProfile(
+    SavedConnectionProfile profile,
+    bool enableLogin,
+  ) async {
     final loaded = await ClientPreferences.instance.loadCustomConnection(
       key: profile.key,
     );
@@ -138,21 +153,22 @@ extension _EntryConnection on _EntryState {
 
   Future<void> _editSavedProfile(SavedConnectionProfile profile) async {
     if (!enabled) return;
+    _refresh(() => readingCustomForm = true);
     final loaded = await ClientPreferences.instance.loadCustomConnection(
       key: profile.key,
     );
     if (!mounted) return;
     _refresh(() {
+      readingCustomForm = false;
       if (loaded.isNotEmpty) {
         _applyCustomConnectionData(loaded, editingKey: profile.key);
       } else {
-        realmName.text = profile.name;
-        host.text = profile.host;
-        port.text = profile.port > 0 ? '${profile.port}' : '';
-        character.text = profile.account;
-        secret.clear();
-        verification.clear();
-        editingCustomKey = profile.key;
+        _applyCustomConnectionData({
+          ...CustomRealm.fromProfile(profile).toJson(),
+          'account': profile.account,
+          'autoLogin': profile.autoLogin,
+          'remember': profile.remember,
+        }, editingKey: profile.key);
       }
       customReveal = false;
       feedback = '';
@@ -468,6 +484,7 @@ extension _EntryConnection on _EntryState {
 
   List<Widget> _customFields(double formWidth) {
     final twoCol = formWidth >= 420;
+    final pending = pendingRealmAdapter?.adapter;
     final protocolField = _labeledControl(
       '连接协议',
       SegmentedButton<GameConnectionMode>(
@@ -480,7 +497,7 @@ extension _EntryConnection on _EntryState {
           ButtonSegment(value: GameConnectionMode.ansi, label: Text('ANSI')),
         ],
         selected: {connectionMode},
-        onSelectionChanged: enabled
+        onSelectionChanged: enabled && pending == null
             ? (value) => _refresh(() {
                 if (_fantatopiaEntry && value.first != connectionMode) {
                   _selectProfile(AnsiProfile.generic);
@@ -498,15 +515,25 @@ extension _EntryConnection on _EntryState {
         ? _labeledControl(
             '区服适配',
             _compactDropdown<AnsiProfile>(
+              dropdownKey: ValueKey(ansiProfile),
               value: ansiProfile,
               items: [
                 for (final profile in AnsiProfile.values)
-                  DropdownMenuItem(value: profile, child: Text(profile.label)),
+                  if (pending == null ||
+                      pending.profiles.contains(profile.name))
+                    DropdownMenuItem(
+                      value: profile,
+                      child: Text(profile.label),
+                    ),
               ],
               onChanged: enabled
                   ? (value) => _refresh(() {
                       if (value == null || value == ansiProfile) return;
-                      _selectProfile(value);
+                      if (pending == null) {
+                        _selectProfile(value);
+                      } else {
+                        ansiProfile = value;
+                      }
                     })
                   : null,
             ),
@@ -646,6 +673,10 @@ extension _EntryConnection on _EntryState {
                         value: AnsiEncoding.gbk,
                         child: Text('GBK'),
                       ),
+                      DropdownMenuItem(
+                        value: AnsiEncoding.latin1,
+                        child: Text('Latin-1'),
+                      ),
                     ],
                     onChanged: enabled
                         ? (value) => _refresh(
@@ -659,6 +690,7 @@ extension _EntryConnection on _EntryState {
                 child: _labeledControl(
                   '命令换行',
                   _compactDropdown<String>(
+                    dropdownKey: ValueKey(ansiLineEnding),
                     value: ansiLineEnding,
                     items: const [
                       DropdownMenuItem(
@@ -682,6 +714,10 @@ extension _EntryConnection on _EntryState {
           );
 
     return [
+      if (pending != null) ...[
+        _adapterDraft(pending),
+        const SizedBox(height: 8),
+      ],
       if (selectedServer case final realm?) ...[
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -766,13 +802,16 @@ extension _EntryConnection on _EntryState {
         trailingCol,
       ],
       if (selectedServer == null && editingCustomKey == null)
-        Align(
-          alignment: Alignment.centerRight,
-          child: TextButton.icon(
-            onPressed: enabled ? _saveServerOnly : null,
-            icon: const Icon(Icons.dns_outlined, size: 16),
-            label: const Text('只保存服务器'),
-          ),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            _adapterImportButton(),
+            TextButton.icon(
+              onPressed: enabled ? _saveServerOnly : null,
+              icon: const Icon(Icons.dns_outlined, size: 16),
+              label: const Text('只保存服务器'),
+            ),
+          ],
         ),
       const SizedBox(height: 8),
       Container(
@@ -810,7 +849,8 @@ extension _EntryConnection on _EntryState {
                     ],
                   ),
                 ),
-                if (connectionMode == GameConnectionMode.ansi && !_fantatopiaEntry)
+                if (connectionMode == GameConnectionMode.ansi &&
+                    !_fantatopiaEntry)
                   InkWell(
                     onTap: enabled
                         ? () => _refresh(() => ansiAutoLogin = !ansiAutoLogin)

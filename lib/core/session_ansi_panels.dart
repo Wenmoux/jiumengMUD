@@ -174,13 +174,14 @@ extension GameSessionAnsiPanels on GameSession {
       return false;
     }
     final sourceRequest = pageFrom ?? origin;
-    final matchedRule =
+    final route =
         adapterMatch ??
         (page
             ? _ansiRefresh.ruleMatch
             : background
             ? null
             : matchAnsiAdapter(order));
+    final matchedRule = route?.rule.builtin == true ? null : route;
     if (matchedRule != null && !matchedRule.rule.panel && selection == null) {
       return _writeAnsiCommand(matchedRule.wireCommand, manual: manual);
     }
@@ -332,7 +333,14 @@ extension GameSessionAnsiPanels on GameSession {
       selfNames: _ansiReplyNames,
     );
     _ansiRefresh.ruleMatch = matchedRule;
-    if (matchedRule != null) ansiPanels.type = AnsiPanelType.text;
+    if (matchedRule != null) {
+      ansiPanels.type = switch (matchedRule.rule.family) {
+        'inventory' => AnsiPanelType.inventory,
+        'status' => AnsiPanelType.character,
+        'skills' => AnsiPanelType.skills,
+        _ => AnsiPanelType.text,
+      };
+    }
     final wireOrder = page
         ? order
         : matchedRule?.wireCommand ??

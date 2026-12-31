@@ -1,5 +1,5 @@
 // [INPUT]: GpsController 的会话观测、地图快照、20 枚可扩展标记与工作台文件入口。
-// [OUTPUT]: GpsPanel 提供双态智采舆图（紧凑小窗 + 剑三式展开大屏）、世界总览、明色宋刻线装/暗色青绿金线、快捷打标与全套导航。
+// [OUTPUT]: 终端只读画布、工作台舆图、世界总览、标记与导航。
 // [POS]: 工作台 GPS 面板总控；保留小窗全部既有键位与测试契约，展开态解锁完整舆图与采集侧栏。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -51,7 +51,21 @@ class GpsPanel extends StatefulWidget {
     required this.onClose,
     required this.onDrag,
     required this.onExit,
-  });
+  }) : mapOnly = false;
+
+  const GpsPanel.mapOnly({super.key, required this.gps})
+    : mapOnly = true,
+      expanded = false,
+      onToggleSize = _noop,
+      onTransfer = _ignoreTransfer,
+      onRefresh = _noop,
+      onClose = _noop,
+      onDrag = _ignore,
+      onExit = _ignore;
+
+  static void _noop() {}
+  static void _ignore(Object _) {}
+  static Future<void> _ignoreTransfer(BuildContext _) async {}
 
   final GpsController gps;
   final bool expanded;
@@ -61,6 +75,7 @@ class GpsPanel extends StatefulWidget {
   final VoidCallback onClose;
   final ValueChanged<Offset> onDrag;
   final ValueChanged<String> onExit;
+  final bool mapOnly;
 
   @override
   State<GpsPanel> createState() => _GpsPanelState();
@@ -270,6 +285,27 @@ class _GpsPanelState extends State<GpsPanel> {
       final p = GpsMapPalette.of(context);
       final atlas = gps.atlas;
       final markerIndex = _ensureMarkerIndex(atlas);
+      if (widget.mapOnly) {
+        return _GpsCanvas(
+          key: _canvas,
+          atlas: atlas,
+          area: _area,
+          selected: _preview,
+          current: _here,
+          onNote: null,
+          candidates: gps.candidates.map((room) => room.id).toSet(),
+          route: gps.remaining,
+          focusRevision: _focusRevision,
+          onSelect: (id) => setState(() {
+            _previewId = id;
+            _focusRevision++;
+          }),
+          onAdd: null,
+          markerIndex: markerIndex,
+          enabledMarkers: _enabledMarkers,
+          palette: p,
+        );
+      }
       final selected = atlas.rooms[_selected];
       final here = gps.currentId;
       final direct = here == null || selected == null

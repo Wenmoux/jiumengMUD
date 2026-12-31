@@ -1,5 +1,5 @@
 // [INPUT]: jiumeng-gps/1~3 地图包、GpsAtlas 编辑快照与方向词表。
-// [OUTPUT]: GpsMapDocument 预检地图、错开重叠坐标，校验任务、机关、驿站和货单。
+// [OUTPUT]: GpsMapDocument 归位紧凑地点字段，校验地图来源、任务、机关、驿站和货单。
 // [POS]: gps_atlas 的序列化分片，导入和本地编辑共用图约束。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -12,6 +12,7 @@ const _format = 'jiumeng-gps/2';
 const _compactFormat = 'jiumeng-gps/3';
 const _supportedFormats = {_legacyFormat, _format, _compactFormat};
 const _maxObjects = 512;
+const _maxSourceMethod = 8192;
 const _maxSectGuides = 512;
 const _maxExits = 128;
 const _maxCoordinate = 100000;
@@ -75,9 +76,13 @@ List<dynamic> _array(
   bool optional = false,
 }) {
   if (optional && !data.containsKey(key)) return const [];
-  final value = data[key];
-  if (value is! List || value.length > limit) {
-    throw FormatException('$key 需为不超过 $limit 项的数组');
+  return _boundedArray(data[key], key, limit);
+}
+
+List<dynamic> _boundedArray(Object? value, String key, int limit) {
+  if (value is! List) throw FormatException('$key 需为数组');
+  if (value.length > limit) {
+    throw FormatException('$key 共 ${value.length} 项，超过 $limit 项上限');
   }
   return value;
 }
@@ -321,7 +326,7 @@ Map<String, dynamic> _readDynamicExit(Object? value) {
 }
 
 Map<String, dynamic> _readLegacyMap(Object? value) {
-  final legacy = _object(value, '旧版地图来源', const {
+  final legacy = _object(value, '兼容地图来源', const {
     'sourceId',
     'roomIndex',
     'descriptionHash',
@@ -332,7 +337,7 @@ Map<String, dynamic> _readLegacyMap(Object? value) {
     'yz',
   });
   if (legacy.containsKey('roomIndex') && legacy['roomIndex'] is! int) {
-    throw const FormatException('旧版地图房间序号需为整数');
+    throw const FormatException('兼容地图房间序号需为整数');
   }
   for (final key in const {
     'sourceId',
@@ -347,12 +352,12 @@ Map<String, dynamic> _readLegacyMap(Object? value) {
   if (legacy.containsKey('aliases')) {
     for (final value in _array(legacy, 'aliases', 4096)) {
       if (value is String) {
-        _text(value, '旧版地图别名', limit: 1024);
+        _text(value, '兼容地图别名', limit: 1024);
         continue;
       }
-      final alias = _object(value, '旧版地图别名', const {'name', 'keyword'});
-      _text(alias['name'], '旧版地图别名');
-      _text(alias['keyword'], '旧版地图关键词');
+      final alias = _object(value, '兼容地图别名', const {'name', 'keyword'});
+      _text(alias['name'], '兼容地图别名');
+      _text(alias['keyword'], '兼容地图关键词');
     }
   }
   return legacy;
@@ -563,22 +568,82 @@ const _compactRoomDynamicExits = 17;
 const _compactRoomExtensions = 18;
 const _compactRoomLegacyMap = 19;
 
-Object? _compactValue(List<dynamic> row, int index) =>
-    index < row.length ? row[index] : null;
+// 兼容紧凑行的观测记录有数种错位。只归位能由相邻字段确认的组合，
+// 保留原始文档，归位后的字段仍通过 _readRoom 的类型、文本与总项数校验。
+List<dynamic> _normalizeCompactRoom(List<dynamic> source) {
+  final row = List<dynamic>.filled(_compactRoomLegacyMap + 1, null)
+    ..setAll(0, source);
+  final items = row[_compactRoomItems];
+  if (items is String &&
+      row[_compactRoomNote] == null &&
+      row[_compactRoomPeople] is List &&
+      _observationDate.hasMatch(items)) {
+    row[_compactRoomItems] = null;
+    row[_compactRoomNote] = items;
+  }
 
-String _compactRequiredText(Object? value, String field) => _text(value, field);
+  final rides = row[_compactRoomRides];
+  final hazard = row[_compactRoomHazard];
+  if (rides is List &&
+      rides.isNotEmpty &&
+      rides.first is List &&
+      row[_compactRoomPeople] == null &&
+      hazard is List &&
+      hazard.length == 1 &&
+      hazard.single is List &&
+      row[_compactRoomInteractions] == null) {
+    final records = hazard.single as List;
+    if (records.isNotEmpty &&
+        records.length <= _maxObjects &&
+        records.every(_isObservation)) {
+      row[_compactRoomPeople] = rides;
+      row[_compactRoomRides] = null;
+      row[_compactRoomHazard] = null;
+      row[_compactRoomInteractions] = records;
+    }
+  }
 
-String _compactOptionalText(Object? value, String field, {int limit = 256}) =>
-    value == null ? '' : _text(value, field, limit: limit, empty: true);
+  final interactions = row[_compactRoomInteractions];
+  if (interactions is _Json) row[_compactRoomInteractions] = [interactions];
+  final markers = row[_compactRoomTaskMarkers];
+  final sect = row[_compactRoomSect];
+  if (markers is List &&
+      markers.length == 1 &&
+      _isObservation(markers.single) &&
+      sect is String &&
+      sect.length > GpsRoom.maxSectLength &&
+      row[_compactRoomNote] == null) {
+    final description = (markers.single as _Json)['description'];
+    if (sect == description || sect == '；$description') {
+      final existing = _boundedArray(
+        row[_compactRoomInteractions] ?? const [],
+        'interactions',
+        _maxObjects,
+      );
+      row[_compactRoomNote] = sect;
+      row[_compactRoomSect] = null;
+      row[_compactRoomInteractions] = [...existing, markers.single];
+      row[_compactRoomTaskMarkers] = null;
+    }
+  }
+  return row;
+}
 
-int _compactRequiredInt(Object? value, String field) => _coordinate(value);
+final _observationDate = RegExp(r'^\d{4}-\d{2}-\d{2}');
+
+bool _isObservation(Object? value) =>
+    value is _Json &&
+    value['target'] is String &&
+    value['status'] is String &&
+    value['description'] is String &&
+    value['source'] is String;
 
 _Json _expandCompactEntry(Object? value, {bool person = false}) {
   if (value is! List || value.length > 5) {
     throw const FormatException('紧凑人物或物品需为不超过 5 项的数组');
   }
   final raw = <String, dynamic>{
-    'name': _compactRequiredText(value.isNotEmpty ? value[0] : null, '人物或物品名'),
+    'name': _text(value.isNotEmpty ? value[0] : null, '人物或物品名'),
   };
   final id = value.length > 1 ? value[1] : null;
   final detail = value.length > 2 ? value[2] : null;
@@ -591,8 +656,8 @@ _Json _expandCompactEntry(Object? value, {bool person = false}) {
     raw.addAll(extra);
   }
   if (value.length > 4 && value[4] != null) {
-    final goods = value[4];
-    if (goods is! List) throw const FormatException('紧凑货单需为数组');
+    if (!person) throw const FormatException('紧凑货单需挂在人物下');
+    final goods = _boundedArray(value[4], '紧凑货单', _maxObjects);
     raw['shop'] = {
       'items': [for (final item in goods) _expandCompactEntry(item)],
     };
@@ -600,18 +665,6 @@ _Json _expandCompactEntry(Object? value, {bool person = false}) {
   if (person) return raw;
   raw.remove('shop');
   return raw;
-}
-
-List<dynamic> _compactIndices(Object? value, String field, int length) {
-  if (value == null) return const [];
-  if (value is! List) throw FormatException('$field 需为数组');
-  return [
-    for (final item in value)
-      if (item is int && item >= 0 && item < length)
-        item
-      else
-        throw FormatException('$field 含无效地点索引'),
-  ];
 }
 
 GpsAtlas _decodeCompactAtlas(_Json root) {
@@ -626,26 +679,20 @@ GpsAtlas _decodeCompactAtlas(_Json root) {
   final rawRooms = _array(root, 'rooms', GpsAtlas.maxRooms);
   final roomIds = <String>[];
   final positions = <String, _Position>{};
-  final rows = <List<dynamic>>[];
   for (final value in rawRooms) {
-    if (value is! List || value.length < 6 || value.length > 20) {
+    if (value is! List ||
+        value.length < 6 ||
+        value.length > _compactRoomLegacyMap + 1) {
       throw const FormatException('紧凑地点需为 6 到 20 项的数组');
     }
-    final id = _compactRequiredText(
-      _compactValue(value, _compactRoomId),
-      '房间编号',
-    );
-    if (roomIds.contains(id)) throw FormatException('房间编号重复：$id');
+    final id = _text(value[_compactRoomId], '房间编号');
+    if (positions.containsKey(id)) throw FormatException('房间编号重复：$id');
     roomIds.add(id);
     positions[id] = (
-      x: _compactRequiredInt(_compactValue(value, _compactRoomX), '地点横坐标'),
-      y: _compactRequiredInt(_compactValue(value, _compactRoomY), '地点纵坐标'),
-      floor: _compactRequiredInt(
-        _compactValue(value, _compactRoomFloor),
-        '地点楼层',
-      ),
+      x: _coordinate(value[_compactRoomX]),
+      y: _coordinate(value[_compactRoomY]),
+      floor: _coordinate(value[_compactRoomFloor]),
     );
-    rows.add(value.cast<dynamic>());
   }
   String roomId(Object? value, String field) {
     if (value is! int || value < 0 || value >= roomIds.length) {
@@ -655,77 +702,46 @@ GpsAtlas _decodeCompactAtlas(_Json root) {
   }
 
   final rooms = <GpsRoom>[];
-  for (final row in rows) {
+  for (final value in rawRooms) {
+    final row = _normalizeCompactRoom(value as List<dynamic>);
     final id = row[_compactRoomId] as String;
     final room = <String, dynamic>{
       'id': id,
-      'name': _compactRequiredText(row[_compactRoomName], '房名'),
+      'name': _text(row[_compactRoomName], '房名'),
     };
-    final area = _compactOptionalText(
-      _compactValue(row, _compactRoomArea),
-      '区域',
-    );
-    final status = _compactOptionalText(
-      _compactValue(row, _compactRoomStatus),
-      '地点状态',
-    );
-    final fingerprint = _compactOptionalText(
-      _compactValue(row, _compactRoomFingerprint),
-      '描述指纹',
-      limit: 4096,
-    );
-    final note = _compactOptionalText(
-      _compactValue(row, _compactRoomNote),
-      '标注',
-      limit: 1024,
-    );
-    final sect = _compactOptionalText(
-      _compactValue(row, _compactRoomSect),
-      '门派',
-      limit: GpsRoom.maxSectLength,
-    );
-    if (area.isNotEmpty) room['area'] = area;
-    if (status.isNotEmpty) room['status'] = status;
-    if (fingerprint.isNotEmpty) room['descriptionFingerprint'] = fingerprint;
-    if (note.isNotEmpty) room['note'] = note;
-    if (sect.isNotEmpty) room['sect'] = sect;
-    final exits = _compactValue(row, _compactRoomExits);
-    if (exits != null) room['exits'] = exits;
-    final rides = _compactValue(row, _compactRoomRides);
+    final rides = row[_compactRoomRides];
     if (rides != null) {
       room['rides'] = [
-        for (final item in _compactIndices(rides, '乘车终点', roomIds.length))
+        for (final item in _boundedArray(rides, '乘车终点', GpsAtlas.maxRooms))
           roomId(item, '乘车终点'),
       ];
     }
-    final people = _compactValue(row, _compactRoomPeople);
-    if (people != null) {
-      if (people is! List) throw const FormatException('人物需为数组');
-      room['npc'] = [
-        for (final item in people) _expandCompactEntry(item, person: true),
+    for (final (index, key) in const [
+      (_compactRoomPeople, 'npc'),
+      (_compactRoomItems, 'items'),
+    ]) {
+      if (row[index] == null) continue;
+      final entries = _boundedArray(row[index], key, _maxObjects);
+      room[key] = [
+        for (final item in entries)
+          _expandCompactEntry(item, person: index == _compactRoomPeople),
       ];
     }
-    final items = _compactValue(row, _compactRoomItems);
-    if (items != null) {
-      if (items is! List) throw const FormatException('物品需为数组');
-      room['items'] = [for (final item in items) _expandCompactEntry(item)];
-    }
-    for (final pair in <(int, String)>[
+    for (final (index, key) in const [
+      (_compactRoomArea, 'area'),
+      (_compactRoomStatus, 'status'),
+      (_compactRoomFingerprint, 'descriptionFingerprint'),
+      (_compactRoomExits, 'exits'),
+      (_compactRoomNote, 'note'),
+      (_compactRoomSect, 'sect'),
       (_compactRoomHazard, 'hazard'),
       (_compactRoomInteractions, 'interactions'),
       (_compactRoomTaskMarkers, 'taskMarkers'),
       (_compactRoomDynamicExits, 'dynamicExits'),
       (_compactRoomExtensions, 'extensions'),
+      (_compactRoomLegacyMap, 'legacyMap'),
     ]) {
-      final value = _compactValue(row, pair.$1);
-      if (value != null) room[pair.$2] = value;
-    }
-    final legacyMap = _compactValue(row, _compactRoomLegacyMap);
-    if (legacyMap != null) {
-      if (legacyMap is! Map) {
-        throw const FormatException('紧凑旧版地图来源需为对象');
-      }
-      room['legacyMap'] = legacyMap;
+      if (row[index] != null) room[key] = row[index];
     }
     rooms.add(_readRoom(room, positions, () => (x: 0, y: 0, floor: 0)));
   }
@@ -795,11 +811,12 @@ GpsAtlas _decodeCompactAtlas(_Json root) {
       task[entry.value] = value[entry.key];
     }
     if (value.length > 6 && value[6] != null) {
-      final candidates = value[6];
-      if (candidates is! List) throw const FormatException('任务候选地点需为数组');
+      final candidates = _boundedArray(value[6], '任务候选地点', _maxObjects);
       task['gpsCandidates'] = [
         for (final candidate in candidates)
-          if (candidate is List && candidate.length >= 1)
+          if (candidate is List &&
+              candidate.isNotEmpty &&
+              candidate.length <= 4)
             {
               'id': candidate[0] is int
                   ? roomId(candidate[0], '任务候选地点')
@@ -818,19 +835,18 @@ GpsAtlas _decodeCompactAtlas(_Json root) {
     tasks.add(task);
   }
   final metadata = <String, dynamic>{
-    'format': _compactFormat,
-    'world': world,
-    if (tasks.isNotEmpty) 'tasks': tasks,
+    ...root,
+    if (root.containsKey('tasks')) 'tasks': tasks,
   };
   return GpsAtlas._(
     _text(world['key'], '世界标识', limit: 512),
     _text(world['datasetVersion'], '地图版本'),
-    rooms,
+    _separateOverlaps(rooms),
     edges,
     root.containsKey('sectGuide')
         ? _readSectGuide(root['sectGuide'])
         : const {},
-    metadata,
+    _readMetadata(metadata),
   );
 }
 
@@ -869,37 +885,14 @@ class GpsMapDocument {
   GpsAtlas toAtlas() => _decodeAtlas(data);
 }
 
-GpsAtlas _decodeAtlas(_Json data) {
-  final root = _object(data, '地图包', const {
-    'format',
-    'world',
-    'rooms',
-    'edges',
-    'placements',
-    'sectGuide',
-    'provenance',
-    'tasks',
-    'regions',
-    'researchSources',
-  });
-  if (root['format'] is! String ||
-      !_supportedFormats.contains(root['format'] as String)) {
-    throw const FormatException('仅支持 jiumeng-gps/1~3 或兼容的 jiumeng-map/1 地图包');
-  }
-  if (root['format'] == _compactFormat) return _decodeCompactAtlas(root);
-  final world = _object(root['world'], '世界', const {
-    'key',
-    'datasetVersion',
-    'name',
-    'region',
-  });
-  _optional(world, 'name');
-  _optional(world, 'region');
+_Json _readMetadata(_Json root) {
   if (root.containsKey('provenance')) {
     final info = _object(root['provenance'], '来源', const {
       'source',
       'capturedAt',
       'method',
+      'mapRoomCount',
+      'mapEdgeCount',
       'status',
       'hash',
       'lastLiveObservation',
@@ -907,7 +900,17 @@ GpsAtlas _decodeAtlas(_Json data) {
       'referenceArchiveSha256',
     });
     for (final key in info.keys) {
-      _optional(info, key, limit: 1024);
+      if (key == 'mapRoomCount' || key == 'mapEdgeCount') {
+        final limit = key == 'mapRoomCount'
+            ? GpsAtlas.maxRooms
+            : GpsAtlas.maxEdges;
+        final count = info[key];
+        if (count is! int || count < 0 || count > limit) {
+          throw FormatException('来源 $key 需为 0 到 $limit 的整数');
+        }
+      } else {
+        _optional(info, key, limit: key == 'method' ? _maxSourceMethod : 1024);
+      }
     }
   }
   for (final record in _array(root, 'researchSources', 4096, optional: true)) {
@@ -1055,6 +1058,46 @@ GpsAtlas _decodeAtlas(_Json data) {
       _text(region['name'], '区域名');
     }
   }
+  return {
+    for (final key in [
+      'format',
+      'world',
+      'provenance',
+      'tasks',
+      'regions',
+      'researchSources',
+    ])
+      if (root.containsKey(key)) key: root[key],
+  };
+}
+
+GpsAtlas _decodeAtlas(_Json data) {
+  final root = _object(data, '地图包', const {
+    'format',
+    'world',
+    'rooms',
+    'edges',
+    'placements',
+    'sectGuide',
+    'provenance',
+    'tasks',
+    'regions',
+    'researchSources',
+  });
+  if (root['format'] is! String ||
+      !_supportedFormats.contains(root['format'] as String)) {
+    throw const FormatException('仅支持 jiumeng-gps/1~3 或兼容的 jiumeng-map/1 地图包');
+  }
+  if (root['format'] == _compactFormat) return _decodeCompactAtlas(root);
+  final world = _object(root['world'], '世界', const {
+    'key',
+    'datasetVersion',
+    'name',
+    'region',
+  });
+  _optional(world, 'name');
+  _optional(world, 'region');
+  final metadata = _readMetadata(root);
   final positions = <String, _Position>{};
   for (final raw in _array(
     root,
@@ -1095,17 +1138,7 @@ GpsAtlas _decodeAtlas(_Json data) {
     root.containsKey('sectGuide')
         ? _readSectGuide(root['sectGuide'])
         : const {},
-    {
-      for (final key in [
-        'format',
-        'world',
-        'provenance',
-        'tasks',
-        'regions',
-        'researchSources',
-      ])
-        if (root.containsKey(key)) key: root[key],
-    },
+    metadata,
   );
 }
 

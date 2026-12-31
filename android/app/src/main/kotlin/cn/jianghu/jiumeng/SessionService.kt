@@ -37,7 +37,7 @@ class SessionService : Service() {
         }
         val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val status = builder.setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("旧梦 · 后台连接")
+            .setContentTitle("旧梦泥巴 · 后台连接")
             .setContentText("正在维持 $sessions 个会话，点击返回江湖")
             .setOnlyAlertOnce(true).setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

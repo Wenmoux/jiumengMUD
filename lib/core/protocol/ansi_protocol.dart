@@ -1,5 +1,5 @@
 // [INPUT]: ANSI MUD 字节、选定字符集和终端控制字符。
-// [OUTPUT]: UTF-8/GBK 流、增量显示列宽、带颜色的完整逻辑行与有界预览。
+// [OUTPUT]: UTF-8、GBK 和 Latin-1 字节流、增量显示列宽与有界预览。
 // [POS]: CRLF 提交原行，独立 CR 在下一次写字时覆写。其余控制串被完整丢弃。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -11,7 +11,7 @@ import '../models.dart';
 import 'game_protocol.dart' show GameProtocol;
 import 'ansi_rendition.dart';
 
-enum AnsiEncoding { auto, utf8, gbk }
+enum AnsiEncoding { auto, utf8, gbk, latin1 }
 
 class AnsiProtocol implements GameProtocol {
   @override
@@ -31,13 +31,14 @@ class AnsiByteDecoder {
   late Sink<List<int>> _sink;
   final _output = StringBuffer();
   void _reset() {
-    _sink =
-        (encoding == AnsiEncoding.gbk
-                ? const GbkDecoder(allowInvalid: true)
-                : const Utf8Decoder(allowMalformed: true))
-            .startChunkedConversion(
-              StringConversionSink.fromStringSink(_output),
-            );
+    final decoder = switch (encoding) {
+      AnsiEncoding.gbk => const GbkDecoder(allowInvalid: true),
+      AnsiEncoding.latin1 => latin1.decoder,
+      _ => const Utf8Decoder(allowMalformed: true),
+    };
+    _sink = decoder.startChunkedConversion(
+      StringConversionSink.fromStringSink(_output),
+    );
   }
 
   String add(List<int> bytes) {
@@ -57,6 +58,12 @@ class AnsiByteDecoder {
   }
 
   static List<int> encode(String input, AnsiEncoding encoding) {
+    if (encoding == AnsiEncoding.latin1) {
+      if (input.codeUnits.any((unit) => unit > 255)) {
+        throw const FormatException('Latin-1 无法表示输入');
+      }
+      return latin1.encode(input);
+    }
     if (encoding != AnsiEncoding.gbk) return utf8.encode(input);
     final bytes = gbk.encode(input);
     if (gbk.decode(bytes, allowInvalid: true) != input) {

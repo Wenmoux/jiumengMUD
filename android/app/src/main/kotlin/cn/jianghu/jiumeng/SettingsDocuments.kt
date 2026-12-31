@@ -36,7 +36,7 @@ internal class SettingsDocuments(private val activity: Activity) {
                         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "application/octet-stream"
-                            putExtra(Intent.EXTRA_TITLE, "旧梦配置.jmbak")
+                            putExtra(Intent.EXTRA_TITLE, "旧梦泥巴配置")
                         }
                         activity.startActivityForResult(intent, request)
                         export = result to file

@@ -502,7 +502,9 @@ extension _WorkspacePortrait on _WorkspaceState {
                   child: key.isEmpty
                       ? _portraitTile(
                           current,
-                          () => _sendCommand('look'),
+                          () => widget.terminalMode
+                              ? _terminalOrder('look')
+                              : _sendCommand('look'),
                           height: height,
                           fontSize: roomFontSize,
                           textHeight: lineHeight,

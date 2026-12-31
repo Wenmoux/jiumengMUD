@@ -1,32 +1,36 @@
-// [INPUT]: ANSI 端点配置、编辑器草稿与当前本地信笺身份。
-// [OUTPUT]: 档案分类、端点自定义按钮、选中分类和编辑回调。
+// [INPUT]: ANSI 连接代次、端点分类、适配包默认菜单与编辑器草稿。
+// [OUTPUT]: 档案分类、端点自定义按钮、编辑回调与适配包入境指令确认。
 // [POS]: 为共享工作台提供本地指令槽。分类切换不发送命令。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 part of 'workspace.dart';
 
 extension _WorkspaceAnsi on _WorkspaceState {
-  List<AnsiCommandGroup> get _defaultAnsiGroups {
-    if (_isFantatopia) return fantatopiaAnsiGroups;
-    return _ansiRulesImported && widget.session.allowsXianlvTools
-        ? defaultAnsiGroups
-        : commonAnsiGroups;
-  }
-
-  bool get _ansiRulesImported => widget.session.ansiAdapter != null;
-
   Future<void> _loadAnsiGroups() async {
-    final scope = widget.session.ansiShortcutScope();
+    final session = widget.session;
+    final endpoint = session.ansiAdapterContext;
+    final scope = endpoint.scope;
+    final menus = session.ansiAdapterMenus;
+    final imported = session.ansiAdapterImported;
+    final profile = session.ansiProfile;
+    final original = ansiGroups;
+    // 端点已保存的分类（包括空列表）优先，随包菜单不写入偏好。
+    final fallback = switch (profile) {
+      AnsiProfile.fantatopia => fantatopiaAnsiGroups,
+      _ when menus.isNotEmpty => menus,
+      AnsiProfile.xianlv when imported => defaultAnsiGroups,
+      _ => commonAnsiGroups,
+    };
     final loadedGroups = await ClientPreferences.instance.loadAnsiGroups(
       scope,
-      fallback: _defaultAnsiGroups,
+      fallback: fallback,
     );
     final builtInLists = <AnsiCommandGroup>[];
     final filters = await ClientPreferences.instance.loadAnsiFilters(scope);
     final lists = <AnsiCommandGroup>[];
     final warnings = <String>{};
     for (final (id, asset, title) in [
-      if (widget.session.allowsXianlvTools) ...[
+      if (profile == AnsiProfile.xianlv) ...[
         ('flight', 'assets/ansi-flight.json', '飞行'),
         ('tasks', 'assets/ansi-tasks.json', '自动任务'),
       ],
@@ -45,14 +49,23 @@ extension _WorkspaceAnsi on _WorkspaceState {
       for (final item in data.whereType<Map>()) {
         if (item['danger'] == true) warnings.add(item['command'] as String);
       }
-      if (_ansiRulesImported &&
+      if (imported &&
           loadedGroups.isNotEmpty &&
           loadedGroups.every((g) => g.id == null) &&
           loadedGroups.length + lists.length < 64) {
         lists.add(builtIn);
       }
     }
-    final groups = _ansiRulesImported || _isFantatopia
+    if (!mounted ||
+        !identical(session, widget.session) ||
+        endpoint != session.ansiAdapterContext ||
+        !identical(original, ansiGroups)) {
+      return;
+    }
+    if (!identical(menus, session.ansiAdapterMenus)) {
+      return _loadAnsiGroups();
+    }
+    final groups = imported || _isFantatopia || menus.isNotEmpty
         ? loadedGroups
         : [
             for (final group in loadedGroups)
@@ -74,7 +87,6 @@ extension _WorkspaceAnsi on _WorkspaceState {
                       ],
                     ),
           ];
-    if (!mounted || scope != widget.session.ansiShortcutScope()) return;
     _refresh(() {
       final selected = ansiGroupIndex >= 0 && ansiGroupIndex < ansiGroups.length
           ? ansiGroups[ansiGroupIndex]
@@ -118,6 +130,7 @@ extension _WorkspaceAnsi on _WorkspaceState {
         if (active != null)
           for (final (label, order) in active.commands)
             GameAction(key: order, label: label, command: order),
+        ...widget.session.shortcuts,
       ],
       scrollKey: PageStorageKey(
         'ansi-commands-${widget.session.ansiShortcutScope()}-$index',
@@ -128,11 +141,77 @@ extension _WorkspaceAnsi on _WorkspaceState {
     );
   }
 
+  Future<({String? binding, String? groups})> _adapterImportBaseline(
+    String scope,
+  ) async {
+    final prefs = ClientPreferences.instance;
+    final missing = <AnsiCommandGroup>[];
+    final saved = await prefs.loadAnsiGroups(scope, fallback: missing);
+    return (
+      binding: await prefs.loadAnsiAdapterBinding(scope),
+      groups: identical(saved, missing) ? null : jsonEncode(saved),
+    );
+  }
+
+  Future<void> _confirmAdapterImport(
+    BuildContext editorContext,
+    AnsiAdapterPackage adapter,
+  ) async {
+    final session = widget.session;
+    final host = session.connectionAddress;
+    final port = session.connectionPort;
+    if (adapter.connection != null && !adapter.declaresEndpoint(host, port)) {
+      throw const FormatException('适配包声明的主机或端口与当前区服不符，请切换区服后导入。');
+    }
+    final commands = (adapter.json['connectCommands'] as List?)?.cast<String>();
+    if (commands == null || commands.isEmpty) return;
+    final confirmed = await showDialog<bool>(
+      context: editorContext,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: const Text('确认入境指令'),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            Text('「${adapter.name}」\n$host:$port'),
+            const Text('此端点的所有账号共用该适配包。'),
+            Text('每次入境后将依次自动执行以下 ${commands.length} 条指令'),
+            for (final (index, command) in commands.indexed)
+              Text('${index + 1}. $command'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('保存并绑定'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      throw const FormatException('已取消绑定，草稿已保留。');
+    }
+  }
+
   Future<void> _editAnsiGroups({int? groupIndex}) async {
-    final scope = widget.session.ansiShortcutScope();
+    final session = widget.session;
+    final endpoint = session.ansiAdapterContext;
+    bool sameEndpoint() =>
+        identical(session, widget.session) &&
+        endpoint == session.ansiAdapterContext;
     final selectedIndex = groupIndex ?? ansiGroupIndex;
+    final baseline = await _adapterImportBaseline(endpoint.scope);
+    if (!mounted || !sameEndpoint()) return;
     await _loadAnsiGroups();
-    if (!mounted || scope != widget.session.ansiShortcutScope()) return;
+    if (!mounted || !sameEndpoint()) return;
+    final originalAdapter = session.ansiAdapter;
+    final originalGroups = ansiGroups;
     final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
     final draft = [
       for (final (index, group) in ansiGroups.indexed)
@@ -152,21 +231,33 @@ extension _WorkspaceAnsi on _WorkspaceState {
       context: context,
       builder: (context) => _AnsiGroupsEditor(
         groups: draft,
-        profile: widget.session.ansiProfile.name,
-        adapter: widget.session.ansiAdapter,
+        profile: session.ansiProfile.name,
+        adapter: originalAdapter,
         selected: selectedIndex,
         save: (groups, adapterSource) async {
-          if (scope != widget.session.ansiShortcutScope())
+          if (!mounted || !sameEndpoint()) {
             throw const FormatException('区服已改变，请重新打开编辑器');
-          if (adapterSource == null) {
-            await ClientPreferences.instance.saveAnsiGroups(scope, groups);
-          } else {
-            await widget.session.installAnsiAdapter(
-              adapterSource,
-              groups: groups,
-            );
           }
-          if (mounted && scope == widget.session.ansiShortcutScope()) {
+          if (adapterSource == null) {
+            await ClientPreferences.instance.saveAnsiGroups(
+              endpoint.scope,
+              groups,
+            );
+          } else {
+            final adapter = AnsiAdapterPackage.decode(adapterSource);
+            await _confirmAdapterImport(context, adapter);
+            final current = await _adapterImportBaseline(endpoint.scope);
+            if (!mounted || !context.mounted || !sameEndpoint()) {
+              throw const FormatException('区服已改变，请重新打开编辑器');
+            }
+            if (baseline != current ||
+                !identical(originalAdapter, session.ansiAdapter) ||
+                !identical(originalGroups, ansiGroups)) {
+              throw const FormatException('适配包或本地分类已变化，请重新打开编辑器');
+            }
+            await session.installAnsiAdapter(adapterSource, groups: groups);
+          }
+          if (mounted && sameEndpoint()) {
             _refresh(() {
               ansiGroups = groups;
               ansiGroupIndex = ansiGroupIndex.clamp(

@@ -1,5 +1,5 @@
 // [INPUT]: 应用数据目录、ANSI 档案表、风云使命查询规则、配置文件、媒体文件选择器和音频播放器。
-// [OUTPUT]: 固定 INI、角色使命组合、配置卷切换、原子分区写入与媒体缓存。
+// [OUTPUT]: INI 内容快照与分区索引、角色使命组合、配置卷切换、原子分区写入与媒体缓存。
 // [POS]: 负责 INI 与私有媒体缓存。按需创建播放器，密码由系统安全存储负责。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -63,6 +63,44 @@ bool isCustomShortcutValid(String label, String command) =>
     !ClientPreferences._hasControl(label) &&
     !ClientPreferences._hasControl(command);
 
+class _IniSnapshot {
+  _IniSnapshot(this.contents);
+
+  static final _lineBreak = RegExp(r'\r?\n');
+  static final _header = RegExp(r'^\s*\[([^\]]+)\]\s*$');
+  static final _embeddedBreak = RegExp(r'[\r\u2028\u2029]');
+
+  final String contents;
+  late final lines = contents.split(_lineBreak);
+  late final _values = _index();
+
+  Map<String?, Map<String, String>> _index() {
+    // null 保存全文件最后一次赋值，具名分区各自覆盖，重复分区继续累积。
+    final global = <String, String>{};
+    final sections = <String?, Map<String, String>>{null: global};
+    Map<String, String>? current;
+    for (final line in lines) {
+      final header = _header.firstMatch(line);
+      if (header != null) {
+        current = sections[header.group(1)!] ??= <String, String>{};
+        continue;
+      }
+      final split = line.indexOf('=');
+      if (split < 0) continue;
+      // 键从行首匹配，值可包含等号。沿用旧正则对单行值的约束。
+      final key = line.substring(0, split).trimRight();
+      final value = line.substring(split + 1).trim();
+      if (_embeddedBreak.hasMatch(value)) continue;
+      global[key] = value;
+      current?[key] = value;
+    }
+    return sections;
+  }
+
+  String read(String name, String fallback, {String? section}) =>
+      _values[section]?[name] ?? fallback;
+}
+
 class ClientPreferences {
   ClientPreferences._();
   static final instance = ClientPreferences._();
@@ -74,6 +112,7 @@ class ClientPreferences {
   }
 
   File? _file;
+  _IniSnapshot? _snapshot;
   bool _writing = false;
 
   Future<Directory> get configurationDirectory async =>
@@ -81,12 +120,12 @@ class ClientPreferences {
 
   Future<File> get configurationFile => _resolveFile();
 
+  static final _restoreGeneration = RegExp(r'^restore-[a-zA-Z0-9_-]+$');
   static const cultivationFileName = 'cultivation_wheel.json';
 
   static File cultivationFileFor(File config, String? generation) {
     final base = config.parent.path;
-    if (generation != null &&
-        RegExp(r'^restore-[a-zA-Z0-9_-]+$').hasMatch(generation)) {
+    if (generation != null && _restoreGeneration.hasMatch(generation)) {
       final restored = File('$base/$generation/$cultivationFileName');
       if (restored.existsSync()) return restored;
     }
@@ -94,14 +133,8 @@ class ClientPreferences {
   }
 
   File _activeCultivationFile(File config) {
-    final generation = config.existsSync()
-        ? _readSetting(
-            config.readAsStringSync(),
-            'generation',
-            '',
-            section: 'storage',
-          )
-        : null;
+    final generation = _readIni(config)
+        .read('generation', '', section: 'storage');
     return cultivationFileFor(config, generation);
   }
 
@@ -141,12 +174,13 @@ class ClientPreferences {
     final file = await _resolveFile();
     final generation = await _load('generation', '', section: 'storage');
     return Directory(
-      '${file.parent.path}/${RegExp(r'^restore-[a-zA-Z0-9_-]+$').hasMatch(generation) ? '$generation/' : ''}automation',
+      '${file.parent.path}/${_restoreGeneration.hasMatch(generation) ? '$generation/' : ''}automation',
     );
   }
 
   // 只有新进程切换整卷。旧会话和运行中的机器人继续使用原配置。
   File _activate(File file) {
+    _snapshot = null;
     final pending = File('${file.path}.pending');
     if (pending.existsSync()) {
       withRestoreLock(file, () {
@@ -193,39 +227,18 @@ class ClientPreferences {
     return _file!;
   }
 
-  String _readSetting(
-    String contents,
-    String name,
-    String fallback, {
-    String? section,
-  }) {
-    var inTarget = section == null;
-    var value = fallback;
-    for (final line in contents.split(RegExp(r'\r?\n'))) {
-      final header = RegExp(r'^\s*\[([^\]]+)\]\s*$').firstMatch(line);
-      if (header != null) {
-        inTarget = section == null || section == header.group(1);
-        continue;
-      }
-      if (!inTarget) continue;
-      final match = RegExp(r'^' + RegExp.escape(name) + r'\s*=\s*(.*?)\s*$')
-          .firstMatch(line);
-      if (match != null) value = match.group(1)!;
-    }
-    return value;
+  _IniSnapshot _readIni(File file) {
+    // 外部编辑与原子替换可保留长度和时间戳，按实际内容复用解析结果。
+    final contents = file.existsSync() ? file.readAsStringSync() : '';
+    final cached = _snapshot;
+    if (cached != null && cached.contents == contents) return cached;
+    return _snapshot = _IniSnapshot(contents);
   }
 
   Future<String> _load(String name, String fallback, {String? section}) async {
     try {
       final file = await _resolveFile();
-      return file.existsSync()
-          ? _readSetting(
-              file.readAsStringSync(),
-              name,
-              fallback,
-              section: section,
-            )
-          : fallback;
+      return _readIni(file).read(name, fallback, section: section);
     } on FileSystemException {
       return fallback;
     }
@@ -365,8 +378,8 @@ class ClientPreferences {
     }
   }
 
-  static bool _hasControl(String value) =>
-      RegExp(r'[\x00-\x1f\x7f]').hasMatch(value);
+  static final _control = RegExp(r'[\x00-\x1f\x7f]');
+  static bool _hasControl(String value) => _control.hasMatch(value);
 
   Future<void> save({
     bool? darkTheme,
@@ -457,21 +470,17 @@ class ClientPreferences {
     if (updates.isEmpty) return;
     try {
       final file = await _resolveFile();
-      if (expected != null) {
-        final raw = file.existsSync() ? file.readAsStringSync() : '';
-        if (expected.entries.any(
-          (e) => _readSetting(raw, e.key, '', section: section) != e.value,
-        )) {
-          throw const FormatException('端点配置在导入期间变化，原配置已保留，请重新读取后导入');
-        }
+      final snapshot = _readIni(file);
+      if (expected != null &&
+          expected.entries.any(
+            (e) => snapshot.read(e.key, '', section: section) != e.value,
+          )) {
+        throw const FormatException('端点配置在导入期间变化，原配置已保留，请重新读取后导入');
       }
       // 解析到原子替换连续执行；小型 INI 不跨 await，避免分区并发互相覆盖。
       assert(!_writing);
       _writing = true;
       try {
-        final lines = (file.existsSync() ? file.readAsStringSync() : '').split(
-          RegExp(r'\r?\n'),
-        );
         final output = <String>[];
         final header = '[$section]';
         var inTarget = false;
@@ -485,7 +494,7 @@ class ClientPreferences {
           }
         }
 
-        for (final line in lines) {
+        for (final line in snapshot.lines) {
           final trimmed = line.trim();
           if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
             if (inTarget) appendUpdates();
@@ -513,6 +522,7 @@ class ClientPreferences {
         final temporary = File('${file.path}.tmp');
         temporary.writeAsStringSync('${output.join('\r\n')}\r\n', flush: true);
         temporary.renameSync(file.path);
+        _snapshot = null;
       } finally {
         _writing = false;
       }

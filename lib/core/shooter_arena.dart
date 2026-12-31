@@ -228,7 +228,7 @@ class ShooterArena {
     }
   }
 
-  // 固定步进保持原版按帧计量，不因任务窗口收起而加速或跳帧结算。
+  // 固定步进保持当前按帧计量，不因任务窗口收起而加速或跳帧结算。
   void step(ShooterInput input) {
     if (_finished) return;
     _frames++;

@@ -26,8 +26,13 @@ windows/flutter/ephemeral/
 *.pdb
 
 # Local data and analysis artifacts
+.local/
 assets/maps/
 config.ini
+multi_account.json
+*.jks
+*.keystore
+key.properties
 docs/
 test/
 归档/

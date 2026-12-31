@@ -1,0 +1,161 @@
+// [INPUT]: 适配包登录、房间、频道、实体与按钮的单行规则。
+// [OUTPUT]: 已编译的匹配器及用户可点击的动作。
+// [POS]: ANSI 实时行匹配；命令回包由独立解析器处理。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+
+part of 'ansi_adapter_rules.dart';
+
+class AnsiLineRules {
+  AnsiLineRules(Map<String, dynamic> package) {
+    final login = adapterObject(package['login'] ?? {}, {
+      'accountPrompt',
+      'passwordPrompt',
+    }, 'login');
+    final room = adapterObject(package['room'] ?? {}, {
+      'headingPattern',
+      'exitPattern',
+      'refreshAfterMove',
+    }, 'room');
+    _account = _optional(login, 'accountPrompt');
+    _password = _optional(login, 'passwordPrompt');
+    _heading = _optional(room, 'headingPattern', 1);
+    _exit = _optional(room, 'exitPattern', 1);
+    refreshAfterMove = room['refreshAfterMove'] as bool?;
+    for (final raw in adapterList(
+      package['roomEntities'] ?? [],
+      'roomEntities',
+      16,
+    )) {
+      final row = adapterObject(raw, {'pattern', 'kind'}, 'roomEntities');
+      _choice(row['kind'], {'person', 'object'}, 'kind');
+      _entities.add((_compile(row['pattern'], 2), row['kind'] == 'person'));
+    }
+    for (final kind in ['person', 'object']) {
+      for (final raw in adapterList(package[kind] ?? [], kind, 24)) {
+        final action = adapterObject(raw, {'name', 'commandTemplate'}, kind);
+        _actions[kind == 'person']!.add((
+          adapterString(action['name'], kind, limit: 40),
+          _template(action),
+        ));
+      }
+    }
+    for (final raw in adapterList(
+      package['chatChannels'] ?? [],
+      'chatChannels',
+      32,
+    )) {
+      final row = adapterObject(raw, {'pattern', 'category'}, 'chatChannels');
+      final category = parseAnsiChannels({
+        'channel': row['category'],
+      })['channel'];
+      if (category == null) throw const FormatException('chatChannels 须指定聊天分类');
+      _channels.add((_compile(row['pattern'], 0), category));
+    }
+    for (final raw in adapterList(
+      package['serverCommands'] ?? [],
+      'serverCommands',
+      32,
+    )) {
+      final row = adapterObject(raw, {
+        'pattern',
+        'commandTemplate',
+      }, 'serverCommands');
+      _buttons.add((_compile(row['pattern'], 2), _template(row)));
+    }
+  }
+
+  late final bool? refreshAfterMove;
+  late final RegExp? _account, _password, _heading, _exit;
+  final _entities = <(RegExp, bool)>[];
+  final _channels = <(RegExp, ChatCategory)>[];
+  final _buttons = <(RegExp, String)>[];
+  final _actions = {true: <(String, String)>[], false: <(String, String)>[]};
+  static final _target = RegExp(
+    r'^[a-zA-Z0-9_\u3400-\u9fff][a-zA-Z0-9_ .\u3400-\u9fff-]{0,100}$',
+  );
+
+  static String _template(Map row) {
+    final template = adapterString(row['commandTemplate'], 'commandTemplate');
+    if (!RegExp(
+      r'^[a-zA-Z][a-zA-Z0-9_ .\u3400-\u9fff-]* \{target\}[a-zA-Z0-9_ .\u3400-\u9fff-]*$',
+    ).hasMatch(template)) {
+      throw const FormatException('动作须为单条指令，如 look {target}');
+    }
+    return template;
+  }
+
+  static RegExp? _optional(Map row, String key, [int groups = 0]) =>
+      row.containsKey(key) ? _compile(row[key], groups) : null;
+
+  static RegExp _compile(dynamic source, int groups) {
+    final pattern = adapterString(source, 'pattern', limit: 256);
+    // 收包路径只接受单行全匹配。复杂、多行表达式使用有时限的解析 worker。
+    if (!pattern.startsWith('^') ||
+        !pattern.endsWith(r'$') ||
+        RegExp(r'\)(?:[+*?]|\{)|\.\*.*\.\*|\.\+.*\.\+').hasMatch(pattern)) {
+      throw const FormatException('实时规则须以 ^ 开始、以美元符结束，不能重复分组或通配段');
+    }
+    final compiled = compileMessageRegex(pattern);
+    final count = RegExp('(?:' + compiled.pattern + ')|')
+        .firstMatch('')!
+        .groupCount;
+    if (count < groups || compiled.hasMatch(''))
+      throw FormatException('实时规则需要 $groups 个捕获组且不能匹配空行');
+    return compiled;
+  }
+
+  static Match? _match(RegExp? pattern, String text) {
+    if (pattern == null || text.isEmpty || text.length > 1024) return null;
+    final result = pattern.matchAsPrefix(text);
+    return result?.end == text.length ? result : null;
+  }
+
+  bool loginPrompt(String line, bool askingId) =>
+      _match(askingId ? _account : _password, line) != null;
+  String? heading(String line) => _match(_heading, line)?[1]?.trim();
+  String? exits(String line) => _match(_exit, line)?[1]?.trim();
+  ChatCategory? chat(String line) {
+    for (final (pattern, category) in _channels) {
+      if (_match(pattern, line) != null) return category;
+    }
+    return null;
+  }
+
+  static (String, String)? _pair(RegExp pattern, String line) {
+    final match = _match(pattern, line);
+    final label = match?[1]?.trim() ?? '';
+    final target = match?[2]?.trim() ?? '';
+    if (label.isEmpty || label.length > 100 || !_target.hasMatch(target))
+      return null;
+    return (label, target);
+  }
+
+  ({String id, String label, bool person})? entity(String line) {
+    for (final (pattern, person) in _entities) {
+      if (_pair(pattern, line) case (final label, final id))
+        return (id: id, label: label, person: person);
+    }
+    return null;
+  }
+
+  List<GameAction> actions(String target, bool person) => [
+    for (final (label, template) in _actions[person]!)
+      GameAction(
+        key: template,
+        label: label,
+        command: template.replaceFirst('{target}', target),
+      ),
+  ];
+  GameAction? button(String line) {
+    for (final (pattern, template) in _buttons) {
+      if (_pair(pattern, line) case (final label, final id)) {
+        return GameAction(
+          key: label,
+          label: label,
+          command: template.replaceFirst('{target}', id),
+        );
+      }
+    }
+    return null;
+  }
+}

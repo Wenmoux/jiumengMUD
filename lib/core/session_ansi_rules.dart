@@ -1,47 +1,138 @@
-// [INPUT]: 端点频道、Telnet 适配包、ANSI 字符分片、终端和完整查询回包。
-// [OUTPUT]: 端点规则和个人频道绑定、声明结束串分隔、完整目录与原文回执。
+// [INPUT]: 端点绑定、随包适配资源、个人频道、ANSI 字符分片与查询回包。
+// [OUTPUT]: 当前端点的规则与默认菜单、个人频道、结束串分隔与目录回执。
 // [POS]: ANSI 适配包运行态；服从会话代次与原有查询收发边界。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 part of 'session.dart';
 
-extension GameSessionAnsiRules on GameSession {
-  String? _builtinAnsiAdapterAsset() => switch (ansiProfile.name) {
-    'xianlv' => 'assets/ansi-adapters/xianlv.json',
-    'pkuxkx' => 'assets/ansi-adapters/pkuxkx.json',
-    _ when _officialFengyun => 'assets/ansi-adapters/fengyun-2026.json',
-    _ => null,
-  };
+// 缓存资源声明。每个会话独立持有菜单、路由和匹配计数。
+final _bundledAdapters = <AssetBundle, Future<List<Map<String, dynamic>>>>{};
 
+Future<List<Map<String, dynamic>>> _readAdapterAssets(
+  AssetBundle bundle,
+) async {
+  final manifest = await AssetManifest.loadFromAssetBundle(bundle);
+  final result = <Map<String, dynamic>>[];
+  for (final path in manifest.listAssets()) {
+    if (!path.startsWith('assets/ansi-adapters/') || !path.endsWith('.json'))
+      continue;
+    final source = await bundle.loadString(path);
+    final data = jsonDecode(source) as Map<String, dynamic>;
+    if (data['connection'] != null ||
+        !(data['scope']['profiles'] as List).contains(
+          AnsiProfile.generic.name,
+        )) {
+      result.add(data);
+    }
+  }
+  return result;
+}
+
+extension GameSessionAnsiRules on GameSession {
   Future<AnsiAdapterPackage?> _loadBuiltinAnsiAdapter() async {
-    final asset = _builtinAnsiAdapterAsset();
-    if (asset == null) return null;
+    final profile = ansiProfile;
+    final host = connectionAddress;
+    final port = connectionPort;
     try {
-      final adapter = AnsiAdapterPackage.decode(await rootBundle.loadString(asset));
-      return adapter.profiles.contains(ansiProfile.name) ? adapter : null;
-    } on Object {
+      final bundled = await _bundledAdapters.putIfAbsent(
+        rootBundle,
+        () => _readAdapterAssets(rootBundle),
+      );
+      final candidates = bundled
+          .where((a) => (a['scope']['profiles'] as List).contains(profile.name))
+          .map(AnsiAdapterPackage.parse)
+          .toList();
+      return candidates
+              .where((a) => a.declaresEndpoint(host, port))
+              .singleOrNull ??
+          candidates.where((a) => a.connection == null).singleOrNull;
+    } on FlutterError {
+      _bundledAdapters.remove(rootBundle);
       return null;
     }
   }
 
+  ({int generation, String scope}) get ansiAdapterContext =>
+      (generation: _generation, scope: ansiShortcutScope());
+
   Map<String, ChatCategory?> get ansiChannelOverrides =>
-      _ansiRefresh.channelOverrides;
+      _ansiRefresh.adapterGeneration == _generation
+      ? _ansiRefresh.channelOverrides
+      : const {};
+
   Future<void> setAnsiChannels(Map<String, ChatCategory?> channels) async {
     if (!isAnsi) return;
-    final scope = ansiShortcutScope();
+    final context = ansiAdapterContext;
     final frozen = Map<String, ChatCategory?>.unmodifiable(channels);
-    await ClientPreferences.instance.saveAnsiChannels(scope, frozen);
-    if (_disposed || scope != ansiShortcutScope()) return;
+    await ClientPreferences.instance.saveAnsiChannels(context.scope, frozen);
+    if (_disposed || context != ansiAdapterContext) return;
     _ansiRefresh.channelOverrides = frozen;
     _ansiRefresh.refreshChannels();
     _notify();
   }
 
-  AnsiAdapterPackage? get ansiAdapter => _ansiRefresh.adapter;
+  AnsiAdapterPackage? get ansiAdapter =>
+      _ansiRefresh.selection.imported ? _effectiveAnsiAdapter : null;
   bool get ansiAdapterImported => ansiAdapter != null;
   AnsiAdapterPackage? get _effectiveAnsiAdapter =>
-      ansiAdapter ?? _ansiRefresh.builtinAdapter;
+      _ansiRefresh.adapterGeneration == _generation && isAnsi
+      ? _ansiRefresh.selection.package
+      : null;
+  List<AnsiCommandGroup> get ansiAdapterMenus =>
+      _effectiveAnsiAdapter?.menus ?? const [];
+  List<String> get ansiStatusFields =>
+      (_effectiveAnsiAdapter?.json['statusFields'] as List?)?.cast<String>() ??
+      const [];
   int get ansiRuleEvaluationCount => _ansiRefresh.ruleEvaluations;
+
+  void _runConnectCommands() {
+    final state = _ansiRefresh;
+    if (state.connectCommandsStarted ||
+        !state.entered ||
+        ansiLoginPending ||
+        !canSend ||
+        _ansiQueryBusy)
+      return;
+    state.connectCommandsStarted = true;
+    final adapter = _effectiveAnsiAdapter;
+    final orders = adapter?.json['connectCommands'] as List?;
+    if (adapter == null || orders == null || orders.isEmpty) return;
+    final generation = _generation;
+    scheduleMicrotask(() async {
+      for (final order in orders.cast<String>()) {
+        if (_disposed ||
+            generation != _generation ||
+            !canSend ||
+            !identical(adapter, _effectiveAnsiAdapter))
+          return;
+        try {
+          final rule = matchAnsiAdapter(order)?.rule;
+          if (rule != null && (rule.panel || rule.builtin)) {
+            await _beginAnsiAutomationQuery(order, 6000).reply;
+          } else if (!await automation.executeCommands([order])) {
+            return;
+          }
+        } on Object catch (error) {
+          if (!_disposed && generation == _generation) {
+            notice = '连接指令已停止：$error';
+            _notify();
+          }
+          return;
+        }
+      }
+    });
+  }
+
+  void _updateAdapterStatus(
+    AnsiAdapterMatch match,
+    AnsiRuleParseResult parsed,
+  ) {
+    if (!parsed.readOnly &&
+        match.rule.family == 'status' &&
+        match.captures.isEmpty) {
+      _ansiRefresh.status.updateFields(parsed.fields);
+    }
+  }
 
   void _receiveAnsiDeclaredRecords(
     String text,
@@ -92,43 +183,47 @@ extension GameSessionAnsiRules on GameSession {
   }
 
   Future<void> loadAnsiAdapter() async {
-    if (!isAnsi) return;
-    final generation = _generation;
-    final scope = ansiShortcutScope();
-    if (_disposed) return;
-    // 默认包只作为导入预检与测试资源。未绑定端点时不启用任何规则。
-    _ansiRefresh.builtinAdapter = null;
+    if (_disposed || !isAnsi) return;
+    final context = ansiAdapterContext;
+    final state = _ansiRefresh;
+    if (state.adapterGeneration != _generation) {
+      state.clearAdapter();
+      state.adapterGeneration = _generation;
+    }
+    if (state.adapterActivationPending) return;
+    final revision = ++state.adapterRevision;
+    bool current() =>
+        !_disposed &&
+        context == ansiAdapterContext &&
+        revision == state.adapterRevision;
+    final previousChannels = state.channelOverrides;
     try {
-      final channels = await ClientPreferences.instance.loadAnsiChannels(scope);
-      if (_disposed ||
-          generation != _generation ||
-          scope != ansiShortcutScope())
-        return;
-      _ansiRefresh.channelOverrides = channels;
+      final channels = await ClientPreferences.instance.loadAnsiChannels(
+        context.scope,
+      );
+      if (!current()) return;
+      if (identical(previousChannels, state.channelOverrides)) {
+        state.channelOverrides = channels;
+      }
       if (usesEvennia) return;
       final adapter = await const AnsiAdapterStorage().load(
-        scope,
+        context.scope,
         ansiProfile.name,
       );
-      if (_disposed ||
-          generation != _generation ||
-          scope != ansiShortcutScope())
-        return;
-      _ansiRefresh.adapter = adapter;
-      if (adapter == null) {
-        _ansiRefresh.builtinAdapter = await _loadBuiltinAnsiAdapter();
-      }
+      if (!current()) return;
+      final effective = adapter ?? await _loadBuiltinAnsiAdapter();
+      if (!current()) return;
+      state.selection = (package: effective, imported: adapter != null);
     } on FormatException catch (error) {
-      if (_disposed || generation != _generation) return;
-      _ansiRefresh.adapter = null;
+      if (!current()) return;
+      state.selection = (package: null, imported: false);
       notice = 'ANSI 适配包未启用：${error.message}';
     } on FileSystemException catch (error) {
-      if (_disposed || generation != _generation) return;
-      _ansiRefresh.adapter = null;
+      if (!current()) return;
+      state.selection = (package: null, imported: false);
       notice = 'ANSI 适配包读取失败：${error.message}';
     } finally {
-      if (!_disposed && generation == _generation)
-        _ansiRefresh.refreshChannels();
+      if (current()) state.refreshChannels();
     }
   }
 
@@ -140,18 +235,16 @@ extension GameSessionAnsiRules on GameSession {
     if (usesEvennia) {
       throw const FormatException('结构化线路使用内置协议，请导入指令分类而非文字适配包。');
     }
-    final generation = _generation;
-    final scope = ansiShortcutScope();
+    final context = ansiAdapterContext;
     final adapter = await const AnsiAdapterStorage().install(
-      scope,
+      context.scope,
       ansiProfile.name,
       source,
       groups: groups,
     );
-    if (_disposed || generation != _generation || scope != ansiShortcutScope())
-      return adapter;
-    _ansiRefresh.pendingAdapter = adapter;
-    _ansiRefresh.adapterActivationPending = true;
+    if (_disposed || context != ansiAdapterContext) return adapter;
+    _ansiRefresh.adapterRevision++;
+    _ansiRefresh.pendingAdapter = (package: adapter, imported: true);
     _activatePendingAnsiAdapter();
     _notify();
     return adapter;
@@ -159,26 +252,29 @@ extension GameSessionAnsiRules on GameSession {
 
   Future<void> uninstallAnsiAdapter() async {
     if (!isAnsi) return;
-    final generation = _generation;
-    final scope = ansiShortcutScope();
-    await const AnsiAdapterStorage().uninstall(scope);
-    if (_disposed || generation != _generation || scope != ansiShortcutScope())
+    final context = ansiAdapterContext;
+    await const AnsiAdapterStorage().uninstall(context.scope);
+    if (_disposed || context != ansiAdapterContext) return;
+    final revision = ++_ansiRefresh.adapterRevision;
+    final builtin = await _loadBuiltinAnsiAdapter();
+    if (_disposed ||
+        context != ansiAdapterContext ||
+        revision != _ansiRefresh.adapterRevision) {
       return;
-    _ansiRefresh.pendingAdapter = null;
-    _ansiRefresh.adapterActivationPending = true;
+    }
+    _ansiRefresh.pendingAdapter = (package: builtin, imported: false);
     _activatePendingAnsiAdapter();
     _notify();
   }
 
   AnsiAdapterMatch? matchAnsiAdapter(String command) {
-    if (!isAnsi || _effectiveAnsiAdapter == null) return null;
-    final adapter = ansiAdapter, builtin = _ansiRefresh.builtinAdapter;
-    final before = (adapter?.evaluations ?? 0) + (builtin?.evaluations ?? 0);
+    final adapter = _effectiveAnsiAdapter;
+    if (adapter == null) return null;
+    final before = adapter.evaluations;
     try {
-      return adapter?.match(command) ?? builtin?.match(command);
+      return adapter.match(command);
     } finally {
-      _ansiRefresh.ruleEvaluations +=
-          (adapter?.evaluations ?? 0) + (builtin?.evaluations ?? 0) - before;
+      _ansiRefresh.ruleEvaluations += adapter.evaluations - before;
     }
   }
 
@@ -199,11 +295,10 @@ extension GameSessionAnsiRules on GameSession {
     final decoder = _ansiDecoder, terminal = _ansiTerminal;
     if (suffix.isNotEmpty && decoder != null && terminal != null) {
       _receiveAnsiChunk([], decoder, terminal, decodedText: suffix);
+      if (!_ansiRefresh.adapterActivationPending) return;
     }
-    _ansiRefresh.adapter = _ansiRefresh.pendingAdapter;
-    _ansiRefresh.refreshChannels();
-    _ansiRefresh.pendingAdapter = null;
-    _ansiRefresh.adapterActivationPending = false;
+    _ansiRefresh.activatePendingAdapter();
+    shortcuts = [];
     _cancelAnsiPanel();
     if (panel != null) {
       _mergePanel(
@@ -218,6 +313,7 @@ extension GameSessionAnsiRules on GameSession {
   }
 
   bool routeAnsiAdapterCommand(String command, AnsiAdapterMatch match) {
+    if (match.rule.builtin) return requestAnsiPanel(command, manual: true);
     if (!match.rule.panel) {
       return _writeAnsiCommand(match.wireCommand);
     }
@@ -370,6 +466,7 @@ extension GameSessionAnsiRules on GameSession {
       List<GameEvent> events;
       try {
         events = ansiAdapterEvents(frozen, parsed);
+        _updateAdapterStatus(frozen, parsed);
       } on FormatException catch (error) {
         events = [
           GameEvent(

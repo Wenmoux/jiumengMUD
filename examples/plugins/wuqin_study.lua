@@ -1,9 +1,9 @@
--- [INPUT]: 接收新版 on_frame 文本帧，读取插件 cfg，调用 mud_send、mud_timer 和 mud_log。
+-- [INPUT]: 接收 on_frame 文本帧，读取插件 cfg，调用 mud_send、mud_timer 和 mud_log。
 -- [OUTPUT]: 提供 wuqin start/stop/status，被动连续演练五禽戏并在边界条件下暂停。
--- [POS]: fy26-junmxiao 的知识技能挂机入口；不修改客户端源码，不依赖角色名或固定等级。
+-- [POS]: 风云2026 的知识技能挂机入口；不修改客户端源码，不依赖角色名或固定等级。
 -- [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
--- 风云2026 五禽戏挂机 · 旧梦 Lua 插件
+-- 风云2026 五禽戏挂机 · 旧梦泥巴 Lua 插件
 --
 -- Commands:
 --   wuqin start   读取一次技能状态后开始演练

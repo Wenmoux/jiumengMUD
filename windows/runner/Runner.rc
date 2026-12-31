@@ -94,12 +94,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "cn.jianghu" "\0"
-            VALUE "FileDescription", L"\x65e7\x68a6" "\0"
+            VALUE "FileDescription", L"\x65e7\x68a6\x6ce5\x5df4" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "jiumeng" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 cn.jianghu. All rights reserved." "\0"
             VALUE "OriginalFilename", "jiumeng.exe" "\0"
-            VALUE "ProductName", L"\x65e7\x68a6" "\0"
+            VALUE "ProductName", L"\x65e7\x68a6\x6ce5\x5df4" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

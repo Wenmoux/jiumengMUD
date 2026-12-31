@@ -112,7 +112,7 @@ class _AutomationReplayViewState extends State<_AutomationReplayView> {
   Future<void> _export() async {
     try {
       final text = AutomationReplay.decode(input.text).encode();
-      const filename = 'jiumeng-replay.json';
+      const filename = '旧梦泥巴-回放.json';
       if (defaultTargetPlatform == TargetPlatform.android) {
         if (await const MethodChannel('jiumeng/automation').invokeMethod<bool>(
               'exportJson',

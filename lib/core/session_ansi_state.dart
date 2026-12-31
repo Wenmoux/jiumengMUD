@@ -1,9 +1,11 @@
-// [INPUT]: ANSI 目录、查询、登录和房间采集的中间状态。
-// [OUTPUT]: 频道归属、风云使命请求、数值查询正文隔离、自动回气及只读排队状态。
+// [INPUT]: ANSI 端点适配包、个人频道、目录、查询、登录和房间采集状态。
+// [OUTPUT]: 当前及待切换适配包、频道归属、使命请求、数值查询与只读排队状态。
 // [POS]: 与 ANSI 收包、目录、人物和面板 part 共用的生命周期状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 part of 'session.dart';
+
+typedef _AnsiAdapterSelection = ({AnsiAdapterPackage? package, bool imported});
 
 class _AnsiRefresh {
   _MissionRequest? mission;
@@ -26,6 +28,7 @@ class _AnsiRefresh {
         .hasMatch(visible);
     return ansiChatCategory(
       line,
+      matchLine: numericReply ? null : selection.package?.lines.chat,
       overrides: numericReply
           ? {
               for (final entry in channels.entries)
@@ -38,15 +41,31 @@ class _AnsiRefresh {
   }
 
   void refreshChannels() {
-    channels = {...?adapter?.channels, ...channelOverrides};
+    channels = {...?selection.package?.channels, ...channelOverrides};
     panels.channelOf = channelOf;
   }
 
   String recordSuffix = '';
-  AnsiAdapterPackage? adapter;
-  AnsiAdapterPackage? builtinAdapter;
-  AnsiAdapterPackage? pendingAdapter;
-  bool adapterActivationPending = false;
+  int adapterGeneration = -1;
+  int adapterRevision = 0;
+  _AnsiAdapterSelection selection = (package: null, imported: false);
+  _AnsiAdapterSelection? pendingAdapter;
+  bool get adapterActivationPending => pendingAdapter != null;
+
+  void activatePendingAdapter() {
+    selection = pendingAdapter!;
+    pendingAdapter = null;
+    refreshChannels();
+  }
+
+  void clearAdapter() {
+    selection = (package: null, imported: false);
+    pendingAdapter = null;
+    channelOverrides = const {};
+    ruleEvaluations = 0;
+    refreshChannels();
+  }
+
   AnsiAdapterMatch? ruleMatch;
   int ruleParseRevision = -1;
   int ruleEvaluations = 0;
@@ -89,6 +108,7 @@ class _AnsiRefresh {
   final skills = AnsiSkills();
   final status = AnsiStatusObserver();
   bool initialStatus = false;
+  bool connectCommandsStarted = false;
   final panels = AnsiPanels();
   GameEvent? anchor;
   Timer? panelTimeout;
@@ -147,19 +167,19 @@ class _AnsiRefresh {
     skills.probing = false;
     status.clear();
     initialStatus = false;
+    connectCommandsStarted = false;
     panelTimeout?.cancel();
     panelTimeout = null;
     equipmentReceiptTimer?.cancel();
     equipmentReceiptTimer = null;
     panels.clear();
-    if (!keepAdapter) adapter = null;
-    if (!keepAdapter) builtinAdapter = null;
-    if (!keepAdapter) ruleEvaluations = 0;
-    if (keepAdapter && adapterActivationPending) adapter = pendingAdapter;
-    if (!keepAdapter) channelOverrides = const {};
-    refreshChannels();
-    pendingAdapter = null;
-    adapterActivationPending = false;
+    if (!keepAdapter) {
+      clearAdapter();
+    } else if (adapterActivationPending) {
+      activatePendingAdapter();
+    } else {
+      refreshChannels();
+    }
     ruleMatch = null;
     ruleParseRevision = -1;
     ruleOrigins.clear();

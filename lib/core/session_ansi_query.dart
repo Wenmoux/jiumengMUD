@@ -22,7 +22,8 @@ extension GameSessionAnsiQuery on GameSession {
         timeoutMs > 120000) {
       throw const FormatException('完整目录查询未就绪或参数无效，未发送命令');
     }
-    final matched = matchAnsiAdapter(command);
+    final route = matchAnsiAdapter(command);
+    final matched = route?.rule.builtin == true ? null : route;
     if (matched != null && !matched.rule.panel)
       throw const FormatException('发送规则不能作为完整目录查询，指令未发送');
     _syncCatalogScope();
@@ -262,16 +263,26 @@ extension GameSessionAnsiQuery on GameSession {
         );
         return;
       }
-      final snapshot = ansiAdapterEvents(
+      final events = ansiAdapterEvents(
         match,
         parsed,
         requestContext: query.request,
-      ).map((e) => e.catalog).whereType<CatalogSnapshot>().first;
+      );
+      final snapshot = events
+          .map((e) => e.catalog)
+          .whereType<CatalogSnapshot>()
+          .first;
       catalogLedger.complete(query.request, snapshot);
+      _updateAdapterStatus(match, parsed);
+      for (final event in events) {
+        if (event.inventory case final items?)
+          _inventory = List.unmodifiable(items);
+      }
       _ansiRefresh.automationQuery = null;
       query.timeout?.cancel();
       query.done.complete(snapshot);
       _activatePendingAnsiAdapter();
+      _notify();
     } catch (error) {
       _failAnsiAutomationQuery(query, '完整规则目录解析失败：$error', drain: false);
     }

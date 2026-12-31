@@ -789,10 +789,10 @@ class _AutomationTransferState extends State<_AutomationTransfer> {
                       : () => _act(() async {
                           _validate();
                           final name = widget.aliases
-                              ? 'jiumeng-aliases.json'
+                              ? '旧梦泥巴-别名.json'
                               : widget.robots
-                              ? 'jiumeng-robots.json'
-                              : 'jiumeng-triggers.json';
+                              ? '旧梦泥巴-机器人.json'
+                              : '旧梦泥巴-触发器.json';
                           if (defaultTargetPlatform == TargetPlatform.android) {
                             final saved =
                                 await const MethodChannel('jiumeng/automation')

@@ -139,6 +139,10 @@ extension _WorkspaceActions on _WorkspaceState {
   }
 
   KeyEventResult _customShortcutKey(KeyEvent event) {
+    if (widget.terminalMode && !settingsOpen && !miniMode) {
+      if (_terminalKey(event)) return KeyEventResult.handled;
+      if (_terminalPrompt != null) return KeyEventResult.ignored;
+    }
     if (event is KeyDownEvent &&
         event.logicalKey == LogicalKeyboardKey.escape &&
         characterFolio.isOpen) {
@@ -158,12 +162,20 @@ extension _WorkspaceActions on _WorkspaceState {
     }
     final shortcut = customShortcuts[index - 1].$2;
     if (shortcut.isEmpty) return KeyEventResult.ignored;
-    _sendCommand(shortcut);
+    if (widget.terminalMode) {
+      _terminalOrder(shortcut);
+    } else {
+      _sendCommand(shortcut);
+    }
     return KeyEventResult.handled;
   }
 
   void _activateServerAction(String order) {
     if (order.isEmpty) return;
+    if (widget.terminalMode) {
+      _terminalOrder(order);
+      return;
+    }
     final panel = widget.session.panel;
     if (panel == null) {
       if (_tryCommand(() => widget.session.send(order))) {

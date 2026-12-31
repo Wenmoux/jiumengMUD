@@ -15,7 +15,8 @@ class ClientSessions extends ChangeNotifier {
   final _listeners = <GameSession, VoidCallback>{};
   final _entered = <GameSession>{};
   late GameSession selected;
-  List<GameSession> get all => List.unmodifiable(_sessions);
+  List<GameSession> _snapshot = const [];
+  List<GameSession> get all => _snapshot;
   final liveCount = ValueNotifier<int>(0);
   bool get entered => _entered.contains(selected);
 
@@ -37,6 +38,7 @@ class ClientSessions extends ChangeNotifier {
     }
 
     _sessions.add(next);
+    _snapshot = List.unmodifiable(_sessions);
     _listeners[next] = changed;
     next.addListener(changed);
     select(next);
@@ -59,6 +61,7 @@ class ClientSessions extends ChangeNotifier {
     if (listener == null) return;
     session.removeListener(listener);
     _sessions.remove(session);
+    _snapshot = List.unmodifiable(_sessions);
     _entered.remove(session);
     session.dispose();
     liveCount.value = _sessions.where((s) => s.maintainsConnection).length;

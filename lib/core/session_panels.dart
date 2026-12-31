@@ -55,6 +55,8 @@ extension GameSessionTypedInput on GameSession {
 abstract class _SessionPanelStore extends ChangeNotifier {
   GameEvent? panel;
   List<GameEvent> panelOutput = [];
+  List<InventoryItem> _inventory = const [];
+  List<InventoryItem> get inventoryItems => _inventory;
   String? panelCommand;
   String? _lastCommand;
   int get roomRevision;
@@ -69,6 +71,9 @@ abstract class _SessionPanelStore extends ChangeNotifier {
   String? get cancelPanelCommand => null;
 
   void _mergePanel(GameEvent event) {
+    if (event.inventory case final items?) {
+      _inventory = List.unmodifiable(items);
+    }
     final part = event.panelPart;
     if (part == PanelPart.body) panelCommand = _lastCommand;
     if (part == PanelPart.map) mapRoomRevision = roomRevision;

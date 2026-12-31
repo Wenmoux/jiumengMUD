@@ -1,4 +1,4 @@
-// [INPUT]: 区服档案标识、用户自定义配置与解析后的状态/属性/装备快照。
+// [INPUT]: 区服档案、绑定的适配包 ID、用户配置与解析后的状态/属性/装备快照。
 // [OUTPUT]: 青竹经卷人物志分栏、区服默认预设、结构化数值/装备与 JSON 序列化。
 // [POS]: 人物属性面板的纯数据模型层；不依赖 Flutter UI，不触碰 lib/core 协议解析。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -93,7 +93,7 @@ class CharacterFolioTab {
     required AnsiProfile profile,
     String? adapterId,
   }) {
-    final isYidai = adapterId?.contains('yidai') == true;
+    final isYidai = adapterId == 'ydzs-ansi';
     final combined = isAnsi && profile == AnsiProfile.fantatopia;
     final equipCommand = !isAnsi
         ? 'wear'

@@ -313,7 +313,7 @@ class _StyleBMinimalTopBar extends StatelessWidget {
                 const InkSeal('旧梦', size: 24),
                 const SizedBox(width: 8),
                 Text(
-                  '旧梦',
+                  '旧梦泥巴',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,

@@ -81,6 +81,19 @@ class AnsiItems {
     }
   }
 
+  static ({String name, int? count}) parseQuantity(
+    String label,
+    int? explicit,
+  ) {
+    final title = label.replaceFirst(_itemMarker, '').trim();
+    final prefix = explicit == null ? _amount.firstMatch(title) : null;
+    final count = explicit ?? _quantity(prefix);
+    final name = prefix != null && count != null
+        ? title.substring(prefix.end).replaceFirst(_itemMarker, '').trim()
+        : title;
+    return (name: name, count: count);
+  }
+
   static ({List<InventoryItem> items, List<String> copy}) read(String source) {
     final items = <InventoryItem>[], copy = <String>[];
     final counts = <String, int>{}, targets = <String>{};
@@ -97,13 +110,11 @@ class AnsiItems {
           keep = true;
           continue;
         }
-        final title = row[1]!.replaceFirst(_itemMarker, '').trim();
         final id = row[2]!.toLowerCase();
-        final prefix = row[3] == null ? _amount.firstMatch(title) : null;
-        final count = int.tryParse(row[3] ?? '') ?? _quantity(prefix);
-        final name = prefix != null && count != null
-            ? title.substring(prefix.end).replaceFirst(_itemMarker, '').trim()
-            : title;
+        final (:name, :count) = parseQuantity(
+          row[1]!,
+          int.tryParse(row[3] ?? ''),
+        );
         if (name.isEmpty) {
           keep = true;
           continue;
