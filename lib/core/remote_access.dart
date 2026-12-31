@@ -176,6 +176,27 @@ class RemoteAccessService {
     final session =
         source ?? (index < sessions.all.length ? sessions.all[index] : null);
     if (session == null) return {'index': index};
+    final gps = session.activeGps;
+    final gpsCurrentId = gps?.currentId;
+    final gpsRoom = gps == null || gpsCurrentId == null
+        ? null
+        : gps.atlas.rooms[gpsCurrentId];
+    final nearby = gps == null || gpsCurrentId == null
+        ? const <Map<String, Object?>>[]
+        : [
+            for (final edge in gps.atlas.edges.values)
+              if (edge.from == gpsCurrentId || edge.to == gpsCurrentId)
+                if (gps.atlas.rooms[
+                        edge.from == gpsCurrentId ? edge.to : edge.from,
+                      ]
+                    case final room?)
+                  {
+                    'command': edge.command,
+                    'name': room.name,
+                    'x': room.x,
+                    'y': room.y,
+                  },
+          ];
     return {
       'index': index,
       'phase': session.phase.name,
@@ -206,6 +227,13 @@ class RemoteAccessService {
             'command': action.command,
           },
       ],
+      'map': {
+        'current': gpsRoom?.name ?? visibleText(session.room),
+        'area': gpsRoom?.area ?? gps?.liveArea ?? '',
+        'status': gps?.status ?? '',
+        'currentId': gpsCurrentId,
+        'nearby': nearby,
+      },
       'inventory': [
         for (final event in session.panelOutput)
           for (final item in event.inventory ?? const <InventoryItem>[])
@@ -245,18 +273,19 @@ class RemoteAccessService {
 <style>
 body{margin:0;background:#11181b;color:#e7e3d6;font:14px system-ui,"Microsoft YaHei",sans-serif}
 header{padding:10px 14px;border-bottom:1px solid #35454a;display:flex;gap:10px;align-items:center}
-main{display:grid;grid-template-columns:minmax(0,1fr) 300px;height:calc(100vh - 55px)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:calc(100vh - 55px)}
 section{padding:10px;overflow:auto}.terminal{white-space:pre-wrap;font-family:Consolas,"Courier New",monospace;line-height:1.45}
 .card{border:1px solid #35454a;border-radius:6px;padding:9px;margin-bottom:8px}.muted{color:#92a19d}
+.mini-map{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:7px}.mini-map span{border:1px solid #536d6a;border-radius:4px;padding:5px;text-align:center;font-size:12px}
 input,button,select{background:#1f2b30;color:#e7e3d6;border:1px solid #536d6a;border-radius:4px;padding:7px}input{width:calc(100% - 80px)}
 </style>
 <header><strong>旧梦远程网页端</strong><select id="sessions"></select><span id="state" class="muted">连接中</span></header>
-<main><section><div id="room" class="card"></div><div id="out" class="terminal"></div><div><input id="cmd" autocomplete="off" placeholder="输入命令"><button id="send">发送</button></div></section><section><div id="status" class="card"></div><div id="inventory" class="card">背包状态由工作台同步</div><div id="chat" class="card"></div></section></main>
+<main><section><div id="room" class="card"></div><div id="out" class="terminal"></div><div><input id="cmd" autocomplete="off" placeholder="输入命令"><button id="send">发送</button></div></section><section><div id="map" class="card"></div><div id="status" class="card"></div><div id="objects" class="card"></div><div id="inventory" class="card">背包状态由工作台同步</div><div id="chat" class="card"></div></section></main>
 <script>
 const q=new URLSearchParams(location.search), token=q.get('token'), ws=new WebSocket((location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/?token='+encodeURIComponent(token));
 const $=id=>document.getElementById(id), sessions=$('sessions'); let current=0;
 function esc(x){return String(x??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
-function render(bundle){const list=bundle.sessions||[]; sessions.innerHTML=list.map((s,i)=>'<option value="'+i+'">'+esc(s.account||('会话 '+(i+1)))+'</option>').join(''); sessions.value=current; const s=list[current]||{}; $('state').textContent=s.phase||'空闲'; $('room').innerHTML='<b>'+esc(s.room||'未定位')+'</b><br><span class="muted">'+esc(s.description||'')+'</span><br>'+esc((s.exits||[]).map(x=>x.label).join('  ')); $('status').innerHTML='<b>属性</b><br>'+(s.status||[]).map(x=>esc(x.name)+' '+esc(x.value)).join('<br>'); $('inventory').innerHTML='<b>背包</b><br>'+(s.inventory||[]).map(x=>esc(x.name)+(x.count==null?'':' ×'+esc(x.count))).join('<br>')||'<b>背包</b><br>暂无数据'; $('chat').innerHTML='<b>聊天</b><br>'+(s.chats||[]).slice(-30).map(x=>esc(x.text)).join('<br>'); $('out').textContent=(s.log||[]).map(x=>x.text).join('\n')+'\n'; $('out').scrollTop=$('out').scrollHeight}
+function render(bundle){const list=bundle.sessions||[]; sessions.innerHTML=list.map((s,i)=>'<option value="'+i+'">'+esc(s.account||('会话 '+(i+1)))+'</option>').join(''); sessions.value=current; const s=list[current]||{}; $('state').textContent=s.phase||'空闲'; $('room').innerHTML='<b>'+esc(s.room||'未定位')+'</b><br><span class="muted">'+esc(s.description||'')+'</span><br>'+esc((s.exits||[]).map(x=>x.label).join('  ')); const m=s.map||{}; $('map').innerHTML='<b>小地图</b><br><span class="muted">'+esc(m.area||'')+'</span><div class="mini-map">'+(m.nearby||[]).map(x=>'<span>'+esc(x.command)+'<br>'+esc(x.name)+'</span>').join('')+'</div><span class="muted">'+esc(m.status||'')+'</span>'; $('status').innerHTML='<b>属性</b><br>'+(s.status||[]).map(x=>esc(x.name)+' '+esc(x.value)).join('<br>'); $('objects').innerHTML='<b>此地人物 / 物件</b><br>'+(s.objects||[]).map(x=>esc(x.label)).join('<br>')||'<b>此地人物 / 物件</b><br>暂无数据'; $('inventory').innerHTML='<b>背包</b><br>'+(s.inventory||[]).map(x=>esc(x.name)+(x.count==null?'':' ×'+esc(x.count))).join('<br>')||'<b>背包</b><br>暂无数据'; $('chat').innerHTML='<b>聊天</b><br>'+(s.chats||[]).slice(-30).map(x=>esc(x.text)).join('<br>'); $('out').textContent=(s.log||[]).map(x=>x.text).join('\n')+'\n'; $('out').scrollTop=$('out').scrollHeight}
 ws.onopen=()=>{$('state').textContent='已连接';ws.send(JSON.stringify({type:'select',session:current}))}; ws.onclose=()=>{$('state').textContent='已断开'}; ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='snapshot')render(m)}catch(_){}};
 sessions.onchange=()=>{current=Number(sessions.value)||0;ws.send(JSON.stringify({type:'select',session:current}))}; function send(){const v=$('cmd').value.trim();if(!v)return;ws.send(JSON.stringify({type:'command',session:current,command:v}));$('cmd').value=''} $('send').onclick=send;$('cmd').onkeydown=e=>{if(e.key==='Enter')send()};
 </script></html>''';
