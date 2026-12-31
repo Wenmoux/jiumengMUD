@@ -5,6 +5,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import 'events.dart';
+import 'object_actions.dart';
 import 'protocol.dart';
 import 'terminal.dart';
 
@@ -52,7 +53,8 @@ class MudAnsiRuntimeParser {
             data: {
               if (roomOutput.exits != null) 'exits': roomOutput.exits!,
               if (roomOutput.entities != null) 'entities': roomOutput.entities!,
-              if (roomOutput.replaceObjects) 'replaceObjects': true,
+              if (roomOutput.entities != null)
+                'replaceObjects': roomOutput.replaceObjects,
             },
             receivedAt: receivedAt,
           ),
@@ -226,12 +228,14 @@ class _AnsiRoomState {
           'id': id,
           'name': match.group(1)!.trim(),
           'kind': isPerson ? '人物' : '物件',
-          'actions': [
-            {'id': 'look_$id', 'label': '查看', 'command': 'look $id'},
-          ],
+          'actions': mudObjectActions(id, person: isPerson),
         };
         entities.add(entity);
-        return _AnsiRoomOutput(id: roomName, entities: [entity]);
+        return _AnsiRoomOutput(
+          id: roomName,
+          entities: [entity],
+          replaceObjects: false,
+        );
       }
     }
     return null;
@@ -254,6 +258,7 @@ class _AnsiRoomState {
     entities.clear();
     occurrences.clear();
   }
+
 }
 
 class _AnsiStatusState {
@@ -269,7 +274,7 @@ class _AnsiStatusState {
   bool reading = false;
 
   void begin(String command) {
-    reading = command == 'hp' || command == 'score';
+    reading = command == 'hp' || command == 'score' || command == 'stat';
   }
 
   Map<String, String> observe(String raw) {
@@ -463,7 +468,9 @@ class _AnsiInventoryState {
 }
 
 MudEvent? _parseChat(String raw, DateTime? receivedAt) {
-  final match = RegExp(r'^\s*>?\s*\[([^\]\r\n]{1,40})\]\s+(.+?)\s*$')
+  final match = RegExp(
+    r'^\s*>?\s*(?:\[|【|〖|『)([^\]】〗』\r\n]{1,40})(?:\]|】|〗|』)\s*(.+?)\s*$',
+  )
       .firstMatch(raw);
   if (match == null) return null;
   final channel = match.group(1)!.trim();

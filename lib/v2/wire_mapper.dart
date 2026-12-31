@@ -1232,13 +1232,10 @@ class MudProtocolEventMapper {
       'name': name,
       'kind': '人物',
       if (target.isNotEmpty)
-        'actions': [
-          {
-            'id': 'look_$target',
-            'label': '查看',
-            'command': command.startsWith('look ') ? command : 'look $target',
-          },
-        ],
+        'actions': mudObjectActions(
+          target,
+          lookCommand: command.startsWith('look ') ? command : null,
+        ),
     };
   }
 

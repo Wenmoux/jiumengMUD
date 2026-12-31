@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'decoder.dart';
 import 'events.dart';
+import 'object_actions.dart';
 import 'protocol.dart';
 import 'regex.dart';
 import 'terminal.dart';
