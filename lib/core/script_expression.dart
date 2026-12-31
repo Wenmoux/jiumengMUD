@@ -79,7 +79,7 @@ class ScriptExpression {
   String? optionalText(String raw) {
     try {
       return text(raw);
-    } on ScriptMissingValue catch (error) {
+    } on ScriptMissingValue {
       return null;
     }
   }
@@ -473,7 +473,7 @@ class ScriptExpression {
           values.add(_text(arg, depth, checkOnly, "$path/$index"));
         }
       }
-    } on ScriptMissingValue catch (error) {
+    } on ScriptMissingValue {
       if (name == 'null') return '1';
       rethrow;
     }
