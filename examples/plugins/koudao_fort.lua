@@ -2,7 +2,7 @@
 -- [OUTPUT]: 提供 koudao start/stop/status，完成工事接差、动态击杀、斥候返程和结算。
 -- [POS]: fy26-junmxiao 的寇岛工事 Lua 入口；不修改客户端源码。
 -- [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
--- 风云2026 寇岛西北工事 · Jiumeng V2 Lua 插件
+-- 风云2026 寇岛西北工事 · 旧梦 Lua 插件
 --
 -- Commands:
 --   koudao start   start one loop from 寇岛入口

@@ -3,7 +3,7 @@
 -- [POS]: fy26-junmxiao 的通用技能学习入口；不写死角色、等级或客户端路径。
 -- [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
--- 风云2026 技能学习 · Jiumeng V2 Lua 插件
+-- 风云2026 技能学习 · 旧梦 Lua 插件
 --
 -- Commands:
 --   study start    读取技能表和研究上限后逐项请教

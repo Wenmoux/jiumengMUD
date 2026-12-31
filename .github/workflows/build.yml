@@ -1,4 +1,4 @@
-name: Build jiumeng V2
+name: Build jiumeng
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: jiumeng-v2-${{ github.ref }}
+  group: jiumeng-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -24,7 +24,7 @@ jobs:
     name: Analyze Dart and Flutter
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout V2 source
+      - name: Checkout source
         uses: actions/checkout@v4
 
       - name: Install Flutter
@@ -128,7 +128,7 @@ jobs:
     needs: analyze
     runs-on: windows-latest
     steps:
-      - name: Checkout V2 source
+      - name: Checkout source
         uses: actions/checkout@v4
 
       - name: Install Flutter
@@ -179,7 +179,7 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
-      - name: Checkout V2 source
+      - name: Checkout source
         uses: actions/checkout@v4
 
       - name: Check signing configuration
@@ -249,7 +249,7 @@ jobs:
         run: rm -rf "$RUNNER_TEMP/jiumeng-signing"
 
   preview:
-    name: Publish V2 preview release
+    name: Publish preview release
     if: github.ref == 'refs/heads/main' && always() && needs.windows.result == 'success'
     needs:
       - windows
@@ -324,7 +324,7 @@ jobs:
             fi
             gh release create preview "${assets[@]}" \
               --repo "$GITHUB_REPOSITORY" \
-              --title "旧梦 V2 Preview" \
+              --title "旧梦 Preview" \
               --prerelease \
               --notes "main 分支最新可运行预览包。此版本用于体验验证。"
           fi
@@ -401,7 +401,7 @@ jobs:
               release-assets/jiumeng-windows-x64.zip \
               release-assets/latest.json \
               --repo "$GITHUB_REPOSITORY" \
-              --title "旧梦 V2 ${RELEASE_TAG}" \
+              --title "旧梦 ${RELEASE_TAG}" \
               --generate-notes
           fi
           if [[ -f release-assets/jiumeng-android.apk ]]; then

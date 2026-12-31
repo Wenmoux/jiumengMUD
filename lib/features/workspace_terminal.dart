@@ -35,6 +35,7 @@ extension _WorkspaceTerminal on _WorkspaceState {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _terminalStatusPanel(),
+                  if (_terminalMapVisible) _terminalGpsPanel(),
                   Expanded(
                     child: _terminalSurface(child: _chatPanel(mobile: false)),
                   ),
@@ -107,10 +108,59 @@ extension _WorkspaceTerminal on _WorkspaceState {
                     overflow: TextOverflow.ellipsis,
                   ),
               ],
+              if (!_terminalMapVisible) ...[
+                const SizedBox(height: 5),
+                TextButton.icon(
+                  onPressed: () => _refresh(() => _terminalMapVisible = true),
+                  icon: const Icon(Icons.map_outlined, size: 15),
+                  label: const Text('显示小地图'),
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
       );
     },
   );
+
+  Widget _terminalGpsPanel() {
+    final session = widget.session;
+    final gps = session.gps;
+    return SizedBox(
+      height: 226,
+      child: _terminalSurface(
+        child: GpsPanel(
+          key: ObjectKey(gps),
+          gps: gps,
+          expanded: false,
+          onToggleSize: () {},
+          onTransfer: (context) => showGpsTransfer(context, gps),
+          onRefresh: () {
+            if (session.activeGps == gps &&
+                session.canSend &&
+                !session.ansiLoginPending) {
+              session.send('look');
+            }
+          },
+          onClose: () => _refresh(() => _terminalMapVisible = false),
+          onDrag: (_) {},
+          onExit: (command) {
+            if (session.activeGps == gps &&
+                session.canSend &&
+                !session.ansiLoginPending &&
+                gps.liveExits.contains(command) &&
+                session.exits.where((exit) => exit.command == command).length ==
+                    1) {
+              session.send(command);
+            }
+          },
+        ),
+      ),
+    );
+  }
 }

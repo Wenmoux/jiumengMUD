@@ -201,6 +201,7 @@ void ignoreWorkspaceVisual(VisualPreferences _) {}
 class _WorkspaceState extends State<Workspace> {
   bool _gpsOpen = false;
   bool _gpsExpanded = false;
+  bool _terminalMapVisible = true;
   Rect? _robotMonitorFrame;
   bool _robotMonitorMinimized = false;
   final _gpsFrame = ValueNotifier<Rect?>(null);

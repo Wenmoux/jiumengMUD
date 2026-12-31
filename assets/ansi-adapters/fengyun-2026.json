@@ -1,0 +1,465 @@
+{
+  "format": "jiumeng-ansi-adapter",
+  "schemaVersion": 1,
+  "id": "fengyun-2026",
+  "version": 1,
+  "name": "风云2026 ANSI 用户规则",
+  "engineVersion": 1,
+  "scope": {
+    "mode": "ansi",
+    "profiles": [
+      "fengyun"
+    ]
+  },
+  "menus": [
+    {
+      "name": "常用指令",
+      "id": "list_hpad2c0il3",
+      "commands": [
+        {
+          "name": "查看属性",
+          "command": "score"
+        },
+        {
+          "name": "我的状态",
+          "command": "hp"
+        },
+        {
+          "name": "异常状态",
+          "command": "stat"
+        },
+        {
+          "name": "玩家背包",
+          "command": "i"
+        },
+        {
+          "name": "我的装备",
+          "command": "equip"
+        },
+        {
+          "name": "玩家排行",
+          "command": "top"
+        },
+        {
+          "name": "门派日常",
+          "command": "dquest"
+        },
+        {
+          "name": "任务列表",
+          "command": "quest"
+        }
+      ]
+    },
+    {
+      "name": "技能相关",
+      "id": "group_hp0n85qnoj_1",
+      "commands": [
+        {
+          "name": "查看技能",
+          "command": "skills"
+        },
+        {
+          "name": "自动战斗",
+          "command": "perform auto"
+        },
+        {
+          "name": "打坐恢复",
+          "command": "dazuo"
+        }
+      ]
+    },
+    {
+      "name": "功能玩法",
+      "id": "list_hp2o31ws74",
+      "commands": [
+        {
+          "name": "我的解密",
+          "command": "riddle"
+        },
+        {
+          "name": "使命任务",
+          "command": "task"
+        },
+        {
+          "name": "秘境",
+          "command": "realm"
+        },
+        {
+          "name": "侠客",
+          "command": "hero"
+        },
+        {
+          "name": "九幽",
+          "command": "jiuyou"
+        },
+        {
+          "name": "bot列表",
+          "command": "_robots"
+        },
+        {
+          "name": "会员列表",
+          "command": "member goods"
+        },
+        {
+          "name": "导入bot",
+          "command": "_robot_import"
+        },
+        {
+          "name": "谁与争锋",
+          "command": "top"
+        }
+      ]
+    },
+    {
+      "name": "新列表",
+      "listOnly": true,
+      "id": "list_hpad042zcv",
+      "commands": [
+        {
+          "name": "等级",
+          "command": "top"
+        }
+      ]
+    }
+  ],
+  "parsers": {
+    "raw": {
+      "kind": "raw"
+    },
+    "status": {
+      "kind": "fields",
+      "fields": [
+        {
+          "name": "姓名",
+          "pattern": "(?m)^\\s*(?:姓名|名字|中文名字|角色名|玩家名)\\s*[：:]?\\s+([^\\r\\n]{1,80})\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "等级",
+          "pattern": "(?m)^\\s*(?:等级|级别)\\s*[：:]?\\s+([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "称号",
+          "pattern": "(?m)^\\s*(?:称号|头衔)\\s*[：:]?\\s+([^\\r\\n]{1,80})\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "气血",
+          "pattern": "(?m)^\\s*(?:气血|体力)\\s*[：:]?\\s+([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "内力",
+          "pattern": "(?m)^\\s*内力\\s*[：:]?\\s+([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "精神",
+          "pattern": "(?m)^\\s*(?:精神|心神)\\s*[：:]?\\s+([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "精力",
+          "pattern": "(?m)^\\s*精力\\s*[：:]?\\s+([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "潜能",
+          "pattern": "(?m)^\\s*潜能\\s*[：:]?\\s+([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "经验",
+          "pattern": "(?m)^\\s*(?:经验|武学|战斗经验)\\s*[：:]?\\s+([+-]?(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?)\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "修为",
+          "pattern": "(?m)^\\s*(?:修为|修炼)\\s*[：:]?\\s+([^\\r\\n]{1,80})\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "道行",
+          "pattern": "(?m)^\\s*道行\\s*[：:]?\\s+([^\\r\\n]{1,80})\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "杀气",
+          "pattern": "(?m)^\\s*杀气\\s*[：:]?\\s+([^\\r\\n]{1,80})\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "食物",
+          "pattern": "(?m)^\\s*食物\\s*[：:]?\\s+([^\\r\\n]{1,80})\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "饮水",
+          "pattern": "(?m)^\\s*饮水\\s*[：:]?\\s+([^\\r\\n]{1,80})\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        }
+      ]
+    },
+    "inventory": {
+      "kind": "rows",
+      "requirePattern": "(?m)(?:背包|行囊|物品|你身上带|你身上有)",
+      "emptyPattern": "(?m)^\\s*(?:你身上没有任何东西|目前你身上没有任何东西|背包为空|行囊为空)\\s*[。.!！]?\\s*$",
+      "failurePattern": "没有这个指令|未知命令|未知指令",
+      "rowPattern": "^\\s*(?:[0-9]+[.、)]\\s*)?([^()（）\\r\\n]{1,100}?)\\s*[（(]([A-Za-z][A-Za-z0-9 _-]{0,79})[）)](?:\\s*[×xX]\\s*([1-9]\\d{0,8}))?\\s*$",
+      "rowLikePattern": "[（(][A-Za-z]",
+      "fields": {
+        "name": {
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        "id": {
+          "group": 2,
+          "transforms": [
+            "trim",
+            "collapseSpaces",
+            "lowerAscii"
+          ]
+        },
+        "count": {
+          "group": 3,
+          "transforms": [
+            "positiveInt"
+          ]
+        }
+      },
+      "identity": {
+        "field": "id",
+        "duplicate": "occurrenceSuffix"
+      },
+      "regions": [
+        {
+          "name": "bag",
+          "startPattern": "(?m)^\\s*(?:背包|行囊|物品|你身上带|你身上有)"
+        },
+        {
+          "name": "worn",
+          "startPattern": "(?m)^\\s*(?:你身上穿着|装备|穿戴)[：:]?\\s*$"
+        },
+        {
+          "name": "held",
+          "startPattern": "(?m)^\\s*(?:你手里拿着|你双手握着|持握)[：:]?\\s*(.*)$",
+          "contentGroup": 1
+        }
+      ],
+      "summaryMerge": "byIdNameMaximum",
+      "requireAtLeastOne": true,
+      "unmatched": "preserve"
+    }
+  },
+  "rules": [
+    {
+      "id": "status",
+      "family": "status",
+      "match": {
+        "exact": [
+          "score",
+          "hp",
+          "stat"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "status",
+      "refreshCommand": "score",
+      "presentation": {
+        "kind": "fields",
+        "title": "人物属性",
+        "columns": 2
+      },
+      "actions": []
+    },
+    {
+      "id": "inventory",
+      "family": "inventory",
+      "match": {
+        "exact": [
+          "i",
+          "inventory"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "inventory",
+      "refreshCommand": "i",
+      "presentation": {
+        "kind": "inventory",
+        "title": "玩家背包",
+        "columns": 2
+      },
+      "actions": [
+        {
+          "id": "look",
+          "name": "查看",
+          "kind": "query",
+          "placement": "entry",
+          "commandTemplate": "look {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          }
+        },
+        {
+          "id": "use",
+          "name": "使用",
+          "kind": "query",
+          "placement": "entry",
+          "commandTemplate": "use {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          }
+        },
+        {
+          "id": "eat",
+          "name": "吃",
+          "kind": "query",
+          "placement": "entry",
+          "commandTemplate": "eat {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          }
+        },
+        {
+          "id": "drink",
+          "name": "喝",
+          "kind": "query",
+          "placement": "entry",
+          "commandTemplate": "drink {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          }
+        },
+        {
+          "id": "wear",
+          "name": "装备",
+          "kind": "query",
+          "placement": "entry",
+          "commandTemplate": "wear {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          }
+        },
+        {
+          "id": "wield",
+          "name": "持握",
+          "kind": "query",
+          "placement": "entry",
+          "commandTemplate": "wield {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "equipment",
+      "family": "equipment",
+      "match": {
+        "exact": [
+          "equip"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "refreshCommand": "equip",
+      "presentation": {
+        "kind": "text",
+        "title": "我的装备",
+        "columns": 1
+      },
+      "actions": []
+    },
+    {
+      "id": "skills",
+      "family": "skills",
+      "match": {
+        "exact": [
+          "skills"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "refreshCommand": "skills",
+      "presentation": {
+        "kind": "text",
+        "title": "技能列表",
+        "columns": 1
+      },
+      "actions": []
+    }
+  ],
+  "channels": {
+    "道友传音": "player",
+    "江湖传音": "player",
+    "门派": "player",
+    "帮派": "player",
+    "队伍": "player",
+    "世界": "player",
+    "活动": "activity",
+    "系统": "system",
+    "公告": "system",
+    "谣言": "rumor"
+  }
+}

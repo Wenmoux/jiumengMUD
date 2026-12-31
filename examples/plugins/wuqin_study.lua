@@ -3,7 +3,7 @@
 -- [POS]: fy26-junmxiao 的知识技能挂机入口；不修改客户端源码，不依赖角色名或固定等级。
 -- [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
--- 风云2026 五禽戏挂机 · Jiumeng V2 Lua 插件
+-- 风云2026 五禽戏挂机 · 旧梦 Lua 插件
 --
 -- Commands:
 --   wuqin start   读取一次技能状态后开始演练
