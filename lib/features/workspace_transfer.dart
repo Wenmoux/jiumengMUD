@@ -203,6 +203,18 @@ class _WorkspaceTransferState extends State<WorkspaceTransfer> {
       _message(launched == true ? '请在系统安装窗口确认更新' : '允许安装此来源后，再点安装');
       return;
     }
+    if (next.format == 'zip') {
+      final location = await getSaveLocation(
+        suggestedName: next.fileName,
+        acceptedTypeGroups: const [
+          XTypeGroup(label: '旧梦 Windows 包', extensions: ['zip']),
+        ],
+      );
+      if (location == null) return;
+      await file.copy(location.path);
+      _message('Windows 更新包已保存到 ${location.path}，解压后覆盖旧梦目录');
+      return;
+    }
     var target = Platform.environment['JIUMENG_LAUNCHER_PATH'];
     if (target == null || target.isEmpty || !File(target).existsSync()) {
       final location = await getSaveLocation(

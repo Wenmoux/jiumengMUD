@@ -272,27 +272,34 @@ jobs:
         run: |
           set -euo pipefail
           windows_sha256=$(sha256sum preview-assets/jiumeng-windows-x64.zip | awk '{print $1}')
+          windows_size=$(stat -c '%s' preview-assets/jiumeng-windows-x64.zip)
           cat > preview-assets/preview.json <<JSON
           {
             "schema": 1,
             "product": "jiumeng",
             "channel": "preview",
             "version": "2.0.0-preview.${GITHUB_RUN_NUMBER}",
-            "build": "${GITHUB_RUN_NUMBER}",
+            "build": ${GITHUB_RUN_NUMBER},
             "commit": "${GITHUB_SHA}",
             "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "windows": {
-              "url": "https://github.com/${REPOSITORY}/releases/download/preview/jiumeng-windows-x64.zip",
-              "sha256": "${windows_sha256}"
+            "packages": {
+              "windows-x64": {
+                "format": "zip",
+                "url": "https://github.com/${REPOSITORY}/releases/download/preview/jiumeng-windows-x64.zip",
+                "size": ${windows_size},
+                "sha256": "${windows_sha256}"
+              }
             }
           }
           JSON
           if [[ -f preview-assets/jiumeng-android.apk ]]; then
             android_sha256=$(sha256sum preview-assets/jiumeng-android.apk | awk '{print $1}')
+            android_size=$(stat -c '%s' preview-assets/jiumeng-android.apk)
             jq \
               --arg url "https://github.com/${REPOSITORY}/releases/download/preview/jiumeng-android.apk" \
               --arg sha256 "$android_sha256" \
-              '.android = {package: "cn.jianghu.jiumeng", url: $url, sha256: $sha256}' \
+              --argjson size "$android_size" \
+              '.packages.android = {format: "apk", url: $url, size: $size, sha256: $sha256}' \
               preview-assets/preview.json > preview-assets/preview.tmp.json
             mv preview-assets/preview.tmp.json preview-assets/preview.json
           fi
@@ -356,6 +363,7 @@ jobs:
           release_base="https://github.com/${REPOSITORY}/releases/download/${RELEASE_TAG}"
 
           windows_sha256=$(sha256sum release-assets/jiumeng-windows-x64.zip | awk '{print $1}')
+          windows_size=$(stat -c '%s' release-assets/jiumeng-windows-x64.zip)
           windows_url="${release_base}/jiumeng-windows-x64.zip"
 
           cat > release-assets/latest.json <<JSON
@@ -364,23 +372,28 @@ jobs:
             "product": "jiumeng",
             "channel": "stable",
             "version": "${version}",
-            "build": "${GITHUB_RUN_NUMBER}",
+            "build": ${GITHUB_RUN_NUMBER},
             "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "windows": {
-              "url": "${windows_url}",
-              "sha256": "${windows_sha256}"
+            "packages": {
+              "windows-x64": {
+                "format": "zip",
+                "url": "${windows_url}",
+                "size": ${windows_size},
+                "sha256": "${windows_sha256}"
+              }
             }
           }
           JSON
 
           if [[ -f release-assets/jiumeng-android.apk ]]; then
             android_sha256=$(sha256sum release-assets/jiumeng-android.apk | awk '{print $1}')
+            android_size=$(stat -c '%s' release-assets/jiumeng-android.apk)
             android_url="${release_base}/jiumeng-android.apk"
             jq \
-              --arg package "$ANDROID_PACKAGE" \
               --arg url "$android_url" \
               --arg sha256 "$android_sha256" \
-              '.android = {package: $package, url: $url, sha256: $sha256}' \
+              --argjson size "$android_size" \
+              '.packages.android = {format: "apk", url: $url, size: $size, sha256: $sha256}' \
               release-assets/latest.json > release-assets/latest.tmp.json
             mv release-assets/latest.tmp.json release-assets/latest.json
           fi

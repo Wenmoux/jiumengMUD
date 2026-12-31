@@ -28,15 +28,16 @@ class SoftwareUpdate {
     this.version,
     this.build,
     this.platform,
+    this.format,
     this.url,
     this.size,
     this.sha256Hex,
   );
-  final String version, platform, sha256Hex;
+  final String version, platform, format, sha256Hex;
   final Uri url;
   final int build, size;
   String get fileName =>
-      'jiumeng-$build-$sha256Hex.${platform == 'android' ? 'apk' : 'exe'}';
+      'jiumeng-$build-$sha256Hex.$format';
 
   static SoftwareUpdate? parse(
     String text, {
@@ -71,20 +72,25 @@ class SoftwareUpdate {
     if (package is! Map ||
         package['size'] is! int ||
         package['sha256'] is! String ||
-        package['url'] is! String) {
-      throw FormatException('清单缺少 $platform 的 url、size 或 sha256');
+        package['url'] is! String ||
+        package['format'] is! String) {
+      throw FormatException('清单缺少 $platform 的 url、size、sha256 或 format');
     }
     final hash = (package['sha256'] as String).toLowerCase();
     final size = package['size'] as int;
     final path = package['url'] as String;
+    final format = (package['format'] as String).trim().toLowerCase();
     if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(hash) ||
         size < 1 ||
         size > _maxPackage ||
-        path.trim().isEmpty) {
+        path.trim().isEmpty ||
+        !RegExp(r'^[a-z0-9][a-z0-9.-]{0,15}$').hasMatch(format) ||
+        platform == 'android' && format != 'apk' ||
+        platform == 'windows-x64' && !{'zip', 'exe'}.contains(format)) {
       throw const FormatException('安装包大小、网址或 SHA-256 无效');
     }
     final url = _sameOrigin(source, path);
-    return SoftwareUpdate._(version, build, platform, url, size, hash);
+    return SoftwareUpdate._(version, build, platform, format, url, size, hash);
   }
 
   static Future<SoftwareUpdate?> check(
@@ -174,8 +180,9 @@ class SoftwareUpdate {
 
   Future<void> installPortable(File verified, File target) async {
     if (platform != 'windows-x64' ||
+        format != 'exe' ||
         !target.path.toLowerCase().endsWith('.exe')) {
-      throw const FormatException('请选择 Windows 便携 EXE 路径');
+      throw const FormatException('当前 Windows 更新包为 ZIP，请保存后解压覆盖安装目录');
     }
     final staging = await target.parent.createTemp('jiumeng-update-');
     try {
