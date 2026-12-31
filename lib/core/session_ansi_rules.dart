@@ -6,6 +6,24 @@
 part of 'session.dart';
 
 extension GameSessionAnsiRules on GameSession {
+  String? _builtinAnsiAdapterAsset() => switch (ansiProfile.name) {
+    'xianlv' => 'assets/ansi-adapters/xianlv.json',
+    'pkuxkx' => 'assets/ansi-adapters/pkuxkx.json',
+    _ when _officialFengyun => 'assets/ansi-adapters/fengyun-2026.json',
+    _ => null,
+  };
+
+  Future<AnsiAdapterPackage?> _loadBuiltinAnsiAdapter() async {
+    final asset = _builtinAnsiAdapterAsset();
+    if (asset == null) return null;
+    try {
+      final adapter = AnsiAdapterPackage.decode(await rootBundle.loadString(asset));
+      return adapter.profiles.contains(ansiProfile.name) ? adapter : null;
+    } on Object {
+      return null;
+    }
+  }
+
   Map<String, ChatCategory?> get ansiChannelOverrides =>
       _ansiRefresh.channelOverrides;
   Future<void> setAnsiChannels(Map<String, ChatCategory?> channels) async {
@@ -97,6 +115,9 @@ extension GameSessionAnsiRules on GameSession {
           scope != ansiShortcutScope())
         return;
       _ansiRefresh.adapter = adapter;
+      if (adapter == null) {
+        _ansiRefresh.builtinAdapter = await _loadBuiltinAnsiAdapter();
+      }
     } on FormatException catch (error) {
       if (_disposed || generation != _generation) return;
       _ansiRefresh.adapter = null;
