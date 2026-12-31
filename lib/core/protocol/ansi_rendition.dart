@@ -1,5 +1,5 @@
 // [INPUT]: ANSI SGR 的数字参数。
-// [OUTPUT]: 当前字色、底色、闪烁标记和可独立呈现的 SGR。
+// [OUTPUT]: 当前字色、底色、闪烁标记、仅字色与完整 SGR。
 // [POS]: 行终端和文字舆图共读样式；其余文字字面保留。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -10,6 +10,8 @@ class AnsiRendition {
 
   String _foreground = '', _background = '', _blink = '';
   String escape = '';
+  String get foregroundEscape =>
+      _foreground.isEmpty ? '\x1b[0m' : '\x1b[${_foreground}m';
   bool get marked => _background.isNotEmpty || _blink.isNotEmpty;
   bool get yellow => _foreground == '33' || _foreground == '93';
 

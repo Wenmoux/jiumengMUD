@@ -1,5 +1,5 @@
 // [INPUT]: ANSI MUD 字节、选定字符集和终端控制字符。
-// [OUTPUT]: UTF-8、GBK 和 Latin-1 字节流、增量显示列宽与有界预览。
+// [OUTPUT]: UTF-8、GBK 和 Latin-1 字节流、终端字符列宽与有界预览。
 // [POS]: CRLF 提交原行，独立 CR 在下一次写字时覆写。其余控制串被完整丢弃。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -184,7 +184,7 @@ class AnsiTerminalBuffer {
           if (_runes.isNotEmpty) {
             final removed = _runes.removeLast();
             if (_runes.length < maxColumns) _displayChanged = true;
-            _columns -= _width(removed);
+            _columns -= cellWidth(removed);
             _units -= removed > 0xffff ? 2 : 1;
             if (_styles.isNotEmpty && _styles.last.$1 == _runes.length) {
               _units -= _styles.removeLast().$2.length;
@@ -227,12 +227,12 @@ class AnsiTerminalBuffer {
     }
     if (_runes.length < maxColumns) _displayChanged = true;
     _runes.add(rune);
-    _columns += _width(rune);
+    _columns += cellWidth(rune);
     if (_runes.length <= maxColumns && _columns > widestColumn)
       widestColumn = _columns;
   }
 
-  static int _width(int rune) {
+  static int cellWidth(int rune) {
     return rune >= 0x1100 &&
             (rune <= 0x115f ||
                 rune >= 0x2e80 && rune <= 0xa4cf ||

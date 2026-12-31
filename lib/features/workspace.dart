@@ -1,4 +1,4 @@
-// [INPUT]: ZJ/ANSI 会话、幻想國度档案、风云使命、协议主状态与端点分类。
+// [INPUT]: ZJ/ANSI 会话、终端列宽规则、幻想國度档案、风云使命与端点分类。
 // [OUTPUT]: 工作台、终端、远程访问、指令槽、GPS、脚本编辑和任务监控。
 // [POS]: 组合工作台与会话浮层。见闻与顶部传音独立保存阅读和跟随状态，指令区共用分类选择状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -41,6 +41,8 @@ import '../core/script_lua_call.dart';
 import '../core/lsu_dali.dart';
 import '../core/models.dart';
 import '../core/protocol/zj_region_map.dart';
+import '../core/protocol/zj_terminal.dart'
+    show wrapTerminalColumns, zjTerminalLabel;
 import '../core/protocol/ansi_panels.dart';
 import '../core/protocol/ansi_actor.dart';
 import '../core/protocol/ansi_items.dart';

@@ -1,4 +1,4 @@
-// [INPUT]: 共享会话的场景、分类、角色状态和过滤后的有序消息。
+// [INPUT]: 共享会话的场景、分类、角色状态、见闻流及 ANSI 彩色终端记录。
 // [OUTPUT]: PC 三卷、GPS 入口、等高指令区与连续见闻流。
 // [POS]: 中卷承载阅读页与信笺。翻阅历史暂停跟随，回到底部恢复。弹窗开合保留见闻位置。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -484,23 +484,7 @@ extension _WorkspaceScene on _WorkspaceState {
           itemBuilder: (context, index) {
             final event = events[index];
             if (terminal) {
-              return GameRichText(
-                widget.session.isAnsi
-                    ? event.text
-                    : event.text
-                          .replaceAll(r'$br#', '\n')
-                          .replaceAllMapped(
-                            RegExp(r'\x1b([0-9]{3})'),
-                            (m) => '[${m[1]}] ',
-                          ),
-                ansiOnly: true,
-                style: const TextStyle(
-                  fontFamily: 'Consolas',
-                  fontFamilyFallback: Jianghu.reading,
-                  fontSize: 14,
-                  height: 1.4,
-                ),
-              );
+              return _terminalLine(event);
             }
             if (event.kind == EventKind.panel ||
                 event.kind == EventKind.map ||

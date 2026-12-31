@@ -1,5 +1,5 @@
 // [INPUT]: 账号服务、ZJ、Telnet 与 Evennia 传输、环境刷新、档案、自动化别名和插件库。
-// [OUTPUT]: 入境、房间、GPS 观测、分类传音、终端原文、插件日志、目录代次和整批发令。
+// [OUTPUT]: 入境、房间、GPS 观测、分类传音、彩色终端记录、插件日志、目录代次和整批发令。
 // [POS]: 按身份隔离触发监听；主动离开撤销待启程机器人，重连保留同角色等待。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 import 'dart:async';
@@ -22,6 +22,7 @@ import 'debug_trace.dart';
 import 'shooter_robot.dart';
 import 'models.dart';
 import 'protocol/game_protocol.dart';
+import 'protocol/zj_terminal.dart';
 import 'protocol/ansi_profile.dart';
 import 'protocol/evennia_wire.dart';
 import 'protocol/fantatopia_projection.dart';
@@ -777,18 +778,31 @@ class GameSession extends _SessionPanelStore {
     return false;
   }
 
-  void _apply(
-    GameEvent event, {
-    ChatCategory? chatCategory,
-    bool recorded = false,
-  }) {
-    if (!recorded &&
-        event.text.isNotEmpty &&
-        (event.kind == EventKind.text ||
-            event.kind == EventKind.combat ||
-            phase == SessionPhase.demo && event.kind != EventKind.chat)) {
-      _append(terminalLog, event, 900);
+  void _recordTerminal(GameEvent event) {
+    final message =
+        event.kind == EventKind.text || event.kind == EventKind.combat;
+    if (isAnsi) {
+      if (message && event.text.isNotEmpty) _append(terminalLog, event, 900);
+      return;
     }
+    if (!canSend && !message) return;
+    var text = zjTerminalText(event);
+    if (text.isEmpty) return;
+    final login = _connection?.login;
+    if (login != null) {
+      for (final secret in [login.password, login.verification]) {
+        if (secret.isEmpty || !text.contains(secret)) continue;
+        text = text.splitMapJoin(
+          AnsiRendition.marker,
+          onNonMatch: (part) => part.replaceAll(secret, '[已隐藏]'),
+        );
+      }
+    }
+    _append(terminalLog, GameEvent(event.kind, text), 900);
+  }
+
+  void _apply(GameEvent event, {ChatCategory? chatCategory}) {
+    _recordTerminal(event);
     debugTrace.record(
       direction: 'parsed',
       protocol: protocolId,

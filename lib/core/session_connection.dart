@@ -1,5 +1,5 @@
 // [INPUT]: 端点、区服凭据和 ANSI/ZJ 连接配置。
-// [OUTPUT]: 连接代次、WebSocket 超时、协议登录和入境后的插件恢复。
+// [OUTPUT]: 连接代次、WebSocket 超时、协议登录、插件恢复和按线路顺序分发的事件。
 // [POS]: GameSession 的连接与协议登录实现。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -202,24 +202,6 @@ extension _SessionConnection on GameSession {
                 text: safe,
               );
               final events = protocol.decode(safe);
-              // 终端保留原始帧顺序。登录握手和独立传音留在原通道。
-              final record =
-                  phase == SessionPhase.playing &&
-                  safe.isNotEmpty &&
-                  events.any(
-                    (e) =>
-                        e.kind != EventKind.chat &&
-                        e.kind != EventKind.control &&
-                        e.kind != EventKind.requestCommand,
-                  );
-              if (record) {
-                var text = safe;
-                for (final secret in [login.password, login.verification]) {
-                  if (secret.isNotEmpty)
-                    text = text.replaceAll(secret, '[已隐藏]');
-                }
-                _append(terminalLog, GameEvent(EventKind.text, text), 900);
-              }
               for (final event in events) {
                 if (phase == SessionPhase.signingIn &&
                     event.kind == EventKind.control) {
@@ -241,7 +223,7 @@ extension _SessionConnection on GameSession {
                       if (restoring) _write('l');
                   }
                 }
-                _apply(event, recorded: record);
+                _apply(event);
                 if (phase == SessionPhase.playing) automation.receive(event);
               }
               _notify();

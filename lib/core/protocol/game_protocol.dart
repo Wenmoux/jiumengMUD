@@ -1,5 +1,5 @@
 // [INPUT]: 一条完整线路文本、共享事件类型。
-// [OUTPUT]: ZJ 语义事件、统一对象标识、查看指令、角色属性与命令编码。
+// [OUTPUT]: ZJ 语义事件、保留样式的出口标签、对象标识、角色属性与命令编码。
 // [POS]: ZJ 帧号、字段顺序和线路分隔规则的唯一解释层；识别 008/009 行囊菜单。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -400,18 +400,17 @@ class ZjProtocol implements GameProtocol {
           );
         }
       } else if (code == 3) {
-        final fields = entry.split(':');
-        if (fields.length < 2) continue;
-        final key = fields[0];
-        final direction = compassDirection(key) != null;
-        final command = direction && fields.length > 2
-            ? fields.sublist(2).join(':')
+        final key = head;
+        final second = _separatorOutsideStyle(tail, ':');
+        final command = compassDirection(key) != null && second >= 0
+            ? tail.substring(second + 1)
             : key;
+        final label = second < 0 ? tail : tail.substring(0, second);
         if (command.isNotEmpty) {
           result.add(
             GameAction(
               key: key,
-              label: fields[1].replaceAll(r'$br#', '\n'),
+              label: label.replaceAll(r'$br#', '\n'),
               command: command,
             ),
           );

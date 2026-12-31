@@ -1,11 +1,37 @@
 // [INPUT]: 旧梦会话、终端记录、服务器指令、区服菜单、方向和 GPS 图集。
-// [OUTPUT]: 终端原文、快捷键、非阻塞问答与可切换的状态、地图和传音栏。
+// [OUTPUT]: 彩色正文、整项折行、地图横向滚动、快捷键、非阻塞问答与状态栏。
 // [POS]: 工作台显示样式，共用原会话、发令队列及解析状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 part of 'workspace.dart';
 
 extension _WorkspaceTerminal on _WorkspaceState {
+  Widget _terminalLine(GameEvent event) {
+    const style = TextStyle(
+      fontFamily: 'Consolas',
+      fontFamilyFallback: Jianghu.reading,
+      fontSize: 14,
+      height: 1.4,
+    );
+    Widget line(String text) =>
+        GameRichText(text, ansiOnly: true, style: style);
+    if (widget.session.isAnsi) return line(event.text);
+    if (event.kind == EventKind.map) {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: line(event.text),
+      );
+    }
+    if (!event.text.contains('│')) return line(event.text);
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final size = MediaQuery.textScalerOf(context).scale(style.fontSize!);
+        final columns = (bounds.maxWidth / (size * .57)).floor();
+        return line(wrapTerminalColumns(event.text, columns));
+      },
+    );
+  }
+
   Widget _terminalLayout() => LayoutBuilder(
     builder: (context, bounds) {
       final compact = bounds.maxWidth < 730;
@@ -256,12 +282,23 @@ extension _WorkspaceTerminal on _WorkspaceState {
       visualDensity: VisualDensity.compact,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     ),
-    child: Text(
-      visibleText(label).replaceAll('\n', ''),
-      maxLines: 1,
-      style: const TextStyle(fontSize: 12),
-    ),
+    child: _terminalCaption(label),
   );
+
+  Widget _terminalCaption(String label) {
+    const style = TextStyle(fontSize: 12);
+    final text =
+        (widget.session.isAnsi ? visibleText(label) : zjTerminalLabel(label))
+            .replaceAll('\n', ' ');
+    if (!text.contains('\x1b')) return Text(text, maxLines: 1, style: style);
+    return GameRichText(
+      text,
+      ansiOnly: true,
+      selectable: false,
+      maxLines: 1,
+      style: style,
+    );
+  }
 
   void _syncTerminalMenu() {
     final session = widget.session;
@@ -351,7 +388,7 @@ extension _WorkspaceTerminal on _WorkspaceState {
             _terminalButton('返回', () => _refresh(() => _terminalMenu = null)),
           _terminalButton('取消', s.dismissPanel),
           if (prompt != null) ...[
-            Center(child: Text(visibleText(question))),
+            Center(child: _terminalCaption(question)),
             if (prompt.confirmation != null && !prompt.confirmation!.quantity)
               _terminalButton('确认', () => _answerTerminalPrompt('y')),
           ] else if (menu != null)
