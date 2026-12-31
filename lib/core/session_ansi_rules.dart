@@ -1,5 +1,5 @@
 // [INPUT]: 端点绑定、随包适配资源、个人频道、ANSI 字符分片与查询回包。
-// [OUTPUT]: 生效的区服规则、默认菜单、个人频道、结束串分隔与目录回执。
+// [OUTPUT]: 生效的区服规则、登录提示默认值、菜单、个人频道与目录回执。
 // [POS]: ANSI 适配包运行态；服从会话代次与原有查询收发边界。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -29,7 +29,9 @@ Future<List<Map<String, dynamic>>> _readAdapterAssets(
 }
 
 extension GameSessionAnsiRules on GameSession {
-  Future<AnsiAdapterPackage?> _loadBuiltinAnsiAdapter() async {
+  Future<_AnsiAdapterSelection> _selectAnsiAdapter([
+    AnsiAdapterPackage? imported,
+  ]) async {
     final profile = ansiProfile;
     final host = connectionAddress;
     final port = connectionPort;
@@ -42,13 +44,35 @@ extension GameSessionAnsiRules on GameSession {
           .where((a) => (a['scope']['profiles'] as List).contains(profile.name))
           .map(AnsiAdapterPackage.parse)
           .toList();
-      return candidates
+      final preset =
+          candidates
               .where((a) => a.declaresEndpoint(host, port))
               .singleOrNull ??
           candidates.where((a) => a.connection == null).singleOrNull;
+      // 连接别名和已导入的同源配置可沿用随包登录提示。菜单与面板仍按端点绑定。
+      final defaults =
+          preset ??
+          candidates
+              .where(
+                (a) =>
+                    a.id == imported?.id ||
+                    profile != AnsiProfile.generic &&
+                        a.preferredProfile == profile.name,
+              )
+              .singleOrNull;
+      final effective = imported ?? preset;
+      return (
+        package: effective,
+        imported: imported != null,
+        loginDefaults: identical(defaults, effective) ? null : defaults?.lines,
+      );
     } on FlutterError {
       _bundledAdapters.remove(rootBundle);
-      return null;
+      return (
+        package: imported,
+        imported: imported != null,
+        loginDefaults: null,
+      );
     }
   }
 
@@ -212,16 +236,16 @@ extension GameSessionAnsiRules on GameSession {
         ansiProfile.name,
       );
       if (!current()) return;
-      final effective = adapter ?? await _loadBuiltinAnsiAdapter();
+      final selection = await _selectAnsiAdapter(adapter);
       if (!current()) return;
-      state.selection = (package: effective, imported: adapter != null);
+      state.selection = selection;
     } on FormatException catch (error) {
       if (!current()) return;
-      state.selection = (package: null, imported: false);
+      state.selection = _noAnsiAdapter;
       notice = 'ANSI 适配包未启用：${error.message}';
     } on FileSystemException catch (error) {
       if (!current()) return;
-      state.selection = (package: null, imported: false);
+      state.selection = _noAnsiAdapter;
       notice = 'ANSI 适配包读取失败：${error.message}';
     } finally {
       if (current()) state.refreshChannels();
@@ -244,8 +268,14 @@ extension GameSessionAnsiRules on GameSession {
       groups: groups,
     );
     if (_disposed || context != ansiAdapterContext) return adapter;
-    _ansiRefresh.adapterRevision++;
-    _ansiRefresh.pendingAdapter = (package: adapter, imported: true);
+    final revision = ++_ansiRefresh.adapterRevision;
+    final selection = await _selectAnsiAdapter(adapter);
+    if (_disposed ||
+        context != ansiAdapterContext ||
+        revision != _ansiRefresh.adapterRevision) {
+      return adapter;
+    }
+    _ansiRefresh.pendingAdapter = selection;
     _activatePendingAnsiAdapter();
     _notify();
     return adapter;
@@ -257,13 +287,13 @@ extension GameSessionAnsiRules on GameSession {
     await const AnsiAdapterStorage().uninstall(context.scope);
     if (_disposed || context != ansiAdapterContext) return;
     final revision = ++_ansiRefresh.adapterRevision;
-    final builtin = await _loadBuiltinAnsiAdapter();
+    final builtin = await _selectAnsiAdapter();
     if (_disposed ||
         context != ansiAdapterContext ||
         revision != _ansiRefresh.adapterRevision) {
       return;
     }
-    _ansiRefresh.pendingAdapter = (package: builtin, imported: false);
+    _ansiRefresh.pendingAdapter = builtin;
     _activatePendingAnsiAdapter();
     _notify();
   }

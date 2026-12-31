@@ -2,7 +2,7 @@
   "format": "jiumeng-ansi-adapter",
   "schemaVersion": 1,
   "id": "fengyun-2026",
-  "version": 3,
+  "version": 4,
   "name": "风云2026 ANSI 用户规则",
   "engineVersion": 1,
   "scope": {
@@ -24,7 +24,7 @@
   },
   "login": {
     "accountPrompt": "^您的英文名字[：:]$",
-    "passwordPrompt": "^请输入此[帐账]号的密码[：:]$"
+    "passwordPrompt": "^(?:此英文名字已被使用\\s*[，,]\\s*|)请输入此[帐账]号的密码\\s*[：:]$"
   },
   "panels": {"unmatched": "text"},
   "menus": [

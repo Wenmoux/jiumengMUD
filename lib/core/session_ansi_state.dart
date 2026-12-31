@@ -1,11 +1,16 @@
 // [INPUT]: ANSI 端点适配包、个人频道、目录、查询、登录和房间采集状态。
-// [OUTPUT]: 当前及待切换适配包、频道归属、使命请求、数值查询与只读排队状态。
+// [OUTPUT]: 当前及待切换适配包、登录提示默认值、频道归属、使命请求与查询状态。
 // [POS]: 与 ANSI 收包、目录、人物和面板 part 共用的生命周期状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 part of 'session.dart';
 
-typedef _AnsiAdapterSelection = ({AnsiAdapterPackage? package, bool imported});
+typedef _AnsiAdapterSelection = ({
+  AnsiAdapterPackage? package,
+  bool imported,
+  AnsiLineRules? loginDefaults,
+});
+const _noAnsiAdapter = (package: null, imported: false, loginDefaults: null);
 
 class _AnsiRefresh {
   _MissionRequest? mission;
@@ -48,7 +53,7 @@ class _AnsiRefresh {
   String recordSuffix = '';
   int adapterGeneration = -1;
   int adapterRevision = 0;
-  _AnsiAdapterSelection selection = (package: null, imported: false);
+  _AnsiAdapterSelection selection = _noAnsiAdapter;
   _AnsiAdapterSelection? pendingAdapter;
   bool get adapterActivationPending => pendingAdapter != null;
 
@@ -59,7 +64,7 @@ class _AnsiRefresh {
   }
 
   void clearAdapter() {
-    selection = (package: null, imported: false);
+    selection = _noAnsiAdapter;
     pendingAdapter = null;
     channelOverrides = const {};
     ruleEvaluations = 0;

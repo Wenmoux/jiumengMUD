@@ -1,4 +1,4 @@
-// [INPUT]: 端点、区服凭据和 ANSI/ZJ 连接配置。
+// [INPUT]: 端点、区服凭据、ANSI 登录提示规则和 ZJ 连接配置。
 // [OUTPUT]: 连接代次、WebSocket 超时、协议登录、插件恢复和按线路顺序分发的事件。
 // [POS]: GameSession 的连接与协议登录实现。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -357,8 +357,9 @@ extension _SessionConnection on GameSession {
             ansiProfile != AnsiProfile.fengyun ||
         _ansiRefresh.entered ||
         !_connection!.autoLogin ||
-        _pkuxkxLogin.passwordSent)
+        _pkuxkxLogin.passwordSent) {
       return;
+    }
     final state = _pkuxkxLogin;
     state.tailReply?.cancel();
     final login = _connection!.login;
@@ -366,14 +367,9 @@ extension _SessionConnection on GameSession {
     if (account.isEmpty || account.toLowerCase() == 'new') return;
     final question = plain.trim();
     final askingId = !state.accountSent;
-    final askingFengyunPassword =
-        !askingId &&
-        allowsMissions &&
-        RegExp(r'^请输入此[帐账]号的密码\s*[:：]$').hasMatch(question);
-    final declared =
-        _effectiveAnsiAdapter?.lines.loginPrompt(question, askingId) ?? false;
-    if (!declared &&
-        !askingFengyunPassword &&
+    if (_effectiveAnsiAdapter?.lines.loginPrompt(question, askingId) != true &&
+        _ansiRefresh.selection.loginDefaults?.loginPrompt(question, askingId) !=
+            true &&
         !(askingId ? _accountQuestion : _passwordQuestion).hasMatch(question)) {
       return;
     }
@@ -387,8 +383,9 @@ extension _SessionConnection on GameSession {
           state.passwordSent ||
           tail &&
               AnsiRendition.text(_ansiTerminal?.current ?? '').trim() !=
-                  question)
+                  question) {
         return;
+      }
       state.prompt = askingId
           ? PkuxkxLoginPrompt.account
           : PkuxkxLoginPrompt.password;
