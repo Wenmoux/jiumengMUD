@@ -45,7 +45,10 @@ class MudAnsiRuntimeParser {
 
     for (final rawLine in clean.split('\n')) {
       final line = rawLine.trimRight();
-      final roomOutput = _room.observe(line);
+      final roomOutput = _room.observe(
+        line,
+        objectActionDefinitions: _objectActionDefinitions,
+      );
       if (roomOutput != null) {
         roomEvents.add(
           MudEvent(
@@ -172,7 +175,10 @@ class _AnsiRoomState {
   final entities = <Map<String, Object?>>[];
   final occurrences = <String, int>{};
 
-  _AnsiRoomOutput? observe(String raw) {
+  _AnsiRoomOutput? observe(
+    String raw, {
+    List<Map<String, Object?>> objectActionDefinitions = const [],
+  }) {
     final isPrompt = raw.trim() == '>';
     final line = raw.replaceFirst(RegExp(r'^>\s*'), '').trim();
     if (isPrompt) {
@@ -239,9 +245,9 @@ class _AnsiRoomState {
           'actions': mudObjectActions(
             id,
             person: isPerson,
-            definitions: _objectActionDefinitions.isEmpty
+            definitions: objectActionDefinitions.isEmpty
                 ? null
-                : _objectActionDefinitions,
+                : objectActionDefinitions,
           ),
         };
         entities.add(entity);
