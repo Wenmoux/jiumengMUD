@@ -294,6 +294,42 @@ ANSI 区服可以只使用 `commands`，也可以使用 `commandGroups` 声明�
 
 `interactive` 可以让普通命令进入本地交互弹窗。弹窗内的 `actions` 仍然使用同一个命令模型，因此用户自定义的命令、服务端下发的命令和预设命令不会分成三套发送方式。
 
+### 场景人物操作
+
+ANSI 房间对象和传统 ZJ 对象共用人物操作模板。模板写在区服 JSON 的 `metadata.objectActions` 中，`{target}` 会替换为对象编号。`personOnly` 为 `true` 的动作只显示在人物对象上。
+
+```json
+{
+  "metadata": {
+    "objectActions": [
+      { "id": "look_{target}", "label": "查看描述", "command": "look {target}" },
+      {
+        "id": "fight_{target}",
+        "label": "切磋",
+        "command": "fight {target}",
+        "confirm": true,
+        "personOnly": true
+      },
+      {
+        "id": "give_{target}",
+        "label": "给予",
+        "command": "give $txt# to {target}",
+        "interactive": true,
+        "personOnly": true,
+        "popup": {
+          "title": "给予 · {target}",
+          "fields": [
+            { "id": "item", "label": "物品与数量", "required": true }
+          ]
+        }
+      }
+    ]
+  }
+}
+```
+
+没有填写 `metadata.objectActions` 时，框架使用查看、人物状态、综合属性、切磋、击杀、给予、技能、购物和拜师的通用动作。ANSI 与 ZJ 只提供对象编号和人物事实，动作菜单由同一个模板工厂生成。
+
 需要只打开客户端功能中心的按钮可以设置 `localOnly: true`，再把 `action` 写成 `open_triggers`、`open_aliases`、`open_timers`、`open_robots`、`open_plugins` 或 `open_report`。这类按钮不会把内部命令发送给区服。
 
 ANSI 的交互入口按旧梦命令适配边界执行。`score`、`hp`、`equip`、`inventory`、`i` 和 `inv` 等已配置命令可以通过 `action` 打开属性或背包舞台。ANSI 回包由 `parsers` 写入统一快照，原文仍保留在终端正文。普通 ANSI 文本不会因为命中属性或背包正则而自动打开服务端弹窗。只有 `kind: "popup"` 的 ANSI 规则才会创建服务端弹窗。

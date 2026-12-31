@@ -4,6 +4,7 @@ export 'catalog.dart';
 export 'decoder.dart';
 export 'diagnostics.dart';
 export 'events.dart';
+export 'object_actions.dart';
 export 'gps_v4.dart';
 export 'gps_store.dart';
 export 'parser.dart';
