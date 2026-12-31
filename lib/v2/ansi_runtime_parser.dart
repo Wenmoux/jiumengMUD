@@ -11,11 +11,15 @@ import 'terminal.dart';
 
 class MudAnsiRuntimeParser {
   MudAnsiRuntimeParser([MudServerProfile? profile])
-    : _objectActionDefinitions = _readObjectActionDefinitions(profile);
+    : _objectActionDefinitions = _readObjectActionDefinitions(profile),
+      _interaction = _AnsiInteractionState(),
+      _environment = _AnsiEnvironmentState();
 
   final _room = _AnsiRoomState();
   final _status = _AnsiStatusState();
   final _inventory = _AnsiInventoryState();
+  final _AnsiInteractionState _interaction;
+  final _AnsiEnvironmentState _environment;
   final List<Map<String, Object?>> _objectActionDefinitions;
 
   static List<Map<String, Object?>> _readObjectActionDefinitions(
@@ -26,6 +30,8 @@ class MudAnsiRuntimeParser {
     final value = command.trim().toLowerCase();
     _status.begin(value);
     _inventory.begin(value);
+    _interaction.begin(value, _objectActionDefinitions);
+    _environment.begin(value);
   }
 
   List<MudEvent> parse(
@@ -42,6 +48,8 @@ class MudAnsiRuntimeParser {
     final statusFields = <String, String>{};
     final inventoryEvents = <MudEvent>[];
     final chatEvents = <MudEvent>[];
+    final interactionEvents = <MudEvent>[];
+    final environmentEvents = <MudEvent>[];
 
     for (final rawLine in clean.split('\n')) {
       final line = rawLine.trimRight();
@@ -80,6 +88,12 @@ class MudAnsiRuntimeParser {
 
       final chat = _parseChat(line, receivedAt);
       if (chat != null) chatEvents.add(chat);
+
+      final interaction = _interaction.observe(line, receivedAt: receivedAt);
+      if (interaction != null) interactionEvents.add(interaction);
+
+      final environment = _environment.observe(line, receivedAt: receivedAt);
+      if (environment != null) environmentEvents.add(environment);
     }
 
     if (roomEvents.isNotEmpty) {
@@ -116,6 +130,14 @@ class MudAnsiRuntimeParser {
         !configuredEvents.any((event) => event.kind == MudEventKind.chat)) {
       runtime.addAll(chatEvents);
     }
+    if (interactionEvents.isNotEmpty &&
+        !configuredEvents.any((event) => event.kind == MudEventKind.popup)) {
+      runtime.addAll(interactionEvents);
+    }
+    if (environmentEvents.isNotEmpty &&
+        !configuredEvents.any((event) => event.kind == MudEventKind.popup)) {
+      runtime.addAll(environmentEvents);
+    }
     return [...configuredEvents, ...runtime];
   }
 
@@ -123,6 +145,243 @@ class MudAnsiRuntimeParser {
     _room.clear();
     _status.clear();
     _inventory.clear();
+    _interaction.clear();
+    _environment.clear();
+  }
+}
+
+class _AnsiInteractionState {
+  static final _player = RegExp(
+    r'^\s*(?:\d+[.、)]\s*)?(.{1,300}?)\s*[(（]([A-Za-z][A-Za-z0-9_-]{0,31}(?: [A-Za-z0-9_-]{1,31}){0,7})[)）](?:\s*[(（][Ll][Vv]\.?\s*\d{1,5}[)）])?\s*$',
+  );
+  static final _border = RegExp(r'^[\s─━═┄┈┉┅≡=+\-|丨┃║│┌┐└┘├┤┼·]*$');
+
+  String _command = '';
+  String _target = '';
+  String _mode = '';
+  List<Map<String, Object?>> _objectActions = const [];
+  final _lines = <String>[];
+  final _players = <String, Map<String, String>>{};
+
+  void begin(String command, List<Map<String, Object?>> definitions) {
+    _command = command.trim();
+    _target = '';
+    _mode = '';
+    _objectActions = definitions;
+    _lines.clear();
+    _players.clear();
+    if (_command.isEmpty) return;
+    final parts = _command.split(RegExp(r'\s+'));
+    final verb = parts.first.toLowerCase();
+    if (verb == 'who') {
+      _mode = 'who';
+      return;
+    }
+    if (const {'look', 'hp', 'score', 'skills'}.contains(verb) &&
+        parts.length > 1) {
+      _target = _command.substring(parts.first.length).trim();
+      if (_target.isNotEmpty) _mode = 'inspection';
+    }
+  }
+
+  MudEvent? observe(String line, {DateTime? receivedAt}) {
+    if (_mode.isEmpty) return null;
+    final trimmed = line.trim();
+    if (trimmed == '>') {
+      final event = _finish(receivedAt);
+      clear();
+      return event;
+    }
+    if (trimmed.isEmpty || _lines.length >= 600) return null;
+    _lines.add(line);
+    if (_mode == 'who') _readPlayer(line);
+    return null;
+  }
+
+  MudEvent? _finish(DateTime? receivedAt) {
+    if (_lines.isEmpty) return null;
+    final body = _lines.join('\n').trim();
+    if (body.isEmpty) return null;
+    if (_mode == 'who') {
+      final actions = [
+        for (final player in _players.values)
+          {
+            'id': 'look_${player['id']}',
+            'label': '${player['name']} (${player['id']})',
+            'command': 'look ${player['id']}',
+          },
+      ];
+      return MudEvent(
+        kind: MudEventKind.popup,
+        source: 'ansi-runtime-who',
+        text: body,
+        fields: {
+          'id': 'ansi-who',
+          'title': '在线人物',
+          'type': 'players',
+          'text': body,
+        },
+        data: {'actions': actions},
+        receivedAt: receivedAt,
+      );
+    }
+    final person = _isPersonInspection(body);
+    return MudEvent(
+      kind: MudEventKind.popup,
+      source: 'ansi-runtime-inspection',
+      text: body,
+      fields: {
+        'id': 'ansi-inspection-$_target',
+        'title': '${_command.split(RegExp(r'\s+')).first} · $_target',
+        'type': person ? 'person' : 'object',
+        'text': body,
+      },
+      data: {
+        'actions': mudObjectActions(
+          _target,
+          person: person,
+          definitions: _objectActions.isEmpty ? null : _objectActions,
+        ),
+      },
+      receivedAt: receivedAt,
+    );
+  }
+
+  void _readPlayer(String line) {
+    final plain = line.replaceAll(RegExp(r'\x1b\[[0-9;]*m'), '').trim();
+    if (plain.isEmpty || _border.hasMatch(plain)) return;
+    final match = _player.firstMatch(plain);
+    if (match == null) return;
+    final id = match.group(2)!.trim().toLowerCase();
+    _players.putIfAbsent(id, () => {'id': id, 'name': match.group(1)!.trim()});
+  }
+
+  bool _isPersonInspection(String body) {
+    final verb = _command.split(RegExp(r'\s+')).first.toLowerCase();
+    if (verb == 'hp' || verb == 'score' || verb == 'skills') return true;
+    return RegExp(r'气血|氣血|内力|內力|玩家|人物|他|她|岁|歲|\bID\b').hasMatch(body);
+  }
+
+  void clear() {
+    _command = '';
+    _target = '';
+    _mode = '';
+    _objectActions = const [];
+    _lines.clear();
+    _players.clear();
+  }
+}
+
+class _AnsiEnvironmentState {
+  static final _heading = RegExp(r'^你目前设定的环境(?:变数|变量)有[：:]$');
+  static final _empty = RegExp(r'^(?:你目前)?没有设定任何环境(?:变数|变量)[。.]?$');
+  static final _field = RegExp(r'^([A-Za-z][A-Za-z0-9_/-]{0,49})\s+(.+)$');
+  static final _number = RegExp(r'^-?\d+(?:\.\d+)?$');
+
+  bool _active = false;
+  bool _collecting = false;
+  final _values = <String, String>{};
+
+  void begin(String command) {
+    _active = command.trim().toLowerCase() == 'set';
+    _collecting = false;
+    _values.clear();
+  }
+
+  MudEvent? observe(String line, {DateTime? receivedAt}) {
+    if (!_active) return null;
+    final text = line.trim();
+    if (text == '>') {
+      if (!_collecting) return null;
+      final event = _build(receivedAt);
+      clear();
+      return event;
+    }
+    if (_heading.hasMatch(text) || _empty.hasMatch(text)) {
+      _collecting = true;
+      return null;
+    }
+    if (!_collecting || text.isEmpty) return null;
+    final match = _field.firstMatch(text);
+    if (match == null || _values.length >= 200) return null;
+    final raw = match.group(2)!.trim();
+    String? value;
+    if (raw.startsWith('"') && raw.endsWith('"')) {
+      value = raw.substring(1, raw.length - 1);
+    } else if (_number.hasMatch(raw)) {
+      value = raw;
+    }
+    if (value != null && value.length <= 512) {
+      _values[match.group(1)!] = value;
+    }
+    return null;
+  }
+
+  MudEvent _build(DateTime? receivedAt) {
+    final lines = [
+      for (final entry in _values.entries) '${entry.key} = ${entry.value}',
+    ];
+    final actions = <Map<String, Object?>>[
+      for (final entry in _values.entries) ...[
+        {
+          'id': 'env_edit_${entry.key}',
+          'label': '修改 ${entry.key}',
+          'command': "set ${entry.key} ${r'$txt#'}",
+          'interactive': true,
+          'popup': {
+            'title': '修改环境变量 · ${entry.key}',
+            'fields': [
+              {
+                'id': 'value',
+                'label': '变量值',
+                'initialValue': entry.value,
+                'required': true,
+              },
+            ],
+          },
+        },
+        {
+          'id': 'env_delete_${entry.key}',
+          'label': '删除 ${entry.key}',
+          'command': 'unset ${entry.key}',
+          'confirm': true,
+        },
+      ],
+      {
+        'id': 'env_add',
+        'label': '新增变量',
+        'command': 'set {key} {value}',
+        'interactive': true,
+        'popup': {
+          'title': '新增环境变量',
+          'fields': [
+            {'id': 'key', 'label': '变量名', 'required': true},
+            {'id': 'value', 'label': '变量值', 'required': true},
+          ],
+        },
+      },
+      {'id': 'env_refresh', 'label': '刷新列表', 'command': 'set'},
+    ];
+    final body = lines.isEmpty ? '当前没有设定环境变量。' : lines.join('\n');
+    return MudEvent(
+      kind: MudEventKind.popup,
+      source: 'ansi-runtime-environment',
+      text: body,
+      fields: {
+        'id': 'ansi-environment',
+        'title': '环境变量',
+        'type': 'environment',
+        'text': body,
+      },
+      data: {'actions': actions},
+      receivedAt: receivedAt,
+    );
+  }
+
+  void clear() {
+    _active = false;
+    _collecting = false;
+    _values.clear();
   }
 }
 
@@ -278,7 +537,6 @@ class _AnsiRoomState {
     entities.clear();
     occurrences.clear();
   }
-
 }
 
 class _AnsiStatusState {
@@ -490,8 +748,7 @@ class _AnsiInventoryState {
 MudEvent? _parseChat(String raw, DateTime? receivedAt) {
   final match = RegExp(
     r'^\s*>?\s*(?:\d{1,2}:\d{2}(?::\d{2})?\s*)?(?:\[|【|〖|『)([^\]】〗』\r\n]{1,40})(?:\]|】|〗|』)\s*(.+?)\s*$',
-  )
-      .firstMatch(raw);
+  ).firstMatch(raw);
   if (match == null) return null;
   final channel = match.group(1)!.trim();
   final body = match.group(2)!.trim();

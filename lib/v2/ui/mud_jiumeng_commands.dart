@@ -985,6 +985,19 @@ List<MudCommand> _mergedNativeCommands(
       );
     }
   }
+  if (profile?.protocol == MudProtocol.ansi &&
+      !commands.any(
+        (command) => command.command.trim().toLowerCase() == 'set',
+      )) {
+    addAll(const [
+      MudCommand(
+        id: 'ansi_environment',
+        label: '环境变量',
+        command: 'set',
+        group: '功能',
+      ),
+    ]);
+  }
   addAll(settings.customCommands);
   for (final group in settings.customCommandGroups) {
     addAll(
