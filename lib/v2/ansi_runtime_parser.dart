@@ -12,6 +12,7 @@ import 'terminal.dart';
 class MudAnsiRuntimeParser {
   MudAnsiRuntimeParser([MudServerProfile? profile])
     : _objectActionDefinitions = _readObjectActionDefinitions(profile),
+      _vendorPatterns = _readVendorPatterns(profile),
       _interaction = _AnsiInteractionState(),
       _environment = _AnsiEnvironmentState();
 
@@ -21,16 +22,35 @@ class MudAnsiRuntimeParser {
   final _AnsiInteractionState _interaction;
   final _AnsiEnvironmentState _environment;
   final List<Map<String, Object?>> _objectActionDefinitions;
+  final List<RegExp> _vendorPatterns;
 
   static List<Map<String, Object?>> _readObjectActionDefinitions(
     MudServerProfile? profile,
   ) => mudObjectActionDefinitions(profile?.metadata['objectActions']);
 
+  static List<RegExp> _readVendorPatterns(MudServerProfile? profile) {
+    final raw = profile?.metadata['vendorPatterns'];
+    final values = raw is List
+        ? raw
+        : raw is String
+        ? [raw]
+        : const [];
+    final patterns = <RegExp>[];
+    for (final item in values) {
+      try {
+        patterns.add(RegExp('$item'));
+      } on FormatException {
+        // Ignore one invalid optional profile pattern and keep other rules.
+      }
+    }
+    return patterns;
+  }
+
   void beginCommand(String command) {
     final value = command.trim().toLowerCase();
     _status.begin(value);
     _inventory.begin(value);
-    _interaction.begin(value, _objectActionDefinitions);
+    _interaction.begin(value, _objectActionDefinitions, _vendorPatterns);
     _environment.begin(value);
   }
 
@@ -56,6 +76,7 @@ class MudAnsiRuntimeParser {
       final roomOutput = _room.observe(
         line,
         objectActionDefinitions: _objectActionDefinitions,
+        vendor: _isVendorLine(line),
       );
       if (roomOutput != null) {
         roomEvents.add(
@@ -148,6 +169,9 @@ class MudAnsiRuntimeParser {
     _interaction.clear();
     _environment.clear();
   }
+
+  bool _isVendorLine(String line) =>
+      _vendorPatterns.any((pattern) => pattern.hasMatch(line));
 }
 
 class _AnsiInteractionState {
@@ -160,14 +184,20 @@ class _AnsiInteractionState {
   String _target = '';
   String _mode = '';
   List<Map<String, Object?>> _objectActions = const [];
+  List<RegExp> _vendorPatterns = const [];
   final _lines = <String>[];
   final _players = <String, Map<String, String>>{};
 
-  void begin(String command, List<Map<String, Object?>> definitions) {
+  void begin(
+    String command,
+    List<Map<String, Object?>> definitions,
+    List<RegExp> vendorPatterns,
+  ) {
     _command = command.trim();
     _target = '';
     _mode = '';
     _objectActions = definitions;
+    _vendorPatterns = vendorPatterns;
     _lines.clear();
     _players.clear();
     if (_command.isEmpty) return;
@@ -240,6 +270,7 @@ class _AnsiInteractionState {
         'actions': mudObjectActions(
           _target,
           person: person,
+          vendor: _vendorPatterns.any((pattern) => pattern.hasMatch(body)),
           definitions: _objectActions.isEmpty ? null : _objectActions,
         ),
       },
@@ -267,6 +298,7 @@ class _AnsiInteractionState {
     _target = '';
     _mode = '';
     _objectActions = const [];
+    _vendorPatterns = const [];
     _lines.clear();
     _players.clear();
   }
@@ -437,6 +469,7 @@ class _AnsiRoomState {
   _AnsiRoomOutput? observe(
     String raw, {
     List<Map<String, Object?>> objectActionDefinitions = const [],
+    bool vendor = false,
   }) {
     final isPrompt = raw.trim() == '>';
     final line = raw.replaceFirst(RegExp(r'^>\s*'), '').trim();
@@ -496,7 +529,7 @@ class _AnsiRoomState {
         final occurrence = (occurrences[baseId] ?? 0) + 1;
         occurrences[baseId] = occurrence;
         final id = occurrence == 1 ? baseId : '$baseId $occurrence';
-        final isPerson = match.group(3) != null;
+        final isPerson = match.group(3) != null || vendor;
         final entity = <String, Object?>{
           'id': id,
           'name': match.group(1)!.trim(),
@@ -504,6 +537,7 @@ class _AnsiRoomState {
           'actions': mudObjectActions(
             id,
             person: isPerson,
+            vendor: vendor,
             definitions: objectActionDefinitions.isEmpty
                 ? null
                 : objectActionDefinitions,

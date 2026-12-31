@@ -20,12 +20,14 @@ List<Map<String, Object?>> mudObjectActions(
   String target, {
   String? lookCommand,
   bool person = true,
+  bool vendor = false,
   List<Map<String, Object?>>? definitions,
 }) {
   final source = definitions ?? _defaultDefinitions;
   final actions = <Map<String, Object?>>[];
   for (final definition in source) {
     if (definition['personOnly'] == true && !person) continue;
+    if (definition['vendorOnly'] == true && !vendor) continue;
     final action = _expandObjectAction(definition, target);
     if (action['command'] == 'look $target' &&
         lookCommand?.trim().isNotEmpty == true) {
@@ -34,7 +36,11 @@ List<Map<String, Object?>> mudObjectActions(
     if (action['id'] != null && action['label'] != null) actions.add(action);
   }
   if (actions.isEmpty) {
-    actions.add({'id': 'look_$target', 'label': '查看描述', 'command': 'look $target'});
+    actions.add({
+      'id': 'look_$target',
+      'label': '查看描述',
+      'command': 'look $target',
+    });
   }
   if (!person && definitions == null) return actions.take(1).toList();
   return actions;
@@ -100,6 +106,7 @@ final List<Map<String, Object?>> _defaultDefinitions = [
     'label': '购物',
     'command': 'list {target}',
     'personOnly': true,
+    'vendorOnly': true,
   },
   {
     'id': 'apprentice_{target}',

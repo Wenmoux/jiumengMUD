@@ -36,6 +36,9 @@
     "accountDataCopied": false,
     "protocolAdaptation": "ANSI 原文保持终端显示，属性、背包、聊天、房间和人物操作由 JSON 规则投影到统一工作台。",
     "commandGroupCommandCount": 21,
+    "vendorPatterns": [
+      "掌柜|老板|店主|商人|商店|杂货|客栈|药铺|铁匠"
+    ],
     "gpsImport": {
       "mode": "user-import",
       "worldKey": "fengyun2026.top:ansi:utf8",
@@ -110,7 +113,8 @@
         "id": "shopping_{target}",
         "label": "购物",
         "command": "list {target}",
-        "personOnly": true
+        "personOnly": true,
+        "vendorOnly": true
       },
       {
         "id": "apprentice_{target}",

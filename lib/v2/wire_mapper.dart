@@ -277,12 +277,7 @@ class MudProtocolEventMapper {
     if (configured != null) {
       return _fromConfiguredZj(configured, body, receivedAt: receivedAt);
     }
-    return _fromLegacyZj(
-      code,
-      body,
-      profile: profile,
-      receivedAt: receivedAt,
-    );
+    return _fromLegacyZj(code, body, profile: profile, receivedAt: receivedAt);
   }
 
   static List<MudEvent> _fromConfiguredZj(
@@ -1229,9 +1224,7 @@ class MudProtocolEventMapper {
     MudServerProfile? profile,
   }) {
     final values = _pairCommands(body, keyed: false);
-    return [
-      for (final item in values) _objectFromPair(item, profile: profile),
-    ];
+    return [for (final item in values) _objectFromPair(item, profile: profile)];
   }
 
   static Map<String, Object?> _objectFromPair(
@@ -1241,16 +1234,23 @@ class MudProtocolEventMapper {
     final command = _string(item['command'] ?? item['label']).trim();
     final target = command.replaceFirst(RegExp(r'^look\s+'), '').trim();
     final name = _string(item['label']).trim();
+    final kind = _string(item['kind'] ?? item['type'], '人物').trim();
+    final vendor =
+        item['vendor'] == true ||
+        kind.toLowerCase().contains('vendor') ||
+        kind.contains('商店') ||
+        kind.contains('掌柜');
     final definitions = mudObjectActionDefinitions(
       profile?.metadata['objectActions'],
     );
     return {
       'id': target,
       'name': name,
-      'kind': '人物',
+      'kind': kind,
       if (target.isNotEmpty)
         'actions': mudObjectActions(
           target,
+          vendor: vendor,
           lookCommand: command.startsWith('look ') ? command : null,
           definitions: definitions.isEmpty ? null : definitions,
         ),
