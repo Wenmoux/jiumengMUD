@@ -1,0 +1,143 @@
+{
+  "format": "ng-robot",
+  "version": 1,
+  "robots": [
+    {
+      "id": "ydzs-status",
+      "name": "健康状态",
+      "description": "每轮查询一次本人状态，记录本次回包中的精神、精力、气血、内力、食物、饮水、潜能和经验。",
+      "start": "status",
+      "steps": [
+        {
+          "id": "status",
+          "label": "健康状态",
+          "command": "hp",
+          "query": true,
+          "expect": "^〖气血〗\\s*\\d+\\s*/\\s*\\d+.*【内力】\\s*-?\\d+\\s*/\\s*\\d+",
+          "captures": [
+            {
+              "pattern": "^〖精神〗\\s*(\\d+)\\s*/\\s*(\\d+).*【精力】\\s*(-?\\d+)\\s*/\\s*(\\d+)",
+              "set": {"spirit": "$1/$2", "energy": "$3/$4"}
+            },
+            {
+              "pattern": "^〖气血〗\\s*(\\d+)\\s*/\\s*(\\d+).*【内力】\\s*(-?\\d+)\\s*/\\s*(\\d+)",
+              "set": {"health": "$1/$2", "force": "$3/$4"}
+            },
+            {
+              "pattern": "^【食物】\\s*(\\d+)\\s*/\\s*(\\d+).*【潜能】\\s*(\\d+)\\s*/\\s*(\\d+)",
+              "set": {"food": "$1/$2", "potential": "$3/$4"}
+            },
+            {
+              "pattern": "^【饮水】\\s*(\\d+)\\s*/\\s*(\\d+)",
+              "set": {"water": "$1/$2"}
+            },
+            {
+              "pattern": "^【经验】\\s*(\\d+)\\s*/\\s*(\\d+)",
+              "set": {"experience": "$1/$2"}
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ydzs-breathe",
+      "name": "打坐吐纳",
+      "description": "在可练功处启程。每轮打坐、吐纳各一次，每次用量为 10。等站起后依次恢复精神和气血，再查健康状态。食物或饮水降至 10% 及以下、遇到瓶颈或回执异常时停止。",
+      "start": "meditate",
+      "loop": "check-breath",
+      "stopOnCombat": true,
+      "stop": "^【(?:食物|饮水)】\\s*\\d+\\s*/\\s*\\d+\\s*\\[\\s*0*(?:[0-9]|10)\\s*%|^你(?:的(?:内力|精力)修为似乎已经达到了瓶颈|现在(?:气太少|的气太少|精不够|精不足|正忙)|的(?:内力|精力|气血|精神)不(?:够|足)|精神受伤|感觉自己饥渴难耐|要花多少[气精]|上一个动作还没有完成|不能|无法)|^这里(?:不能|禁止)|^战斗中|^指令格式|^什么[？?]",
+      "steps": [
+        {
+          "id": "meditate",
+          "label": "打坐练功",
+          "command": "dazuo 10",
+          "expect": "^你只觉内息运转顺畅，将真气还合丹田，站了起来。?$",
+          "settleMs": 500,
+          "timeoutMs": 120000,
+          "next": "spirit-after-meditation"
+        },
+        {
+          "id": "spirit-after-meditation",
+          "label": "恢复精神",
+          "command": "exert regenerate",
+          "expect": "^你(?:深深吸了几口气，精神看起来好多了|现在精力充沛)。?$",
+          "prompt": true,
+          "next": "health-after-meditation"
+        },
+        {
+          "id": "health-after-meditation",
+          "label": "恢复气血",
+          "command": "exert recover",
+          "expect": "^你(?:深深吸了几口气，脸色看起来好多了|现在气息充沛)。?$",
+          "prompt": true,
+          "next": "check-meditation"
+        },
+        {
+          "id": "check-meditation",
+          "label": "健康状态",
+          "command": "hp",
+          "expect": "^〖气血〗\\s*\\d+\\s*/\\s*\\d+.*【内力】\\s*-?\\d+\\s*/\\s*\\d+",
+          "query": true,
+          "next": "breathe"
+        },
+        {
+          "id": "breathe",
+          "label": "吐纳练功",
+          "command": "tuna 10",
+          "expect": "^你吐纳完毕，睁开双眼，站了起来。?$",
+          "settleMs": 500,
+          "timeoutMs": 120000,
+          "next": "spirit-after-breath"
+        },
+        {
+          "id": "spirit-after-breath",
+          "label": "恢复精神",
+          "command": "exert regenerate",
+          "expect": "^你(?:深深吸了几口气，精神看起来好多了|现在精力充沛)。?$",
+          "prompt": true,
+          "next": "health-after-breath"
+        },
+        {
+          "id": "health-after-breath",
+          "label": "恢复气血",
+          "command": "exert recover",
+          "expect": "^你(?:深深吸了几口气，脸色看起来好多了|现在气息充沛)。?$",
+          "prompt": true,
+          "next": "check-breath"
+        },
+        {
+          "id": "check-breath",
+          "label": "健康状态",
+          "command": "hp",
+          "expect": "^〖气血〗\\s*\\d+\\s*/\\s*\\d+.*【内力】\\s*-?\\d+\\s*/\\s*\\d+",
+          "query": true,
+          "next": "meditate"
+        }
+      ]
+    },
+    {
+      "id": "ydzs-study",
+      "name": "请教师傅",
+      "description": "到师傅面前，填写技能和师傅的英文代号。每次只请教一遍，收到学习心得后才计次。潜能不足、需要更换装备或师傅无法教授时停止。",
+      "variables": {"skill": "", "teacher": ""},
+      "inputLabels": {"skill": "技能代号", "teacher": "师傅代号"},
+      "start": "study",
+      "loop": "study",
+      "stopOnCombat": true,
+      "stop": "^你(?:要向谁求教|的潜能不|的等级不足|已经太累|必须先找|现在正忙|没有足够|无法向|不能向|的.*(?:基础不够|火候太浅|火候不够|只能.*勤加苦练))|^这项技能你(?:恐怕必须找别人学了|的程度已经不输你师父了|只能学习到这种程度)|^依你目前的能力，没有办法学习这种技能|^师傅只能教你到这里了|^.*必须空手。|^指令格式|^这里没有|^没有这个人|^什么[？?]",
+      "steps": [
+        {
+          "id": "study",
+          "label": "请教师傅",
+          "command": "xue ${skill} from ${teacher}",
+          "expect": "^你听了.+?指导，似乎有些心得。$",
+          "prompt": true,
+          "delayMs": 1000,
+          "timeoutMs": 15000,
+          "next": "study"
+        }
+      ]
+    }
+  ]
+}

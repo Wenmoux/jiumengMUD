@@ -1,0 +1,154 @@
+[
+  {
+    "name": "自动九谜",
+    "command": "fly kaifeng;ne;n;n;n;n;e;e;ask zhu bajie about 自动九谜;sk zhu bajie about yes"
+  },
+  {
+    "name": "自动钓鱼",
+    "command": "autodiaoyu 10"
+  },
+  {
+    "name": "自动寻宝",
+    "command": "autotask 0"
+  },
+  {
+    "name": "自动守城",
+    "command": "autoshoucheng 0"
+  },
+  {
+    "name": "自动灭妖",
+    "command": "automieyao 0"
+  },
+  {
+    "name": "十劫难",
+    "command": "autoshijienan 0"
+  },
+  {
+    "name": "自动如来",
+    "command": "autonewtask 0"
+  },
+  {
+    "name": "自动李靖",
+    "command": "autolijing"
+  },
+  {
+    "name": "自动搭救",
+    "command": "autodajiu 0"
+  },
+  {
+    "name": "自动取经",
+    "command": "autoqujing"
+  },
+  {
+    "name": "自动大闹天宫",
+    "command": "autodntg"
+  },
+  {
+    "name": "自动运镖",
+    "command": "autoyunbiao"
+  },
+  {
+    "name": "离线运镖",
+    "command": "lixianautoyunbiao"
+  },
+  {
+    "name": "离线守城",
+    "command": "lixianautoshoucheng"
+  },
+  {
+    "name": "离线搭救",
+    "command": "lixianautodajiu"
+  },
+  {
+    "name": "离线李靖",
+    "command": "lixianautolijing"
+  },
+  {
+    "name": "离线灭妖",
+    "command": "lixianautomieyao"
+  },
+  {
+    "name": "离线如来",
+    "command": "lixiannewtask"
+  },
+  {
+    "name": "离线十劫难",
+    "command": "lixianautoshijienan"
+  },
+  {
+    "name": "自动修道",
+    "command": "xiudao"
+  },
+  {
+    "name": "自动钓鱼停止",
+    "command": "diaoyu stop"
+  },
+  {
+    "name": "自动寻宝停止",
+    "command": "autotask stop"
+  },
+  {
+    "name": "自动守城停止",
+    "command": "autoshoucheng stop"
+  },
+  {
+    "name": "自动灭妖停止",
+    "command": "automieyao stop"
+  },
+  {
+    "name": "十劫难停止",
+    "command": "autoshijienan stop"
+  },
+  {
+    "name": "自动如来停止",
+    "command": "autonewtask stop"
+  },
+  {
+    "name": "自动李靖停止",
+    "command": "autolijing stop"
+  },
+  {
+    "name": "自动搭救停止",
+    "command": "autodajiu stop"
+  },
+  {
+    "name": "自动取经停止",
+    "command": "autoqujing stop"
+  },
+  {
+    "name": "自动大闹天宫停止",
+    "command": "autodntg stop"
+  },
+  {
+    "name": "自动运镖停止",
+    "command": "autoyunbiao stop"
+  },
+  {
+    "name": "离线运镖停止",
+    "command": "lixianautoyunbiao stop"
+  },
+  {
+    "name": "离线守城停止",
+    "command": "lixianautoshoucheng stop"
+  },
+  {
+    "name": "离线搭救停止",
+    "command": "lixianautodajiu stop"
+  },
+  {
+    "name": "离线李靖停止",
+    "command": "lixianautolijing stop"
+  },
+  {
+    "name": "离线灭妖停止",
+    "command": "lixianautomieyao stop"
+  },
+  {
+    "name": "离线如来停止",
+    "command": "lixiannewtask stop"
+  },
+  {
+    "name": "离线十劫难停止",
+    "command": "lixianautoshijienan stop"
+  }
+]

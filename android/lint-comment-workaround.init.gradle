@@ -1,0 +1,14 @@
+// [INPUT]: Android 插件提供的 Lint 配置。
+// [OUTPUT]: 第三方注释检测器的现有兼容配置。
+// [POS]: 由 build.ps1 同步并交给 Gradle 加载。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+// 当前 Android Lint 的 CommentDetector 在第三方源码注释上崩溃。
+// 只禁用这两个注释检查，保留编译、签名和其余 Lint。
+allprojects {
+    plugins.withId('com.android.library') {
+        android.lint.disable.addAll(['EasterEgg', 'StopShip'])
+    }
+    plugins.withId('com.android.application') {
+        android.lint.disable.addAll(['EasterEgg', 'StopShip'])
+    }
+}

@@ -1,0 +1,839 @@
+{
+  "format": "jiumeng-ansi-adapter",
+  "schemaVersion": 1,
+  "id": "builtin-pkuxkx",
+  "version": 1,
+  "name": "北侠文字目录",
+  "engineVersion": 1,
+  "scope": {
+    "mode": "ansi",
+    "profiles": [
+      "pkuxkx"
+    ]
+  },
+  "menus": [],
+  "parsers": {
+    "bag": {
+      "kind": "rows",
+      "requirePattern": "(?m)^你身上带[著着]下列这些东西[^\\n]*[：:]$",
+      "emptyPattern": "(?m)^(?:目前你身上没有任何东西。|你身上没有携带任何东西[。！!]?)$",
+      "failurePattern": "没有这个指令|未知命令|未知指令",
+      "splitCellsPattern": "[┃║│｜|丨]",
+      "rowPattern": "^\\s*([^()（）]{1,100}?)\\s*[(（]([A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+){0,7})[)）](?:\\s*[×x]\\s*([1-9]\\d{0,8}))?\\s*$",
+      "rowLikePattern": "[(（][A-Za-z]",
+      "fields": {
+        "name": {
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        "id": {
+          "group": 2,
+          "transforms": [
+            "trim",
+            "collapseSpaces",
+            "lowerAscii"
+          ]
+        },
+        "count": {
+          "group": 3,
+          "transforms": [
+            "positiveInt"
+          ]
+        }
+      },
+      "identity": {
+        "field": "id",
+        "duplicate": "occurrenceSuffix"
+      },
+      "regions": [
+        {
+          "name": "bag",
+          "startPattern": "^你身上带[著着]下列这些东西[^\\n]*[：:]$"
+        },
+        {
+          "name": "held",
+          "startPattern": "^你(?:双手握着|右手拿着|左手拿着)[：:](.*)$",
+          "contentGroup": 1
+        },
+        {
+          "name": "held",
+          "startPattern": "^你手里什么也没拿$"
+        },
+        {
+          "name": "worn",
+          "startPattern": "^你身上穿着[：:]$"
+        }
+      ],
+      "summaryMerge": "byIdNameMaximum",
+      "requireAtLeastOne": true,
+      "unmatched": "preserve"
+    },
+    "item": {
+      "kind": "raw",
+      "requirePattern": "(?m)^[^()（）\\n]{1,100}[(（][A-Za-z][A-Za-z0-9 _-]{0,79}[)）]\\s+◇[^\\n]*类◇",
+      "failurePattern": "这里没有|没有这样东西|你要看什么"
+    },
+    "receipt": {
+      "kind": "raw"
+    }
+  },
+  "rules": [
+    {
+      "id": "bag",
+      "family": "inventory",
+      "match": {
+        "exact": [
+          "inventory",
+          "inv",
+          "i",
+          "i2"
+        ]
+      },
+      "mode": "panel",
+      "wireCommand": "i2",
+      "refreshCommand": "inventory",
+      "completion": "prompt",
+      "parserRef": "bag",
+      "presentation": {
+        "kind": "inventory",
+        "title": "行囊",
+        "columns": 2,
+        "entryAction": "look"
+      },
+      "actions": [
+        {
+          "id": "look",
+          "name": "查看",
+          "kind": "query",
+          "commandTemplate": "look {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          },
+          "placement": "entry"
+        },
+        {
+          "id": "wear",
+          "name": "装备",
+          "kind": "query",
+          "commandTemplate": "wear {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          },
+          "placement": "entry"
+        },
+        {
+          "id": "wield",
+          "name": "持握",
+          "kind": "query",
+          "commandTemplate": "wield {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          },
+          "placement": "entry"
+        },
+        {
+          "id": "use",
+          "name": "使用",
+          "kind": "query",
+          "commandTemplate": "use {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          },
+          "placement": "entry"
+        },
+        {
+          "id": "eat",
+          "name": "吃",
+          "kind": "query",
+          "commandTemplate": "eat {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          },
+          "placement": "entry"
+        },
+        {
+          "id": "drink",
+          "name": "喝",
+          "kind": "query",
+          "commandTemplate": "drink {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          },
+          "placement": "entry"
+        },
+        {
+          "id": "remove",
+          "name": "脱下",
+          "kind": "query",
+          "commandTemplate": "remove {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          },
+          "placement": "entry"
+        },
+        {
+          "id": "unwield",
+          "name": "收起",
+          "kind": "query",
+          "commandTemplate": "unwield {target}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          },
+          "placement": "entry"
+        },
+        {
+          "id": "give",
+          "name": "给予",
+          "kind": "query",
+          "commandTemplate": "give {target} to {人物}",
+          "bindings": {
+            "target": {
+              "from": "entry.target"
+            }
+          },
+          "parameters": [
+            {
+              "name": "人物",
+              "kind": "identifier",
+              "source": "input"
+            }
+          ],
+          "placement": "entry"
+        },
+        {
+          "id": "refresh-inventory",
+          "name": "刷新行囊",
+          "kind": "refresh",
+          "target": "family",
+          "family": "inventory"
+        }
+      ]
+    },
+    {
+      "id": "item-detail",
+      "family": "item-detail",
+      "attachment": {
+        "provider": "inspection",
+        "slot": "item"
+      },
+      "match": {
+        "template": "look {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "item",
+      "presentation": {
+        "kind": "text",
+        "title": "物品详情"
+      },
+      "actions": [
+        {
+          "id": "look",
+          "name": "查看",
+          "kind": "query",
+          "commandTemplate": "look {target}",
+          "bindings": {
+            "target": {
+              "from": "captures.target"
+            }
+          },
+          "when": [
+            {
+              "field": "origin.current",
+              "equals": true
+            },
+            {
+              "field": "context.targetMatches",
+              "equals": true
+            },
+            {
+              "field": "context.itemConfirmed",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "id": "wear",
+          "name": "装备",
+          "kind": "query",
+          "commandTemplate": "wear {target}",
+          "bindings": {
+            "target": {
+              "from": "captures.target"
+            }
+          },
+          "when": [
+            {
+              "field": "origin.current",
+              "equals": true
+            },
+            {
+              "field": "context.targetMatches",
+              "equals": true
+            },
+            {
+              "field": "context.itemConfirmed",
+              "equals": true
+            },
+            {
+              "field": "origin.kind",
+              "equals": "inventory"
+            }
+          ]
+        },
+        {
+          "id": "wield",
+          "name": "持握",
+          "kind": "query",
+          "commandTemplate": "wield {target}",
+          "bindings": {
+            "target": {
+              "from": "captures.target"
+            }
+          },
+          "when": [
+            {
+              "field": "origin.current",
+              "equals": true
+            },
+            {
+              "field": "context.targetMatches",
+              "equals": true
+            },
+            {
+              "field": "context.itemConfirmed",
+              "equals": true
+            },
+            {
+              "field": "origin.kind",
+              "equals": "inventory"
+            }
+          ]
+        },
+        {
+          "id": "use",
+          "name": "使用",
+          "kind": "query",
+          "commandTemplate": "use {target}",
+          "bindings": {
+            "target": {
+              "from": "captures.target"
+            }
+          },
+          "when": [
+            {
+              "field": "origin.current",
+              "equals": true
+            },
+            {
+              "field": "context.targetMatches",
+              "equals": true
+            },
+            {
+              "field": "context.itemConfirmed",
+              "equals": true
+            },
+            {
+              "field": "origin.kind",
+              "equals": "inventory"
+            }
+          ]
+        },
+        {
+          "id": "eat",
+          "name": "吃",
+          "kind": "query",
+          "commandTemplate": "eat {target}",
+          "bindings": {
+            "target": {
+              "from": "captures.target"
+            }
+          },
+          "when": [
+            {
+              "field": "origin.current",
+              "equals": true
+            },
+            {
+              "field": "context.targetMatches",
+              "equals": true
+            },
+            {
+              "field": "context.itemConfirmed",
+              "equals": true
+            },
+            {
+              "field": "origin.kind",
+              "equals": "inventory"
+            }
+          ]
+        },
+        {
+          "id": "drink",
+          "name": "喝",
+          "kind": "query",
+          "commandTemplate": "drink {target}",
+          "bindings": {
+            "target": {
+              "from": "captures.target"
+            }
+          },
+          "when": [
+            {
+              "field": "origin.current",
+              "equals": true
+            },
+            {
+              "field": "context.targetMatches",
+              "equals": true
+            },
+            {
+              "field": "context.itemConfirmed",
+              "equals": true
+            },
+            {
+              "field": "origin.kind",
+              "equals": "inventory"
+            }
+          ]
+        },
+        {
+          "id": "remove",
+          "name": "脱下",
+          "kind": "query",
+          "commandTemplate": "remove {target}",
+          "bindings": {
+            "target": {
+              "from": "captures.target"
+            }
+          },
+          "when": [
+            {
+              "field": "origin.current",
+              "equals": true
+            },
+            {
+              "field": "context.targetMatches",
+              "equals": true
+            },
+            {
+              "field": "context.itemConfirmed",
+              "equals": true
+            },
+            {
+              "field": "origin.kind",
+              "equals": "inventory"
+            }
+          ]
+        },
+        {
+          "id": "unwield",
+          "name": "收起",
+          "kind": "query",
+          "commandTemplate": "unwield {target}",
+          "bindings": {
+            "target": {
+              "from": "captures.target"
+            }
+          },
+          "when": [
+            {
+              "field": "origin.current",
+              "equals": true
+            },
+            {
+              "field": "context.targetMatches",
+              "equals": true
+            },
+            {
+              "field": "context.itemConfirmed",
+              "equals": true
+            },
+            {
+              "field": "origin.kind",
+              "equals": "inventory"
+            }
+          ]
+        },
+        {
+          "id": "give",
+          "name": "给予",
+          "kind": "query",
+          "commandTemplate": "give {target} to {人物}",
+          "bindings": {
+            "target": {
+              "from": "captures.target"
+            }
+          },
+          "parameters": [
+            {
+              "name": "人物",
+              "kind": "identifier",
+              "source": "input"
+            }
+          ],
+          "when": [
+            {
+              "field": "origin.current",
+              "equals": true
+            },
+            {
+              "field": "context.targetMatches",
+              "equals": true
+            },
+            {
+              "field": "context.itemConfirmed",
+              "equals": true
+            },
+            {
+              "field": "origin.kind",
+              "equals": "inventory"
+            }
+          ]
+        },
+        {
+          "id": "pickup",
+          "name": "拾取",
+          "kind": "query",
+          "commandTemplate": "get {target}",
+          "bindings": {
+            "target": {
+              "from": "captures.target"
+            }
+          },
+          "when": [
+            {
+              "field": "origin.kind",
+              "equals": "scene"
+            },
+            {
+              "field": "origin.current",
+              "equals": true
+            },
+            {
+              "field": "context.targetMatches",
+              "equals": true
+            },
+            {
+              "field": "context.itemConfirmed",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "id": "back",
+          "name": "返回来源",
+          "kind": "back",
+          "target": "parent"
+        },
+        {
+          "id": "refresh-inventory",
+          "name": "返回行囊",
+          "kind": "refresh",
+          "target": "family",
+          "family": "inventory"
+        }
+      ]
+    },
+    {
+      "id": "pickup-receipt",
+      "family": "pickup-receipt",
+      "match": {
+        "template": "get {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "receipt",
+      "presentation": {
+        "kind": "text",
+        "title": "拾取回执"
+      },
+      "actions": [
+        {
+          "id": "inventory",
+          "name": "返回行囊",
+          "kind": "refresh",
+          "target": "family",
+          "family": "inventory"
+        }
+      ]
+    },
+    {
+      "id": "wear-receipt",
+      "family": "wear-receipt",
+      "match": {
+        "template": "wear {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "receipt",
+      "presentation": {
+        "kind": "text",
+        "title": "装备回执"
+      },
+      "actions": [
+        {
+          "id": "refresh-inventory",
+          "name": "返回行囊",
+          "kind": "refresh",
+          "target": "family",
+          "family": "inventory"
+        }
+      ]
+    },
+    {
+      "id": "wield-receipt",
+      "family": "wield-receipt",
+      "match": {
+        "template": "wield {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "receipt",
+      "presentation": {
+        "kind": "text",
+        "title": "持握回执"
+      },
+      "actions": [
+        {
+          "id": "refresh-inventory",
+          "name": "返回行囊",
+          "kind": "refresh",
+          "target": "family",
+          "family": "inventory"
+        }
+      ]
+    },
+    {
+      "id": "use-receipt",
+      "family": "use-receipt",
+      "match": {
+        "template": "use {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "receipt",
+      "presentation": {
+        "kind": "text",
+        "title": "使用回执"
+      },
+      "actions": [
+        {
+          "id": "refresh-inventory",
+          "name": "返回行囊",
+          "kind": "refresh",
+          "target": "family",
+          "family": "inventory"
+        }
+      ]
+    },
+    {
+      "id": "eat-receipt",
+      "family": "eat-receipt",
+      "match": {
+        "template": "eat {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "receipt",
+      "presentation": {
+        "kind": "text",
+        "title": "吃回执"
+      },
+      "actions": [
+        {
+          "id": "refresh-inventory",
+          "name": "返回行囊",
+          "kind": "refresh",
+          "target": "family",
+          "family": "inventory"
+        }
+      ]
+    },
+    {
+      "id": "drink-receipt",
+      "family": "drink-receipt",
+      "match": {
+        "template": "drink {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "receipt",
+      "presentation": {
+        "kind": "text",
+        "title": "喝回执"
+      },
+      "actions": [
+        {
+          "id": "refresh-inventory",
+          "name": "返回行囊",
+          "kind": "refresh",
+          "target": "family",
+          "family": "inventory"
+        }
+      ]
+    },
+    {
+      "id": "remove-receipt",
+      "family": "remove-receipt",
+      "match": {
+        "template": "remove {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "receipt",
+      "presentation": {
+        "kind": "text",
+        "title": "脱下回执"
+      },
+      "actions": [
+        {
+          "id": "refresh-inventory",
+          "name": "返回行囊",
+          "kind": "refresh",
+          "target": "family",
+          "family": "inventory"
+        }
+      ]
+    },
+    {
+      "id": "unwield-receipt",
+      "family": "unwield-receipt",
+      "match": {
+        "template": "unwield {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "receipt",
+      "presentation": {
+        "kind": "text",
+        "title": "收起回执"
+      },
+      "actions": [
+        {
+          "id": "refresh-inventory",
+          "name": "返回行囊",
+          "kind": "refresh",
+          "target": "family",
+          "family": "inventory"
+        }
+      ]
+    },
+    {
+      "id": "give-receipt",
+      "family": "give-receipt",
+      "match": {
+        "template": "give {target} to {人物}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          },
+          {
+            "name": "人物",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "receipt",
+      "presentation": {
+        "kind": "text",
+        "title": "给予回执"
+      },
+      "actions": [
+        {
+          "id": "refresh-inventory",
+          "name": "返回行囊",
+          "kind": "refresh",
+          "target": "family",
+          "family": "inventory"
+        }
+      ]
+    }
+  ]
+}

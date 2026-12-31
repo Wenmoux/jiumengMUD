@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [INPUT]: 应用私有缓存中的 updates 目录。
+     [OUTPUT]: 系统安装器临时读取更新包的 URI。
+     [POS]: 更新 FileProvider 的可读目录。
+     [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="updates" path="updates/" />
+</paths>

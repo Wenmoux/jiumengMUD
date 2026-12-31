@@ -1,0 +1,735 @@
+// [INPUT]: 端点频道、Telnet 适配包、ANSI 字符分片、终端和完整查询回包。
+// [OUTPUT]: 端点规则和个人频道绑定、声明结束串分隔、完整目录与原文回执。
+// [POS]: ANSI 适配包运行态；服从会话代次与原有查询收发边界。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+
+part of 'session.dart';
+
+extension GameSessionAnsiRules on GameSession {
+  Map<String, ChatCategory?> get ansiChannelOverrides =>
+      _ansiRefresh.channelOverrides;
+  Future<void> setAnsiChannels(Map<String, ChatCategory?> channels) async {
+    if (!isAnsi) return;
+    final scope = ansiShortcutScope();
+    final frozen = Map<String, ChatCategory?>.unmodifiable(channels);
+    await ClientPreferences.instance.saveAnsiChannels(scope, frozen);
+    if (_disposed || scope != ansiShortcutScope()) return;
+    _ansiRefresh.channelOverrides = frozen;
+    _ansiRefresh.refreshChannels();
+    _notify();
+  }
+
+  AnsiAdapterPackage? get ansiAdapter => _ansiRefresh.adapter;
+  bool get ansiAdapterImported => ansiAdapter != null;
+  AnsiAdapterPackage? get _effectiveAnsiAdapter =>
+      ansiAdapter ?? _ansiRefresh.builtinAdapter;
+  int get ansiRuleEvaluationCount => _ansiRefresh.ruleEvaluations;
+
+  void _receiveAnsiDeclaredRecords(
+    String text,
+    AnsiAdapterPackage adapter,
+    AnsiByteDecoder decoder,
+    AnsiTerminalBuffer terminal,
+  ) {
+    final end = adapter.recordEnd!;
+    var remaining = _ansiRefresh.recordSuffix + text;
+    _ansiRefresh.recordSuffix = '';
+    var at = remaining.indexOf(end);
+    while (at >= 0) {
+      final stop = at + end.length;
+      _receiveAnsiChunk(
+        [],
+        decoder,
+        terminal,
+        decodedText: remaining.substring(0, stop),
+      );
+      if (terminal.canEndRecord &&
+          !terminal.hasExtendedLine &&
+          AnsiRendition.text(terminal.current) == adapter.recordEndText) {
+        terminal.finishInput();
+        _replaceAnsiTail(null);
+        _finishAnsiTelnetRecord();
+      }
+      remaining = remaining.substring(stop);
+      at = remaining.indexOf(end);
+    }
+    // Only a possible delimiter prefix is retained; body text remains streaming.
+    var held = remaining.length < end.length
+        ? remaining.length
+        : end.length - 1;
+    while (held > 0 &&
+        !end.startsWith(remaining.substring(remaining.length - held))) {
+      held--;
+    }
+    final bodyLength = remaining.length - held;
+    _ansiRefresh.recordSuffix = remaining.substring(bodyLength);
+    if (bodyLength > 0) {
+      _receiveAnsiChunk(
+        [],
+        decoder,
+        terminal,
+        decodedText: remaining.substring(0, bodyLength),
+      );
+    }
+  }
+
+  Future<void> loadAnsiAdapter() async {
+    if (!isAnsi) return;
+    final generation = _generation;
+    final scope = ansiShortcutScope();
+    if (_disposed) return;
+    // 默认包只作为导入预检与测试资源。未绑定端点时不启用任何规则。
+    _ansiRefresh.builtinAdapter = null;
+    try {
+      final channels = await ClientPreferences.instance.loadAnsiChannels(scope);
+      if (_disposed ||
+          generation != _generation ||
+          scope != ansiShortcutScope())
+        return;
+      _ansiRefresh.channelOverrides = channels;
+      if (usesEvennia) return;
+      final adapter = await const AnsiAdapterStorage().load(
+        scope,
+        ansiProfile.name,
+      );
+      if (_disposed ||
+          generation != _generation ||
+          scope != ansiShortcutScope())
+        return;
+      _ansiRefresh.adapter = adapter;
+    } on FormatException catch (error) {
+      if (_disposed || generation != _generation) return;
+      _ansiRefresh.adapter = null;
+      notice = 'ANSI 适配包未启用：${error.message}';
+    } on FileSystemException catch (error) {
+      if (_disposed || generation != _generation) return;
+      _ansiRefresh.adapter = null;
+      notice = 'ANSI 适配包读取失败：${error.message}';
+    } finally {
+      if (!_disposed && generation == _generation)
+        _ansiRefresh.refreshChannels();
+    }
+  }
+
+  Future<AnsiAdapterPackage> installAnsiAdapter(
+    String source, {
+    List<AnsiCommandGroup>? groups,
+  }) async {
+    if (!isAnsi) throw const FormatException('ANSI 适配包只能绑定 ANSI 端点');
+    if (usesEvennia) {
+      throw const FormatException('结构化线路使用内置协议，请导入指令分类而非文字适配包。');
+    }
+    final generation = _generation;
+    final scope = ansiShortcutScope();
+    final adapter = await const AnsiAdapterStorage().install(
+      scope,
+      ansiProfile.name,
+      source,
+      groups: groups,
+    );
+    if (_disposed || generation != _generation || scope != ansiShortcutScope())
+      return adapter;
+    _ansiRefresh.pendingAdapter = adapter;
+    _ansiRefresh.adapterActivationPending = true;
+    _activatePendingAnsiAdapter();
+    _notify();
+    return adapter;
+  }
+
+  Future<void> uninstallAnsiAdapter() async {
+    if (!isAnsi) return;
+    final generation = _generation;
+    final scope = ansiShortcutScope();
+    await const AnsiAdapterStorage().uninstall(scope);
+    if (_disposed || generation != _generation || scope != ansiShortcutScope())
+      return;
+    _ansiRefresh.pendingAdapter = null;
+    _ansiRefresh.adapterActivationPending = true;
+    _activatePendingAnsiAdapter();
+    _notify();
+  }
+
+  AnsiAdapterMatch? matchAnsiAdapter(String command) {
+    if (!isAnsi || _effectiveAnsiAdapter == null) return null;
+    final adapter = ansiAdapter, builtin = _ansiRefresh.builtinAdapter;
+    final before = (adapter?.evaluations ?? 0) + (builtin?.evaluations ?? 0);
+    try {
+      return adapter?.match(command) ?? builtin?.match(command);
+    } finally {
+      _ansiRefresh.ruleEvaluations +=
+          (adapter?.evaluations ?? 0) + (builtin?.evaluations ?? 0) - before;
+    }
+  }
+
+  void _activatePendingAnsiAdapter() {
+    if (!_ansiRefresh.adapterActivationPending) return;
+    if (ansiPanels.waiting ||
+        ansiPanels.paging ||
+        _ansiRefresh.automationQuery != null ||
+        ansiPanels.confirmationPrompt != null ||
+        _ansiRefresh.catalogRequest?.result == CatalogResult.reading) {
+      notice = '适配包已保存，当前查询结束后启用。';
+      return;
+    }
+    final raw = ansiPanels.source;
+    final title = ansiPanels.title;
+    final suffix = _ansiRefresh.recordSuffix;
+    _ansiRefresh.recordSuffix = '';
+    final decoder = _ansiDecoder, terminal = _ansiTerminal;
+    if (suffix.isNotEmpty && decoder != null && terminal != null) {
+      _receiveAnsiChunk([], decoder, terminal, decodedText: suffix);
+    }
+    _ansiRefresh.adapter = _ansiRefresh.pendingAdapter;
+    _ansiRefresh.refreshChannels();
+    _ansiRefresh.pendingAdapter = null;
+    _ansiRefresh.adapterActivationPending = false;
+    _cancelAnsiPanel();
+    if (panel != null) {
+      _mergePanel(
+        GameEvent(
+          EventKind.panel,
+          '$title\n$raw\n适配包已切换，请重新读取后操作。',
+          panelPart: PanelPart.body,
+        ),
+      );
+    }
+    notice = 'ANSI 适配包已切换。';
+  }
+
+  bool routeAnsiAdapterCommand(String command, AnsiAdapterMatch match) {
+    if (!match.rule.panel) {
+      return _writeAnsiCommand(match.wireCommand);
+    }
+    return requestAnsiPanel(
+      command,
+      title: match.rule.title,
+      manual: true,
+      adapterMatch: match,
+    );
+  }
+
+  bool _publishAnsiAdapterPanel() {
+    if (!isAnsi) return false;
+    var match = _ansiRefresh.ruleMatch;
+    if (match == null && !ansiPanels.waiting && ansiPanels.failure == null) {
+      final rule = _effectiveAnsiAdapter?.inspectionItem;
+      final target = AnsiActor.targetOf(ansiPanels.command, {'look'});
+      if (rule != null &&
+          target != null &&
+          !AnsiActor.living(ansiPanels.source) &&
+          AnsiItems.hasHeading(ansiPanels.source, target)) {
+        final captures = rule.captures(ansiPanels.command!);
+        if (captures != null) {
+          match = AnsiAdapterMatch(
+            _effectiveAnsiAdapter!,
+            rule,
+            ansiPanels.command!,
+            captures,
+          );
+          _ansiRefresh.ruleMatch = match;
+        }
+      }
+    }
+    if (match == null) return false;
+    if (ansiPanels.confirmationPrompt != null) {
+      for (final event in _bindCatalogEvents(ansiPanels.snapshot())) {
+        _mergePanel(event);
+      }
+      _ansiRefresh.anchor = panel;
+      _notify();
+      return true;
+    }
+    if (ansiPanels.paging) {
+      final facts =
+          match.rule.spec['presentation']['localOverview'] == true &&
+              _localCommandMenu
+          ? ansiPanels.overviewFacts
+          : const <CatalogEntry>[];
+      for (final event in _bindCatalogEvents([
+        GameEvent(
+          EventKind.panel,
+          '${match.rule.title}\n${ansiPanels.source}\n本页尚未收齐，当前仅显示原文。',
+          panelPart: PanelPart.body,
+          catalog: CatalogSnapshot(
+            title: match.rule.title,
+            raw: ansiPanels.source,
+            entries: facts,
+          ),
+        ),
+        if (ansiPanels.relatedActions.isNotEmpty)
+          GameEvent(
+            EventKind.panel,
+            '',
+            panelPart: PanelPart.secondaryActions,
+            actions: ansiPanels.relatedActions,
+          ),
+      ])) {
+        _mergePanel(event);
+      }
+      _ansiRefresh.anchor = panel;
+      _notify();
+      return true;
+    }
+    if (ansiPanels.waiting) {
+      final facts =
+          match.rule.spec['presentation']['localOverview'] == true &&
+              _localCommandMenu
+          ? ansiPanels.overviewFacts
+          : const <CatalogEntry>[];
+      if (_ansiRefresh.anchor == null || facts.isNotEmpty) {
+        _mergePanel(
+          GameEvent(
+            EventKind.panel,
+            '${match.rule.title}\n${facts.isEmpty ? '正在读取完整回包…' : facts.map((e) => '${e.name}　${e.detail}').join('\n')}',
+            panelPart: PanelPart.body,
+          ),
+        );
+        _ansiRefresh.anchor = panel;
+      }
+      _notify();
+      return true;
+    }
+    final revision = ansiPanels.revision;
+    if (_ansiRefresh.ruleParseRevision == revision) return true;
+    _ansiRefresh.ruleParseRevision = revision;
+    final request = _ansiRefresh.catalogRequest;
+    final generation = _generation, scene = roomRevision;
+    final raw = ansiPanels.source;
+    final expected = panel;
+    final frozen = match;
+    final failure = ansiPanels.failure;
+    unawaited(() async {
+      AnsiRuleParseResult parsed;
+      try {
+        parsed = failure != null
+            ? AnsiRuleParseResult(
+                raw: raw,
+                body: raw,
+                readOnly: true,
+                failure: failure,
+              )
+            : await parseAnsiRuleReply(
+                frozen.package,
+                frozen.rule.spec['parserRef'] as String,
+                raw,
+              );
+      } catch (error) {
+        parsed = AnsiRuleParseResult(
+          raw: raw,
+          body: raw,
+          readOnly: true,
+          failure: '解析结果无效：$error',
+        );
+      }
+      _syncCatalogScope();
+      if (_disposed ||
+          generation != _generation ||
+          revision != ansiPanels.revision ||
+          !identical(expected, panel) ||
+          !identical(frozen, _ansiRefresh.ruleMatch) ||
+          request == null ||
+          !identical(request, _ansiRefresh.catalogRequest))
+        return;
+      if (scene != roomRevision || !catalogLedger.current(request)) {
+        // 已收完的回包仍可阅读，过期请求不能一直占用查询通道。
+        _ansiRefresh.catalogRequest = null;
+        _ansiRefresh.catalogActions.clear();
+        _mergePanel(
+          GameEvent(
+            EventKind.panel,
+            '${ansiPanels.title}\n$raw',
+            panelPart: PanelPart.body,
+          ),
+        );
+        _ansiRefresh.anchor = panel;
+        _activatePendingAnsiAdapter();
+        _notify();
+        return;
+      }
+      List<GameEvent> events;
+      try {
+        events = ansiAdapterEvents(frozen, parsed);
+      } on FormatException catch (error) {
+        events = [
+          GameEvent(
+            EventKind.panel,
+            '${frozen.rule.title}\n$raw\n${error.message}',
+            panelPart: PanelPart.body,
+          ),
+        ];
+      }
+      for (final event in _bindCatalogEvents(events)) {
+        _mergePanel(event);
+      }
+      _ansiRefresh.anchor = panel;
+      _activatePendingAnsiAdapter();
+      _notify();
+    }());
+    return true;
+  }
+
+  List<GameEvent> ansiAdapterEvents(
+    AnsiAdapterMatch match,
+    AnsiRuleParseResult parsed, {
+    CatalogRequest? requestContext,
+  }) {
+    final presentation = match.rule.spec['presentation'] as Map;
+    final title =
+        requestContext == null &&
+            ansiPanels.command == match.command &&
+            ansiPanels.title.isNotEmpty
+        ? ansiPanels.title
+        : match.rule.title;
+    final kind = presentation['kind'] as String;
+    final copy = StringBuffer('$title\n${parsed.body}');
+    if (parsed.failure != null) copy.write('\n${parsed.failure}');
+    if (parsed.explicitEmpty) copy.write('\n空目录');
+    final entries = <CatalogEntry>[];
+    final entryActions = <String?, List<GameAction>>{};
+    final entryActionId = presentation['entryAction'] as String?;
+    if (!parsed.readOnly) {
+      for (final entry in parsed.entries) {
+        final name = entry['name'] as String? ?? entry['id'] as String? ?? '条目';
+        final id = entry['id'] as String?;
+        final suffix = [
+          if (entry['count'] != null) '数量 ${entry['count']}',
+          if (entry['status'] != null) '${entry['status']}',
+          if (entry['detail'] != null) '${entry['detail']}',
+        ].where((s) => s.isNotEmpty).join(' · ');
+        final declaredActions = [
+          for (final spec in (match.rule.spec['actions'] as List).cast<Map>())
+            if (spec['placement'] == 'entry')
+              ..._ansiRuleAction(
+                match,
+                parsed,
+                spec,
+                target: id,
+                requestContext: requestContext,
+              ),
+        ];
+        entryActions[id] = declaredActions;
+        entries.add(
+          CatalogEntry(
+            name: name,
+            id: id,
+            count: entry['count'] as int?,
+            level: entry['level'] as int?,
+            type: entry['type'] as String? ?? '',
+            status: entry['status'] as String? ?? '',
+            detail: suffix,
+            price: entry['price'] as String? ?? '',
+            operations: [
+              ...(entry['operations'] as List? ?? const [])
+                  .cast<CatalogOperation>(),
+              ...declaredActions
+                  .map((a) => a.operation)
+                  .whereType<CatalogOperation>(),
+            ],
+          ),
+        );
+      }
+    }
+    final panelCandidates = [
+      if (!parsed.readOnly)
+        for (final (index, operation) in parsed.operations.indexed)
+          GameAction(
+            key: 'declared-$index',
+            label: operation.label,
+            command: '',
+            operation: operation,
+          ),
+      for (final spec in (match.rule.spec['actions'] as List).cast<Map>())
+        if (spec['placement'] != 'entry')
+          ..._ansiRuleAction(
+            match,
+            parsed,
+            spec,
+            requestContext: requestContext,
+          ),
+      ...ansiPanels.relatedActions,
+    ];
+    final seenActions = <(String, bool)>{};
+    final panelActions = [
+      for (final action in panelCandidates)
+        if (seenActions.add((
+          action.operation?.commandTemplate ?? action.command,
+          action.operation?.sendsOnly ?? false,
+        )))
+          action,
+    ];
+    final inventory = presentation['kind'] == 'inventory';
+    final actions = [
+      for (final entry in entries)
+        GameAction(
+          key: '${match.rule.id}-${entry.id}',
+          label: entry.name,
+          command: '',
+          entry: entry,
+          operation: entryActions[entry.id]
+              ?.where((a) => a.key == entryActionId)
+              .firstOrNull
+              ?.operation,
+          subtitle: entry.detail.isEmpty ? null : entry.detail,
+        ),
+    ];
+    final declaredTabs = presentation['tabs'] as List?;
+    final tabs =
+        presentation['localOverview'] == true &&
+            _localCommandMenu &&
+            parsed.sections.values.any((s) => s.fields.isNotEmpty)
+        ? declaredTabs?.where((t) => t['kind'] == 'fields').take(1).toList()
+        : declaredTabs;
+    final snapshot = CatalogSnapshot(
+      title: title,
+      raw: parsed.raw,
+      entries: [
+        ...entries,
+        for (final e in parsed.fields.entries)
+          CatalogEntry(
+            name: e.key,
+            type: presentation['factType'] as String? ?? title,
+            detail: e.value,
+          ),
+        for (final section in parsed.sections.entries)
+          for (final e in section.value.fields.entries)
+            CatalogEntry(
+              name: e.key,
+              detail: e.value,
+              type:
+                  presentation['factType'] as String? ??
+                  (tabs ?? const [])
+                          .where(
+                            (t) => t['source'] == 'sections.${section.key}',
+                          )
+                          .firstOrNull?['name']
+                      as String? ??
+                  section.key,
+            ),
+      ],
+      operations: parsed.readOnly
+          ? const []
+          : [
+              ...parsed.operations,
+              for (final section in parsed.sections.values)
+                if (!section.readOnly) ...section.operations,
+            ],
+    );
+    return [
+      GameEvent(
+        EventKind.panel,
+        copy.toString(),
+        panelPart: PanelPart.body,
+        catalog: snapshot,
+        presentation: PanelPresentation(
+          kind: kind,
+          columns: presentation['columns'] as int?,
+          fields: [for (final e in parsed.fields.entries) (e.key, e.value)],
+        ),
+        actions: inventory ? panelActions : const [],
+        inventory: inventory && !parsed.readOnly
+            ? [
+                for (final entry in entries)
+                  InventoryItem(
+                    entry.name,
+                    entry.id ?? '',
+                    entry.type,
+                    entry.detail,
+                    entry.count,
+                    [
+                      for (final action
+                          in entryActions[entry.id] ?? const <GameAction>[])
+                        GameAction(
+                          key: action.key == entryActionId
+                              ? 'look'
+                              : 'operation-${action.key}',
+                          label: action.label,
+                          command: action.command,
+                          operation: action.operation,
+                          entry: entry,
+                        ),
+                    ],
+                    entry: entry,
+                  ),
+              ]
+            : null,
+      ),
+      if (tabs != null && !parsed.readOnly)
+        GameEvent(
+          EventKind.panel,
+          '',
+          panelPart: PanelPart.primaryActions,
+          actions: [
+            for (final (index, tab) in tabs.indexed)
+              GameAction(
+                key: 'section-$index',
+                label: tab['name'] as String,
+                command: '',
+                subtitle: _ansiRuleTabText(parsed, tab['source'] as String),
+                menu: tab['source'] == 'actions'
+                    ? panelActions
+                    : tab['source'] == 'entries'
+                    ? actions
+                    : _ansiRuleTabActions(parsed, tab['source'] as String),
+                presentation: _ansiRuleTabPresentation(parsed, tab),
+              ),
+          ],
+        )
+      else if (!inventory && actions.isNotEmpty)
+        GameEvent(
+          EventKind.panel,
+          '',
+          actions: actions,
+          columns: presentation['columns'] as int? ?? 2,
+          presentation: PanelPresentation(
+            kind: kind,
+            columns: presentation['columns'] as int?,
+          ),
+          panelPart: PanelPart.primaryActions,
+        ),
+      if (!inventory &&
+          panelActions.isNotEmpty &&
+          (tabs == null || !tabs.any((t) => t['source'] == 'actions')))
+        GameEvent(
+          EventKind.panel,
+          '',
+          actions: panelActions,
+          panelPart: PanelPart.secondaryActions,
+        ),
+    ];
+  }
+
+  String _ansiRuleTabText(AnsiRuleParseResult parsed, String source) {
+    final section = source.startsWith('sections.')
+        ? parsed.sections[source.substring(9)]
+        : null;
+    return section?.body ?? (source == 'body' ? parsed.body : '');
+  }
+
+  PanelPresentation _ansiRuleTabPresentation(
+    AnsiRuleParseResult parsed,
+    dynamic tab,
+  ) {
+    final source = tab['source'] as String;
+    final fields = source.startsWith('sections.')
+        ? parsed.sections[source.substring(9)]?.fields
+        : source == 'fields'
+        ? parsed.fields
+        : null;
+    return PanelPresentation(
+      kind: tab['kind'] as String,
+      columns: tab['columns'] as int?,
+      fields: [
+        for (final e in (fields ?? const <String, String>{}).entries)
+          (e.key, e.value),
+      ],
+    );
+  }
+
+  List<GameAction> _ansiRuleTabActions(
+    AnsiRuleParseResult parsed,
+    String source,
+  ) {
+    final section = source.startsWith('sections.')
+        ? parsed.sections[source.substring(9)]
+        : null;
+    if (parsed.readOnly || section == null || section.readOnly) return const [];
+    return [
+      for (final (index, op) in section.operations.indexed)
+        GameAction(
+          key: 'declared-$index',
+          label: op.label,
+          command: '',
+          operation: op,
+        ),
+    ];
+  }
+
+  List<GameAction> _ansiRuleAction(
+    AnsiAdapterMatch match,
+    AnsiRuleParseResult parsed,
+    Map spec, {
+    String? target,
+    CatalogRequest? requestContext,
+  }) {
+    final request = requestContext ?? _ansiRefresh.catalogRequest;
+    final capturedTarget = match.captures['target'];
+    final values = <String, Object?>{
+      'entry.target': target,
+      for (final e in match.captures.entries) 'captures.${e.key}': e.value,
+      'origin.current': request != null && catalogLedger.current(request),
+      'origin.kind': _ansiRefresh.ruleOrigins[request] ?? 'query',
+      'context.targetMatches':
+          capturedTarget != null &&
+          AnsiItems.hasHeading(parsed.raw, capturedTarget),
+      'context.itemConfirmed':
+          !parsed.readOnly && !AnsiActor.living(parsed.raw),
+    };
+    for (final condition in spec['when'] as List? ?? const []) {
+      final value = values[condition['field']];
+      if (condition.containsKey('exists')
+          ? (value != null) != condition['exists']
+          : value != condition['equals'])
+        return const [];
+    }
+    final kind = spec['kind'];
+    final label = spec['name'] as String;
+    final key = spec['id'] as String;
+    if (kind == 'back') {
+      final root = _ansiRefresh.catalogRootRequest;
+      return root == null
+          ? const []
+          : [
+              GameAction(
+                key: key,
+                label: label,
+                command: '_catalog_back ${root.id}',
+              ),
+            ];
+    }
+    if (kind == 'close')
+      return [
+        GameAction(key: key, label: label, command: '_ansi_adapter_close'),
+      ];
+    if (kind == 'refresh') {
+      final command = match.package.refresh[spec['family']];
+      return command == null
+          ? const []
+          : [GameAction(key: key, label: label, command: command)];
+    }
+    if (parsed.readOnly) return const [];
+    var command = spec['commandTemplate'] as String;
+    for (final binding in (spec['bindings'] as Map? ?? const {}).entries) {
+      final value = values[binding.value['from']];
+      if (value is! String) return const [];
+      CatalogParameter(
+        name: binding.key as String,
+        kind: CatalogValue.identifier,
+      ).validate(value, const []);
+      command = command.replaceAll('{${binding.key}}', value);
+    }
+    final parameters = [
+      for (final p in spec['parameters'] as List? ?? const [])
+        CatalogParameter(
+          name: p['name'] as String,
+          kind: CatalogValue.values.byName(p['kind'] as String? ?? 'text'),
+          source: CatalogSource.values.byName(
+            p['source'] as String? ?? 'input',
+          ),
+          optional: p['optional'] == true,
+          maximum: p['maximum'] as int?,
+          catalogKey: p['catalogKey'] as String?,
+          query: p['query'] as String?,
+        ),
+    ];
+    final operation = CatalogOperation(
+      label: label,
+      commandTemplate: command,
+      parameters: parameters,
+      confirm: spec['confirm'] == true,
+      sendsOnly: kind == 'send',
+    );
+    return [
+      GameAction(key: key, label: label, command: '', operation: operation),
+    ];
+  }
+}

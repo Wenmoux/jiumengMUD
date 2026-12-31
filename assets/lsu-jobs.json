@@ -1,0 +1,121 @@
+{
+  "format": "ng-robot",
+  "version": 1,
+  "robots": [
+    {
+      "id": "lsu-fenyao",
+      "name": "药房分药",
+      "description": "请先到平一指面前观察，确认北面通往内室。接到工作后向北分药，完工后向南返回，领取经验和潜能才计一次。出口不符、任务受阻时停止。",
+      "start": "ask",
+      "loop": "claim",
+      "stopOnCombat": true,
+      "stop": "^(?:这里没有|你要向谁|你要问谁|没有这个人|你现在正忙|你上一个动作还没有完成|你不能|你无法|你还没有完成|你已经太累|今天已经没有|指令格式|什么[？?])",
+      "steps": [
+        {
+          "id": "ask",
+          "label": "领取工作",
+          "command": "ask ping about 工作",
+          "expect": "^平一指对你说道[：:]\\s*[“「\"]?(?:好吧，那你就到内室去帮我分药|那你就到内室去帮我再分次药吧|你不是已经要了工作了，还不去干)",
+          "prompt": true,
+          "timeoutMs": 10000,
+          "delayMs": 1000,
+          "next": "enter"
+        },
+        {
+          "id": "enter",
+          "label": "北入内室",
+          "command": "north",
+          "move": true,
+          "duringCombat": true,
+          "timeoutMs": 10000,
+          "next": "work"
+        },
+        {
+          "id": "work",
+          "label": "内室分药",
+          "command": "fenyao",
+          "expect": "^你?终于完成了，累死人了，好了终于可以去休息一下了[。.!！]?$",
+          "settleMs": 500,
+          "timeoutMs": 120000,
+          "next": "return"
+        },
+        {
+          "id": "return",
+          "label": "南返药房",
+          "command": "south",
+          "move": true,
+          "duringCombat": true,
+          "timeoutMs": 10000,
+          "next": "claim"
+        },
+        {
+          "id": "claim",
+          "label": "领取报酬",
+          "command": "ask ping about 报酬",
+          "expect": "^你获得了\\s*[0-9,零〇一二三四五六七八九十百千万亿两]+\\s*点经验和\\s*[0-9,零〇一二三四五六七八九十百千万亿两]+\\s*点潜能[。.!！]?$",
+          "prompt": true,
+          "timeoutMs": 10000,
+          "next": "ask"
+        }
+      ]
+    },
+    {
+      "id": "lsu-copy",
+      "name": "书院抄书",
+      "description": "请先到朱熹面前。询问抄书后动笔，等朱熹认可或收到经验和潜能才计一次。书籍损毁、当日抄书结束时停止。",
+      "start": "ask",
+      "loop": "copy",
+      "stopOnCombat": true,
+      "stop": "^(?:这里没有|你要向谁|你要问谁|没有这个人|你现在正忙|你上一个动作还没有完成|你不能|你无法|你已经太累|你如此不专心，怎能抄得好书|朱熹摇了摇头|今天已经抄书抄了上限次数|你完成了今天的抄书任务|指令格式|什么[？?])",
+      "steps": [
+        {
+          "id": "ask",
+          "label": "询问抄书",
+          "command": "ask zhu about 抄书",
+          "expect": "^你向朱熹打听有关『抄书』(?:的消息)?[。.]?$",
+          "prompt": true,
+          "timeoutMs": 10000,
+          "next": "copy"
+        },
+        {
+          "id": "copy",
+          "label": "抄写书籍",
+          "command": "copy",
+          "expect": "^(?:朱熹看了你抄写的书，满意道：还行，儒子可教！这是给你的报酬！|你获得了\\s*[0-9,零〇一二三四五六七八九十百千万亿两]+\\s*点经验和\\s*[0-9,零〇一二三四五六七八九十百千万亿两]+\\s*点潜能[。.!！]?)$",
+          "settleMs": 500,
+          "timeoutMs": 120000,
+          "next": "ask"
+        }
+      ]
+    },
+    {
+      "id": "lsu-sew",
+      "name": "裁缝制衣",
+      "description": "请先到曾柔面前。询问裁缝后缝制衣物，收到经验和潜能才计一次。布料损毁、当日工作结束时停止。",
+      "start": "ask",
+      "loop": "sew",
+      "stopOnCombat": true,
+      "stop": "^(?:这里没有|你要向谁|你要问谁|没有这个人|你现在正忙|你上一个动作还没有完成|你不能|你无法|你已经太累|你如此心不在焉，怎能缝制出完美的衣物|今天已经没有裁缝的活了|你内心深处隐隐约约的感应到命运之箱与你融为一体|指令格式|什么[？?])",
+      "steps": [
+        {
+          "id": "ask",
+          "label": "询问裁缝",
+          "command": "ask zeng about 裁缝",
+          "expect": "^你向曾柔打听有关『裁缝』的消息[。.]?$",
+          "prompt": true,
+          "timeoutMs": 10000,
+          "next": "sew"
+        },
+        {
+          "id": "sew",
+          "label": "缝制衣物",
+          "command": "sew",
+          "expect": "^你获得了\\s*[0-9,零〇一二三四五六七八九十百千万亿两]+\\s*点经验和\\s*[0-9,零〇一二三四五六七八九十百千万亿两]+\\s*点潜能[。.!！]?$",
+          "settleMs": 500,
+          "timeoutMs": 120000,
+          "next": "ask"
+        }
+      ]
+    }
+  ]
+}

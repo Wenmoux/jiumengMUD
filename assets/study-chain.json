@@ -1,0 +1,60 @@
+[
+  {
+    "n": "开始请教",
+    "on": false,
+    "c": [],
+    "ng": {
+      "version": 1,
+      "group": "逐门请教",
+      "scriptModule": "main",
+      "manual": true,
+      "enabled": true,
+      "cooldownMs": 0
+    },
+    "cmd": "#if %null(@study.phase)=0 & @study.phase>0 & %tick()<=@study.deadline {#sh 正在请教，请先停止;#stop}\n#var study.phase 0\n#if %null(@master) | %null(@skills) | %null(@rounds) {#sh 请填写师傅代号 master、技能列表 skills 和每门次数 rounds;#stop}\n#if %match(@rounds,\"%d\")=0 | %len(@rounds)>3 | @rounds<1 | @rounds>100 {#sh 每门次数请输入 1 至 100 的整数;#stop}\n#var study.teacher %trim(@master)\n#if %null(@study.teacher) | %pos(\"|\",@master) | %pos(\",\",@master) | %pos(\".\",@master) {#sh 请填写一位师傅的完整代号;#stop}\n#var study.list %trim(@skills)\n#if %null(@study.list) | %pos(\",\",@study.list) | %pos(\".\",@study.list) | %pos(\" \",@study.list) | %pos(\"||\",@study.list) | %left(@study.list,1)=\"|\" | %right(@study.list,1)=\"|\" {#sh 技能代号请用竖线分隔，例如 force|dodge;#stop}\n#var study.index 1\n#var study.count 0\n#var study.skill %word(@study.list,@study.index,|)\n#var study.deadline %eval(%tick()+15000)\n#var study.phase 1\n#if @study.teacher=\"zhu danchen\" {xuexi @study.skill from @study.teacher} {xue @study.skill from @study.teacher}"
+  },
+  {
+    "n": "停止请教",
+    "on": false,
+    "c": [],
+    "ng": {
+      "version": 1,
+      "group": "逐门请教",
+      "scriptModule": "main",
+      "manual": true,
+      "enabled": true,
+      "cooldownMs": 0
+    },
+    "cmd": "#var study.phase 0;#sh 请教已停止"
+  },
+  {
+    "n": "逐门学习",
+    "on": false,
+    "c": [],
+    "ng": {
+      "version": 1,
+      "group": "逐门请教",
+      "scriptModule": "main",
+      "enabled": true,
+      "cooldownMs": 500,
+      "match": "Regex",
+      "pattern": "^(?:你听了.+?指导，似乎有些心得。|这项技能你恐怕必须找别人学了。|这\\.{4}这技能我也不会啊。|师傅只能教你到这里了。?|这项技能你的程度已经不输你师父了。|你的基本功只能学到师父的[八九]成功力，剩下便是要你勤加苦练。)$"
+    },
+    "cmd": "#if %null(@study.phase) | @study.phase<>1 {#stop}\n#if %tick()>@study.deadline {#var study.phase 0;#sh 回执已超时，请重新开始;#stop}\n#var study.phase 2\n#if %pos(\"你听了\",%line())=1 {#add study.count 1} {#var study.count @rounds}\n#if @study.count>=@rounds {#add study.index 1;#var study.count 0}\n#if @study.index>%numwords(@study.list,|) {#var study.phase 0;#sh 本轮请教结束;#stop}\n#wa 750\n#if @study.phase<>2 {#stop}\n#var study.skill %word(@study.list,@study.index,|)\n#var study.deadline %eval(%tick()+15000)\n#var study.phase 1\n#if @study.teacher=\"zhu danchen\" {xuexi @study.skill from @study.teacher} {xue @study.skill from @study.teacher}"
+  },
+  {
+    "n": "受阻停止",
+    "on": false,
+    "c": [],
+    "ng": {
+      "version": 1,
+      "group": "逐门请教",
+      "scriptModule": "main",
+      "enabled": true,
+      "cooldownMs": 0,
+      "match": "Regex",
+      "pattern": "^(?:你(?:的潜能不|要向谁求教|今天太累了|已经太累了|现在正忙|必须先找|的等级不足|的.*(?:火候太浅|火候不够|基础不够)|没有足够|不能向|无法向|的内力不够|上一个动作还没有完成)|.*必须空手。|依你目前的能力，没有办法学习这种技能|但是.*显然太累|临阵磨枪|这里没有|没有这个人|指令格式|什么[？?]|战斗中)"
+    },
+    "cmd": "#if %null(@study.phase) | @study.phase=0 {#stop};#var study.phase 0;#sh 请教已停止：%line()"
+  }
+]

@@ -1,0 +1,439 @@
+// [INPUT]: ANSI 适配包 JSON、Telnet 档案表、既有菜单、参数与有界正则契约。
+// [OUTPUT]: 频道归属、适配菜单、声明结束串、命令桶索引和冻结的路由匹配。
+// [POS]: ANSI 规则编译入口；不读取线路、不保存配置、不执行游戏命令。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+
+import 'dart:convert';
+
+import 'ansi_commands.dart';
+import 'catalog.dart';
+import 'message_regex.dart';
+import 'models.dart' show ChatCategory;
+import 'protocol/ansi_chat.dart';
+import 'protocol/ansi_profile.dart';
+
+part 'ansi_adapter_validation.dart';
+
+const maxAnsiAdapterBytes = 4 * 1024 * 1024;
+final _recordEndSgr = RegExp(r'\x1b\[[0-9;]*m');
+
+void _checkRecordEnd(dynamic value) {
+  if (value is! String || value.isEmpty || value.length > 128) {
+    throw const FormatException('recordEnd 须为 1 至 128 字符的结束串');
+  }
+  final text = value.replaceAll(_recordEndSgr, '');
+  if (text.isEmpty ||
+      text.runes.length > 32 ||
+      RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]').hasMatch(text)) {
+    throw const FormatException('recordEnd 只允许 SGR 和 1 至 32 个可打印字符');
+  }
+}
+
+Map<String, dynamic> adapterObject(dynamic value, Set<String> keys, String at) {
+  if (value is! Map || value.keys.any((key) => !keys.contains(key))) {
+    throw FormatException('$at 须为对象，且只能包含 ${keys.join("、")}');
+  }
+  return Map<String, dynamic>.from(value);
+}
+
+String adapterString(dynamic value, String at, {int limit = 256}) {
+  if (value is! String ||
+      value.isEmpty ||
+      value.length > limit ||
+      RegExp(r'[\x00-\x1f\x7f]').hasMatch(value)) {
+    throw FormatException('$at 须为 1 至 $limit 字的单行文本');
+  }
+  return value;
+}
+
+List<dynamic> adapterList(dynamic value, String at, int maximum) {
+  if (value is! List || value.length > maximum) {
+    throw FormatException('$at 须为最多 $maximum 项的数组');
+  }
+  return value;
+}
+
+String _id(dynamic value, String at) {
+  final id = adapterString(value, at, limit: 64);
+  if (!RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(id)) {
+    throw FormatException('$at 只能含英文字母、数字、下划线和连字符');
+  }
+  return id;
+}
+
+dynamic _freeze(dynamic value) => switch (value) {
+  Map() => Map<String, dynamic>.unmodifiable({
+    for (final entry in value.entries)
+      entry.key as String: _freeze(entry.value),
+  }),
+  List() => List<dynamic>.unmodifiable(value.map(_freeze)),
+  _ => value,
+};
+
+void _pattern(dynamic value, String at) {
+  if (value is! String || value.isEmpty) throw FormatException('$at 须为非空正则');
+  compileMessageRegex(value);
+}
+
+void _choice(dynamic value, Set<String> choices, String at) {
+  if (!choices.contains(value))
+    throw FormatException('$at 须为 ${choices.join(" / ")}');
+}
+
+void _positive(dynamic value, String at, int maximum) {
+  if (value is! int || value < 1 || value > maximum) {
+    throw FormatException('$at 须为 1 至 $maximum 的整数');
+  }
+}
+
+void _transforms(dynamic raw, String at) {
+  for (final value in adapterList(raw ?? [], at, 4)) {
+    _choice(value, {'trim', 'collapseSpaces', 'lowerAscii', 'positiveInt'}, at);
+  }
+}
+
+final _slots = RegExp(r'\{([A-Za-z0-9_\u3400-\u9fff]{1,32})\}');
+
+CatalogParameter _parameter(dynamic raw) {
+  final p = adapterObject(raw, {
+    'name',
+    'kind',
+    'source',
+    'optional',
+    'maximum',
+    'catalogKey',
+    'query',
+  }, '参数');
+  final kind = p['kind'] ?? 'text', source = p['source'] ?? 'input';
+  _choice(kind, CatalogValue.values.map((v) => v.name).toSet(), '参数 kind');
+  _choice(source, CatalogSource.values.map((v) => v.name).toSet(), '参数 source');
+  if (p.containsKey('optional') && p['optional'] is! bool ||
+      p.containsKey('maximum') && p['maximum'] is! int) {
+    throw const FormatException('参数 optional 或 maximum 类型无效');
+  }
+  return CatalogParameter(
+    name: adapterString(p['name'], '参数 name', limit: 32),
+    kind: CatalogValue.values.byName(kind),
+    source: CatalogSource.values.byName(source),
+    optional: p['optional'] == true,
+    maximum: p['maximum'] as int?,
+    catalogKey: p['catalogKey'] as String?,
+    query: p['query'] as String?,
+  );
+}
+
+String normalizeAdapterCommand(String command) {
+  final value = command.trim();
+  final space = value.indexOf(RegExp(r'\s'));
+  return space < 0
+      ? value.toLowerCase()
+      : '${value.substring(0, space).toLowerCase()}${value.substring(space)}';
+}
+
+class AnsiAdapterRule {
+  AnsiAdapterRule._(this.spec, this.exact, this.parameters, this.template);
+  final Map<String, dynamic> spec;
+  final List<String> exact;
+  final List<CatalogParameter> parameters;
+  final RegExp? template;
+  String get id => spec['id'] as String;
+  String get family => spec['family'] as String;
+  bool get panel => spec['mode'] == 'panel';
+  bool get attachment => spec['attachment'] != null;
+  String? get refreshCommand => spec['refreshCommand'] as String?;
+  String get title =>
+      (spec['presentation'] as Map?)?['title'] as String? ?? family;
+  String get firstWord =>
+      normalizeAdapterCommand(spec['match']['template'] as String)
+          .split(' ')
+          .first;
+  int get specificity =>
+      (spec['match']['template'] as String).replaceAll(_slots, '').length;
+
+  Map<String, String>? captures(String command) {
+    final normalized = normalizeAdapterCommand(command);
+    if (exact.isNotEmpty) return exact.contains(normalized) ? const {} : null;
+    final pattern = normalizeAdapterCommand(
+      spec['match']['template'] as String,
+    );
+    final slots = _slots.allMatches(pattern).toList();
+    final prefix = pattern.substring(0, slots.first.start);
+    if (!normalized.startsWith(prefix)) return null;
+    var cursor = prefix.length;
+    final values = <String, String>{};
+    try {
+      for (final (index, parameter) in parameters.indexed) {
+        final suffix = pattern.substring(
+          slots[index].end,
+          index + 1 == slots.length ? pattern.length : slots[index + 1].start,
+        );
+        final end = index + 1 == slots.length
+            ? normalized.endsWith(suffix)
+                  ? normalized.length - suffix.length
+                  : -1
+            : normalized.indexOf(suffix, cursor);
+        if (end <= cursor) return null;
+        values[parameter.name] = parameter.validate(
+          normalized.substring(cursor, end),
+          const [],
+        );
+        cursor = end + suffix.length;
+      }
+    } on FormatException {
+      return null;
+    }
+    return cursor == normalized.length ? Map.unmodifiable(values) : null;
+  }
+
+  String wireCommand(String command, Map<String, String> captures) {
+    final wire = spec['wireCommand'] as String?;
+    return wire == null
+        ? command.trim()
+        : wire.replaceAllMapped(_slots, (m) => captures[m[1]]!);
+  }
+}
+
+class AnsiAdapterMatch {
+  const AnsiAdapterMatch(this.package, this.rule, this.command, this.captures);
+  final AnsiAdapterPackage package;
+  final AnsiAdapterRule rule;
+  final String command;
+  final Map<String, String> captures;
+  String get wireCommand => rule.wireCommand(command, captures);
+}
+
+class AnsiAdapterPackage {
+  AnsiAdapterPackage._(
+    this.json,
+    this.menus,
+    this.parsers,
+    this.rules,
+    this.channels,
+  ) {
+    for (final rule in rules) {
+      if (rule.refreshCommand != null)
+        refresh[rule.family] = rule.refreshCommand!;
+      if (rule.attachment) {
+        inspectionItem = rule;
+      } else if (rule.exact.isNotEmpty) {
+        for (final command in rule.exact) {
+          if (_exact.containsKey(command))
+            throw FormatException('重复命令路由 $command');
+          _exact[command] = rule;
+        }
+      } else {
+        _templates.putIfAbsent(rule.firstWord, () => []).add(rule);
+      }
+    }
+    for (final bucket in _templates.values) {
+      bucket.sort((a, b) => b.specificity.compareTo(a.specificity));
+    }
+  }
+  final Map<String, dynamic> json;
+  final Map<String, ChatCategory?> channels;
+  final List<AnsiCommandGroup> menus;
+  final Map<String, Map<String, dynamic>> parsers;
+  final List<AnsiAdapterRule> rules;
+  final _exact = <String, AnsiAdapterRule>{};
+  final _templates = <String, List<AnsiAdapterRule>>{};
+  final refresh = <String, String>{};
+  AnsiAdapterRule? inspectionItem;
+  int evaluations = 0;
+  String get id => json['id'] as String;
+  String get name => json['name'] as String;
+  int get version => json['version'] as int;
+  String? get recordEnd => json['recordEnd'] as String?;
+  String? get recordEndText => recordEnd?.replaceAll(_recordEndSgr, '');
+  List<String> get profiles => List<String>.from(json['scope']['profiles']);
+
+  List<AnsiCommandGroup> mergeMenus(
+    List<AnsiCommandGroup> existing, {
+    AnsiAdapterPackage? previous,
+  }) {
+    final merged = [...existing];
+    final retained = <(String, String)>{};
+    bool matches(AnsiCommandGroup current, AnsiCommandGroup original) =>
+        jsonEncode(withoutDefaultRobotButtons(current).toJson()) ==
+        jsonEncode(withoutDefaultRobotButtons(original).toJson());
+    void replace(int index, AnsiCommandGroup menu) {
+      retained.addAll(merged[index].commands.where(ansiRobotButtons.contains));
+      merged[index] = menu;
+    }
+
+    for (final menu in menus) {
+      final current = merged.where((g) => g.id == menu.id).firstOrNull;
+      if (current != null) {
+        if (!matches(current, menu)) {
+          final original = previous?.menus
+              .where((g) => g.id == menu.id)
+              .firstOrNull;
+          if (original == null)
+            throw FormatException('适配包菜单 ${menu.id} 与本机菜单冲突，原菜单已保留');
+          if (matches(current, original)) {
+            replace(merged.indexOf(current), menu);
+          }
+        }
+      } else {
+        final defaultIndex = merged.indexWhere(
+          (group) => group.name == menu.name && isBuiltinAnsiGroup(group),
+        );
+        if (defaultIndex >= 0) {
+          replace(defaultIndex, menu);
+        } else {
+          merged.add(menu);
+        }
+      }
+    }
+    return AnsiCommandGroup.parse([
+      for (final group in addAnsiRobotButtons(merged, buttons: retained))
+        group.toJson(),
+    ]);
+  }
+
+  AnsiAdapterMatch? match(String command) {
+    final normalized = normalizeAdapterCommand(command);
+    final exact = _exact[normalized];
+    if (exact != null) {
+      evaluations++;
+      return AnsiAdapterMatch(this, exact, command, const {});
+    }
+    AnsiAdapterMatch? winner;
+    for (final rule
+        in _templates[normalized.split(RegExp(r'\s+')).first] ??
+            const <AnsiAdapterRule>[]) {
+      if (winner != null && rule.specificity < winner.rule.specificity) break;
+      evaluations++;
+      final values = rule.captures(normalized);
+      if (values == null) continue;
+      if (winner != null)
+        throw FormatException('路由歧义：${winner.rule.id}、${rule.id}');
+      winner = AnsiAdapterMatch(this, rule, command, values);
+    }
+    return winner;
+  }
+
+  static AnsiAdapterPackage decode(String source) {
+    if (utf8.encode(source).length > maxAnsiAdapterBytes) {
+      throw const FormatException('适配包超过 4 MiB');
+    }
+    return parse(jsonDecode(source));
+  }
+
+  static AnsiAdapterPackage parse(dynamic raw) {
+    try {
+      return _parse(raw);
+    } on TypeError catch (_) {
+      throw const FormatException('适配包字段类型无效');
+    }
+  }
+
+  static AnsiAdapterPackage _parse(dynamic raw) {
+    final p = adapterObject(raw, {
+      'format',
+      'schemaVersion',
+      'id',
+      'version',
+      'name',
+      'engineVersion',
+      'scope',
+      'menus',
+      'parsers',
+      'rules',
+      'recordEnd',
+      'channels',
+    }, '适配包');
+    if (utf8.encode(jsonEncode(p)).length > maxAnsiAdapterBytes ||
+        p['format'] != 'jiumeng-ansi-adapter' ||
+        p['schemaVersion'] != 1 ||
+        p['engineVersion'] != 1) {
+      throw const FormatException('适配包大小、格式或引擎版本不支持');
+    }
+    _id(p['id'], '适配包 id');
+    adapterString(p['name'], '适配包 name', limit: 128);
+    _positive(p['version'], '适配包 version', 2147483647);
+    if (p.containsKey('recordEnd')) _checkRecordEnd(p['recordEnd']);
+    final scope = adapterObject(p['scope'], {'mode', 'profiles'}, 'scope');
+    if (scope['mode'] != 'ansi') throw const FormatException('适配包只支持 ANSI');
+    final profiles = adapterList(
+      scope['profiles'],
+      'profiles',
+      AnsiProfile.textAdapterIds.length,
+    );
+    if (profiles.isEmpty || profiles.toSet().length != profiles.length) {
+      throw const FormatException('profiles 须非空且无重复');
+    }
+    for (final profile in profiles) {
+      _choice(profile, AnsiProfile.textAdapterIds, 'profile');
+    }
+    final menus = AnsiCommandGroup.parse(p['menus']);
+    _checkMenus(p['menus'] as List, menus);
+    if (p['parsers'] is! Map ||
+        (p['parsers'] as Map).length > 128 ||
+        (p['parsers'] as Map).isEmpty) {
+      throw const FormatException('parsers 须为 1 至 128 个具名描述');
+    }
+    final parsers = <String, Map<String, dynamic>>{};
+    for (final entry in (p['parsers'] as Map).entries) {
+      parsers[_id(entry.key, 'parser id')] = _parser(entry.value);
+    }
+    void checkParser(String name, Set<String> path) {
+      if (!parsers.containsKey(name) || !path.add(name) || path.length > 4)
+        throw const FormatException('解析器引用缺失、循环或嵌套超过四层');
+      final parser = parsers[name]!;
+      for (final ref in [
+        if (parser['itemParserRef'] != null) parser['itemParserRef'] as String,
+        if (parser['fieldParserRef'] != null)
+          parser['fieldParserRef'] as String,
+        ...(parser['sectionParserRefs'] as Map? ?? const {}).values
+            .cast<String>(),
+      ]) {
+        checkParser(ref, {...path});
+      }
+    }
+
+    for (final name in parsers.keys) {
+      checkParser(name, {});
+    }
+    final rules = adapterList(
+      p['rules'],
+      'rules',
+      256,
+    ).map((r) => _rule(r, parsers)).toList();
+    if (rules.isEmpty ||
+        rules.map((r) => r.id).toSet().length != rules.length) {
+      throw const FormatException('rules 须非空且 id 唯一');
+    }
+    final refresh = <String>{},
+        attachments = <String>{},
+        templates = <String>{};
+    for (final rule in rules) {
+      if (rule.refreshCommand != null && !refresh.add(rule.family)) {
+        throw FormatException('查询族 ${rule.family} 重复声明刷新入口');
+      }
+      if (rule.attachment && !attachments.add('inspection.item')) {
+        throw const FormatException('inspection.item 重复挂载');
+      }
+      if (!rule.attachment &&
+          rule.template != null &&
+          !templates.add(rule.template!.pattern)) {
+        throw const FormatException('模板路由重复');
+      }
+    }
+    for (final rule in rules) {
+      for (final action in rule.spec['actions'] as List) {
+        if (action['kind'] == 'refresh' &&
+            action['target'] == 'family' &&
+            !refresh.contains(action['family'])) {
+          throw FormatException('动作 ${action['id']} 缺少唯一 family 刷新入口');
+        }
+      }
+    }
+    return AnsiAdapterPackage._(
+      _freeze(p),
+      menus,
+      Map.unmodifiable(parsers),
+      List.unmodifiable(rules),
+      p.containsKey('channels') ? parseAnsiChannels(p['channels']) : const {},
+    );
+  }
+}

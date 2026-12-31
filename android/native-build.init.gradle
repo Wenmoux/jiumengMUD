@@ -1,0 +1,22 @@
+// [INPUT]: 当前 Android 主工程 AGP 版本、JNI 插件和独立构建副本。
+// [OUTPUT]: 第三方插件统一使用主工程 AGP；JNI CMake 暂存目录位于构建副本。
+// [POS]: 原生插件构建入口；JNI 输出独立于 pub 包缓存。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+gradle.beforeProject { project ->
+    project.buildscript.configurations.configureEach {
+        resolutionStrategy.eachDependency { dependency ->
+            if (dependency.requested.group == 'com.android.tools.build' &&
+                    dependency.requested.name == 'gradle') {
+                dependency.useVersion('9.3.1')
+                dependency.because('Native plugins share the application Android Gradle Plugin')
+            }
+        }
+    }
+}
+gradle.afterProject { project, state ->
+    if (state.failure != null || project.name != 'jni') return
+    project.plugins.withId('com.android.library') {
+        project.android.externalNativeBuild.cmake.buildStagingDirectory =
+                new File(project.rootProject.projectDir, '../build/jni-cxx')
+    }
+}

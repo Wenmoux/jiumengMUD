@@ -1,0 +1,612 @@
+[
+  {
+    "name": "长安城",
+    "command": "fly changan",
+    "danger": false
+  },
+  {
+    "name": "开封城",
+    "command": "fly kaifeng",
+    "danger": false
+  },
+  {
+    "name": "风云城",
+    "command": "fly fengyun",
+    "danger": false
+  },
+  {
+    "name": "大理城",
+    "command": "fly dali",
+    "danger": false
+  },
+  {
+    "name": "南天门",
+    "command": "fly sky",
+    "danger": false
+  },
+  {
+    "name": "花果山仙石",
+    "command": "fly stone",
+    "danger": false
+  },
+  {
+    "name": "昆仑月宫",
+    "command": "fly moon",
+    "danger": false
+  },
+  {
+    "name": "蓬莱仙岛",
+    "command": "fly penglai",
+    "danger": false
+  },
+  {
+    "name": "灵台方寸山",
+    "command": "fly lingtai",
+    "danger": false
+  },
+  {
+    "name": "南海普陀山",
+    "command": "fly putuo",
+    "danger": false
+  },
+  {
+    "name": "大雪山寒冰谷",
+    "command": "fly xueshan",
+    "danger": false
+  },
+  {
+    "name": "梅山灌江口",
+    "command": "fly meishan",
+    "danger": false
+  },
+  {
+    "name": "万寿山五庄观",
+    "command": "fly wuzhuang",
+    "danger": false
+  },
+  {
+    "name": "神剑山庄",
+    "command": "fly shenjian",
+    "danger": false
+  },
+  {
+    "name": "黄风洞",
+    "command": "fly huangfeng",
+    "danger": false
+  },
+  {
+    "name": "日月神教",
+    "command": "fly riyue",
+    "danger": false
+  },
+  {
+    "name": "宝象国",
+    "command": "fly baoxiang",
+    "danger": false
+  },
+  {
+    "name": "平顶山",
+    "command": "fly pingding",
+    "danger": false
+  },
+  {
+    "name": "压龙山",
+    "command": "fly yalong",
+    "danger": false
+  },
+  {
+    "name": "乌鸡国",
+    "command": "fly wuji",
+    "danger": false
+  },
+  {
+    "name": "车迟国",
+    "command": "fly chechi",
+    "danger": false
+  },
+  {
+    "name": "通天河",
+    "command": "fly tongtian",
+    "danger": false
+  },
+  {
+    "name": "金兜山",
+    "command": "fly jindou",
+    "danger": false
+  },
+  {
+    "name": "女儿国",
+    "command": "fly nuerguo",
+    "danger": false
+  },
+  {
+    "name": "毒敌山",
+    "command": "fly dudi",
+    "danger": false
+  },
+  {
+    "name": "火焰山",
+    "command": "fly firemount",
+    "danger": false
+  },
+  {
+    "name": "积雷山",
+    "command": "fly jilei",
+    "danger": false
+  },
+  {
+    "name": "祭赛国",
+    "command": "fly jisaiguo",
+    "danger": false
+  },
+  {
+    "name": "荆棘岭",
+    "command": "fly jingjiling",
+    "danger": false
+  },
+  {
+    "name": "小西天",
+    "command": "fly xiaoxitian",
+    "danger": false
+  },
+  {
+    "name": "朱紫国",
+    "command": "fly zhuzi",
+    "danger": false
+  },
+  {
+    "name": "麒麟山",
+    "command": "fly qilin",
+    "danger": false
+  },
+  {
+    "name": "盘丝岭",
+    "command": "fly pansi",
+    "danger": false
+  },
+  {
+    "name": "比丘国",
+    "command": "fly biqiu",
+    "danger": false
+  },
+  {
+    "name": "清华庄",
+    "command": "fly qinghua",
+    "danger": false
+  },
+  {
+    "name": "无底洞",
+    "command": "fly wudidong",
+    "danger": false
+  },
+  {
+    "name": "钦法国",
+    "command": "fly qinfa",
+    "danger": false
+  },
+  {
+    "name": "凤仙郡",
+    "command": "fly fengxian",
+    "danger": false
+  },
+  {
+    "name": "隐雾山",
+    "command": "fly yinwu",
+    "danger": false
+  },
+  {
+    "name": "玉华县",
+    "command": "fly yuhua",
+    "danger": false
+  },
+  {
+    "name": "豹头山",
+    "command": "fly baotou",
+    "danger": false
+  },
+  {
+    "name": "竹节山",
+    "command": "fly zhujie",
+    "danger": false
+  },
+  {
+    "name": "金平府",
+    "command": "fly jinping",
+    "danger": false
+  },
+  {
+    "name": "青龙山",
+    "command": "fly qinglong",
+    "danger": false
+  },
+  {
+    "name": "天竺国",
+    "command": "fly tianzhu",
+    "danger": false
+  },
+  {
+    "name": "毛颖山",
+    "command": "fly maoying",
+    "danger": false
+  },
+  {
+    "name": "灵山",
+    "command": "fly lingshan",
+    "danger": false
+  },
+  {
+    "name": "幻世之源",
+    "command": "fly hsl",
+    "danger": false
+  },
+  {
+    "name": "悲叹之湖",
+    "command": "fly lake",
+    "danger": false
+  },
+  {
+    "name": "武圣门",
+    "command": "fly wusheng",
+    "danger": false
+  },
+  {
+    "name": "昆仑玉虚洞",
+    "command": "fly kunlun",
+    "danger": false
+  },
+  {
+    "name": "峨嵋山",
+    "command": "fly emei",
+    "danger": false
+  },
+  {
+    "name": "万梅山庄",
+    "command": "fly wanmei",
+    "danger": false
+  },
+  {
+    "name": "绝境莽林",
+    "command": "fly manglin",
+    "danger": false
+  },
+  {
+    "name": "黑苗南绍城",
+    "command": "fly heimiao",
+    "danger": false
+  },
+  {
+    "name": "沉香镇",
+    "command": "fly chenxiang",
+    "danger": false
+  },
+  {
+    "name": "白云城",
+    "command": "fly baiyun",
+    "danger": false
+  },
+  {
+    "name": "黄山派",
+    "command": "fly huangshan",
+    "danger": false
+  },
+  {
+    "name": "松谷庵",
+    "command": "fly songgu",
+    "danger": false
+  },
+  {
+    "name": "狼山",
+    "command": "fly langshan",
+    "danger": false
+  },
+  {
+    "name": "西蜀唐门",
+    "command": "fly tangmen",
+    "danger": false
+  },
+  {
+    "name": "西岳华山",
+    "command": "fly huashan",
+    "danger": false
+  },
+  {
+    "name": "关外大漠",
+    "command": "fly dazhao",
+    "danger": false
+  },
+  {
+    "name": "武当派",
+    "command": "fly wudang",
+    "danger": false
+  },
+  {
+    "name": "圆月山庄",
+    "command": "fly yuanyue",
+    "danger": false
+  },
+  {
+    "name": "魔教岱庙",
+    "command": "fly daimiao",
+    "danger": false
+  },
+  {
+    "name": "富贵小镇",
+    "command": "fly jixiang",
+    "danger": false
+  },
+  {
+    "name": "嵩山",
+    "command": "fly songshan",
+    "danger": false
+  },
+  {
+    "name": "叁清宫",
+    "command": "fly sanqing",
+    "danger": false
+  },
+  {
+    "name": "神水宫",
+    "command": "fly shenshui",
+    "danger": false
+  },
+  {
+    "name": "清平山庄",
+    "command": "fly qingping",
+    "danger": false
+  },
+  {
+    "name": "兴国寺",
+    "command": "fly xingguo",
+    "danger": false
+  },
+  {
+    "name": "蝙蝠岛",
+    "command": "fly bat",
+    "danger": false
+  },
+  {
+    "name": "蓝山剑宗",
+    "command": "fly libie",
+    "danger": false
+  },
+  {
+    "name": "新疆私盐场",
+    "command": "fly xinjiang",
+    "danger": false
+  },
+  {
+    "name": "移花宫",
+    "command": "fly yihua",
+    "danger": false
+  },
+  {
+    "name": "恶人谷",
+    "command": "fly eren",
+    "danger": false
+  },
+  {
+    "name": "水月宫",
+    "command": "fly shuiyue",
+    "danger": false
+  },
+  {
+    "name": "仙灵岛",
+    "command": "fly xianling",
+    "danger": false
+  },
+  {
+    "name": "铁血大旗门",
+    "command": "fly daqi",
+    "danger": false
+  },
+  {
+    "name": "白骨荒冢",
+    "command": "fly biancheng",
+    "danger": true
+  },
+  {
+    "name": "噬魂树心",
+    "command": "fly bashan",
+    "danger": true
+  },
+  {
+    "name": "碧霞妖宫",
+    "command": "fly taishan",
+    "danger": true
+  },
+  {
+    "name": "祁连妖王殿",
+    "command": "fly qilian",
+    "danger": true
+  },
+  {
+    "name": "千佛妖窟",
+    "command": "fly qianfo",
+    "danger": true
+  },
+  {
+    "name": "藏北雪魔窟",
+    "command": "fly zangbei",
+    "danger": true
+  },
+  {
+    "name": "楼兰古魔陵",
+    "command": "fly loulan",
+    "danger": true
+  },
+  {
+    "name": "五指山魔窟",
+    "command": "fly baigudong",
+    "danger": true
+  },
+  {
+    "name": "万毒妖窟",
+    "command": "fly changanfendui",
+    "danger": true
+  },
+  {
+    "name": "血池鬼狱",
+    "command": "fly kaifengdonghu1",
+    "danger": true
+  },
+  {
+    "name": "幽冥枯井",
+    "command": "fly jinanlake",
+    "danger": true
+  },
+  {
+    "name": "大理邪龙潭",
+    "command": "fly dalibingqipu",
+    "danger": true
+  },
+  {
+    "name": "沉香魔窟",
+    "command": "fly chenxiangcxcenter",
+    "danger": true
+  },
+  {
+    "name": "地府幽泉",
+    "command": "fly citybeiyin1",
+    "danger": true
+  },
+  {
+    "name": "毒雾蛇窟",
+    "command": "fly tangmenforest1",
+    "danger": true
+  },
+  {
+    "name": "黑风妖穴",
+    "command": "fly tangmenchengdu",
+    "danger": true
+  },
+  {
+    "name": "达摩暗窟",
+    "command": "fly shaolinbei1",
+    "danger": true
+  },
+  {
+    "name": "真武阴潭",
+    "command": "fly wudangbwuroad1",
+    "danger": true
+  },
+  {
+    "name": "苍龙魔渊",
+    "command": "fly huashancanglong",
+    "danger": true
+  },
+  {
+    "name": "雪魈冰窟",
+    "command": "fly xueshanbinggu",
+    "danger": true
+  },
+  {
+    "name": "嵩岳魔殿",
+    "command": "fly songshandamo",
+    "danger": true
+  },
+  {
+    "name": "碧霞妖宫2",
+    "command": "fly taishannantian",
+    "danger": true
+  },
+  {
+    "name": "玉虚魔窟",
+    "command": "fly kunlunduanya",
+    "danger": true
+  },
+  {
+    "name": "女娲遗魔",
+    "command": "fly moonbutian",
+    "danger": true
+  },
+  {
+    "name": "盘丝妖穴",
+    "command": "fly pansigudi",
+    "danger": true
+  },
+  {
+    "name": "蜀山裂缝",
+    "command": "fly shushanhoushan",
+    "danger": true
+  },
+  {
+    "name": "日月魔坛",
+    "command": "fly heimuyachangtan",
+    "danger": true
+  },
+  {
+    "name": "灵台魔渊",
+    "command": "fly lingtaicave1",
+    "danger": true
+  },
+  {
+    "name": "峨眉毒瘴洞",
+    "command": "fly emeishanjietuopo",
+    "danger": true
+  },
+  {
+    "name": "祁连妖王殿2",
+    "command": "fly qilianailaoshan",
+    "danger": true
+  },
+  {
+    "name": "眉山血魔洞",
+    "command": "fly meishancuiping",
+    "danger": true
+  },
+  {
+    "name": "千佛妖窟2",
+    "command": "fly qianfochanfang",
+    "danger": true
+  },
+  {
+    "name": "狼山魔窟",
+    "command": "fly wolfmountbackroom",
+    "danger": true
+  },
+  {
+    "name": "藏北魔窟2",
+    "command": "fly zangbeidiyugu",
+    "danger": true
+  },
+  {
+    "name": "蓬莱妖岛",
+    "command": "fly penglaiyun0",
+    "danger": true
+  },
+  {
+    "name": "南海鲛魔洞",
+    "command": "fly nanhaichaoyindong",
+    "danger": true
+  },
+  {
+    "name": "楼兰魔陵2",
+    "command": "fly loulaneaststrt",
+    "danger": true
+  },
+  {
+    "name": "三清妖观",
+    "command": "fly taoguan",
+    "danger": true
+  },
+  {
+    "name": "大理魔宫",
+    "command": "fly dalibaodian",
+    "danger": true
+  },
+  {
+    "name": "五指山魔窟2",
+    "command": "fly baigudongdongkou",
+    "danger": true
+  },
+  {
+    "name": "大雁塔妖穴",
+    "command": "fly eastwaydyt",
+    "danger": true
+  },
+  {
+    "name": "普陀黑莲洞",
+    "command": "fly nanhaigate",
+    "danger": true
+  }
+]

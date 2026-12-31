@@ -1,0 +1,1106 @@
+{
+  "format": "jiumeng-ansi-adapter",
+  "schemaVersion": 1,
+  "id": "ydzs-ansi",
+  "version": 2,
+  "name": "一代宗师文字适配",
+  "engineVersion": 1,
+  "scope": {
+    "mode": "ansi",
+    "profiles": [
+      "generic"
+    ]
+  },
+  "recordEnd": "\u001b[2;37;0m　\u001b[2;37;0m",
+  "menus": [
+    {
+      "id": "ydzs-ofen",
+      "name": "常用指令",
+      "commands": [
+        {
+          "name": "查看环境",
+          "command": "look"
+        },
+        {
+          "name": "查看背包",
+          "command": "inventory"
+        },
+        {
+          "name": "综合属性",
+          "command": "score"
+        },
+        {
+          "name": "健康状态",
+          "command": "hp"
+        },
+        {
+          "name": "查看装备",
+          "command": "arm"
+        },
+        {
+          "name": "队伍信息",
+          "command": "team"
+        },
+        {
+          "name": "乘雕飞行",
+          "command": "_ansi_group ydzs-flight"
+        }
+      ]
+    },
+    {
+      "id": "ydzs-skill",
+      "name": "技能相关",
+      "commands": [
+        {
+          "name": "查看技能",
+          "command": "skills"
+        },
+        {
+          "name": "激发武功",
+          "command": "jifa"
+        },
+        {
+          "name": "技经互查",
+          "command": "verify force"
+        },
+        {
+          "name": "新手内力",
+          "command": "help newneili"
+        }
+      ]
+    },
+    {
+      "id": "ydzs-fight",
+      "name": "战斗相关",
+      "commands": [
+        {
+          "name": "内力回血",
+          "command": "exert recover"
+        },
+        {
+          "name": "内力回精",
+          "command": "exert regenerate"
+        },
+        {
+          "name": "内力疗伤",
+          "command": "exert heal"
+        },
+        {
+          "name": "内力疗神",
+          "command": "exert inspire"
+        },
+        {
+          "name": "内力疗疾",
+          "command": "exert dispel"
+        }
+      ]
+    },
+    {
+      "id": "ydzs-quest",
+      "name": "功能相关",
+      "commands": [
+        {
+          "name": "天赋系统",
+          "command": "talent"
+        },
+        {
+          "name": "当前迷宫",
+          "command": "mazemap"
+        },
+        {
+          "name": "队伍信息",
+          "command": "team"
+        },
+        {
+          "name": "更新记录",
+          "command": "chglog"
+        }
+      ]
+    },
+    {
+      "id": "ydzs-help",
+      "name": "游戏指南",
+      "commands": [
+        {
+          "name": "游戏简介",
+          "command": "help gm-about"
+        },
+        {
+          "name": "技能介绍",
+          "command": "help skill-pf"
+        },
+        {
+          "name": "常用指令",
+          "command": "help cmds"
+        },
+        {
+          "name": "环境变量",
+          "command": "help settings"
+        },
+        {
+          "name": "江湖留言",
+          "command": "help board"
+        },
+        {
+          "name": "新闻公告",
+          "command": "help xw-ggao"
+        },
+        {
+          "name": "档案备份",
+          "command": "help data-bf"
+        },
+        {
+          "name": "问题申报",
+          "command": "help wt-sbao"
+        },
+        {
+          "name": "新手经验",
+          "command": "help new-exp"
+        },
+        {
+          "name": "新手内力",
+          "command": "help newneili"
+        },
+        {
+          "name": "新手常识",
+          "command": "help newbie"
+        },
+        {
+          "name": "新手自保",
+          "command": "help newguard"
+        },
+        {
+          "name": "注意事项",
+          "command": "help zysxiang"
+        },
+        {
+          "name": "天赋系统",
+          "command": "help tf-xtong"
+        },
+        {
+          "name": "更新公告",
+          "command": "news all"
+        }
+      ]
+    },
+    {
+      "id": "ydzs-chat",
+      "name": "聊天频道",
+      "commands": [
+        {
+          "name": "在线玩家",
+          "command": "who -l"
+        },
+        {
+          "name": "闲聊频道",
+          "command": "tune chat"
+        },
+        {
+          "name": "谣言频道",
+          "command": "tune rumor"
+        },
+        {
+          "name": "求助频道",
+          "command": "tune sos"
+        },
+        {
+          "name": "门派频道",
+          "command": "tune family"
+        },
+        {
+          "name": "帮会频道",
+          "command": "tune party"
+        },
+        {
+          "name": "宗师频道",
+          "command": "tune rultra"
+        },
+        {
+          "name": "系统频道",
+          "command": "tune sys"
+        },
+        {
+          "name": "动作频道",
+          "command": "tune biaoqing"
+        }
+      ]
+    },
+    {
+      "id": "ydzs-flight",
+      "name": "乘雕飞行",
+      "listOnly": true,
+      "commands": [
+        {
+          "name": "飞往扬州",
+          "command": "fly yz"
+        },
+        {
+          "name": "飞往大理",
+          "command": "fly dl"
+        },
+        {
+          "name": "飞往北京",
+          "command": "fly bj"
+        },
+        {
+          "name": "飞往长安",
+          "command": "fly ca"
+        },
+        {
+          "name": "飞往华山",
+          "command": "fly hs"
+        },
+        {
+          "name": "飞往南阳",
+          "command": "fly ny"
+        },
+        {
+          "name": "飞往泉州",
+          "command": "fly qz"
+        },
+        {
+          "name": "飞往成都",
+          "command": "fly cd"
+        },
+        {
+          "name": "飞往古墓",
+          "command": "fly gm"
+        },
+        {
+          "name": "飞往明教",
+          "command": "fly mj"
+        },
+        {
+          "name": "飞往嵩山",
+          "command": "fly ss"
+        },
+        {
+          "name": "飞往泰山",
+          "command": "fly ts"
+        },
+        {
+          "name": "飞往唐门",
+          "command": "fly tm"
+        },
+        {
+          "name": "飞往昆明",
+          "command": "fly km"
+        },
+        {
+          "name": "飞往开封",
+          "command": "fly kf"
+        },
+        {
+          "name": "飞往杭州",
+          "command": "fly hz"
+        },
+        {
+          "name": "飞往兰州",
+          "command": "fly lz"
+        },
+        {
+          "name": "飞往洛阳",
+          "command": "fly ly"
+        }
+      ]
+    }
+  ],
+  "parsers": {
+    "raw": {
+      "kind": "raw"
+    },
+    "status": {
+      "kind": "fields",
+      "fields": [
+        {
+          "name": "姓名",
+          "pattern": "(?m)^\\s*(?:基本资料\\s*-->\\s*)?中文(?:姓名|名)\\s*[:：]\\s*\\[?([^\\]\\n]{1,40})\\]?",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "精神",
+          "pattern": "(?m)[〖]\\s*精神\\s*[〗]\\s*([+-]?\\d+(?:,\\d{3})?\\s*/\\s*[+-]?\\d+(?:,\\d{3})?)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "气血",
+          "pattern": "(?m)[〖]\\s*气血\\s*[〗]\\s*([+-]?\\d+(?:,\\d{3})?\\s*/\\s*[+-]?\\d+(?:,\\d{3})?)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "内力",
+          "pattern": "(?m)[【]\\s*内力\\s*[】]\\s*([+-]?\\d+(?:,\\d{3})?\\s*/\\s*[+-]?\\d+(?:,\\d{3})?)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "潜能",
+          "pattern": "(?m)[【]\\s*潜能\\s*[】]\\s*([+-]?\\d+(?:,\\d{3})?\\s*/\\s*[+-]?\\d+(?:,\\d{3})?)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "经验",
+          "pattern": "(?m)[【〖]\\s*经验\\s*[】〗]\\s*([+-]?\\d+(?:,\\d{3})?\\s*/\\s*[+-]?\\d+(?:,\\d{3})?)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        }
+      ]
+    },
+    "empty": {
+      "kind": "raw"
+    },
+    "skills": {
+      "kind": "rows",
+      "emptyPattern": "(?m)^你目前并没有学会任何技能[。！!]?$",
+      "rowPattern": "^\\s*[□]?\\s*(\\S.{0,70}?)\\s*<([a-zA-Z][a-zA-Z0-9_-]{0,40})>\\s*-\\s*(\\S.{0,48}?)\\s+(\\d{1,8})\\s*级\\(\\+\\s*\\d+\\)/(\\d{1,3})%\\s*$",
+      "fields": {
+        "name": {
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        "id": {
+          "group": 2,
+          "transforms": [
+            "trim",
+            "lowerAscii"
+          ]
+        },
+        "status": {
+          "group": 3,
+          "transforms": [
+            "trim"
+          ]
+        },
+        "level": {
+          "group": 4,
+          "transforms": [
+            "trim"
+          ]
+        }
+      },
+      "identity": {
+        "field": "id",
+        "duplicate": "occurrenceSuffix"
+      },
+      "requireAtLeastOne": true,
+      "unmatched": "preserve"
+    },
+    "activation": {
+      "kind": "rows",
+      "emptyPattern": "^(?:\\x1b\\[[0-9;]*[DK])*你现在没有使用任何特殊技能。$",
+      "rowPattern": "^\\s*(\\S.{0,48}?)\\s*<([a-zA-Z][a-zA-Z0-9_-]{0,40})>\\s*[:：]\\s*(\\S.{0,48}?)\\s+有效等级[:：]\\s*(\\d{1,8})\\s*$",
+      "fields": {
+        "name": {
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        "id": {
+          "group": 2,
+          "transforms": [
+            "trim",
+            "lowerAscii"
+          ]
+        },
+        "status": {
+          "group": 3,
+          "transforms": [
+            "trim"
+          ]
+        },
+        "level": {
+          "group": 4,
+          "transforms": [
+            "trim"
+          ]
+        }
+      },
+      "identity": {
+        "field": "id",
+        "duplicate": "occurrenceSuffix"
+      },
+      "requireAtLeastOne": true,
+      "unmatched": "preserve"
+    },
+    "talent": {
+      "kind": "rows",
+      "requirePattern": "你掌握的天赋技能如下",
+      "rowPattern": "^\\s*\\(\\s*(\\d{1,2})\\)\\s*(\\S+)[:：](.*?)\\s*[（(]\\s*(\\d+\\s*/\\s*\\d+)\\s*[）)]\\s*(\\d+)\\s*$",
+      "fields": {
+        "name": {
+          "group": 2,
+          "transforms": [
+            "trim"
+          ]
+        },
+        "id": {
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        "detail": {
+          "group": 3,
+          "transforms": [
+            "trim"
+          ]
+        },
+        "status": {
+          "group": 4,
+          "transforms": [
+            "collapseSpaces"
+          ]
+        },
+        "level": {
+          "group": 5,
+          "transforms": [
+            "trim"
+          ]
+        }
+      },
+      "identity": {
+        "field": "id",
+        "duplicate": "occurrenceSuffix"
+      },
+      "requireAtLeastOne": true,
+      "unmatched": "preserve"
+    },
+    "score": {
+      "kind": "fields",
+      "requirePattern": "中文\\s*姓名\\s*[:：]",
+      "fields": [
+        {
+          "name": "中文姓名",
+          "pattern": "(?m)中\\s*文\\s*姓\\s*名\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "英文姓名",
+          "pattern": "(?m)英\\s*文\\s*姓\\s*名\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "江湖头衔",
+          "pattern": "(?m)江\\s*湖\\s*头\\s*衔\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "江湖称谓",
+          "pattern": "(?m)江\\s*湖\\s*称\\s*谓\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "年龄",
+          "pattern": "(?m)你\\s*的\\s*年\\s*龄\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "性别",
+          "pattern": "(?m)人\\s*物\\s*性\\s*别\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "生辰",
+          "pattern": "(?m)你\\s*的\\s*生\\s*辰\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "钱庄存款",
+          "pattern": "(?m)钱\\s*庄\\s*存\\s*款\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "游戏通宝",
+          "pattern": "(?m)游\\s*戏\\s*通\\s*宝\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "师傅",
+          "pattern": "(?m)你\\s*的\\s*师\\s*傅\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "配偶",
+          "pattern": "(?m)你\\s*的\\s*老\\s*婆\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "最后死亡",
+          "pattern": "(?m)最\\s*后\\s*死\\s*亡\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "人物攻击",
+          "pattern": "(?m)人\\s*物\\s*攻\\s*击\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "人物防御",
+          "pattern": "(?m)人\\s*物\\s*防\\s*御\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "人物命中",
+          "pattern": "(?m)人\\s*物\\s*命\\s*中\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "人物闪避",
+          "pattern": "(?m)人\\s*物\\s*闪\\s*避\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "人物招架",
+          "pattern": "(?m)人\\s*物\\s*招\\s*架\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "江湖阅历",
+          "pattern": "(?m)江\\s*湖\\s*阅\\s*历\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "江湖威望",
+          "pattern": "(?m)江\\s*湖\\s*威\\s*望\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "魅力值",
+          "pattern": "(?m)魅\\s*力\\s*值\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "门派贡献",
+          "pattern": "(?m)门\\s*派\\s*贡\\s*献\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "宋朝军功",
+          "pattern": "(?m)宋\\s*朝\\s*军\\s*功\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "闯荡江湖",
+          "pattern": "(?m)闯\\s*荡\\s*江\\s*湖\\s*[:：]\\s*([^\\s┃║│]+)",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "臂力",
+          "pattern": "(?m)臂\\s*力\\s*[:：]\\s*(\\[\\s*[+-]?\\d+\\s*\\]\\s*[:：]\\s*\\[\\s*[+-]?\\d+\\s*\\])",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "悟性",
+          "pattern": "(?m)悟\\s*性\\s*[:：]\\s*(\\[\\s*[+-]?\\d+\\s*\\]\\s*[:：]\\s*\\[\\s*[+-]?\\d+\\s*\\])",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "根骨",
+          "pattern": "(?m)根\\s*骨\\s*[:：]\\s*(\\[\\s*[+-]?\\d+\\s*\\]\\s*[:：]\\s*\\[\\s*[+-]?\\d+\\s*\\])",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "身法",
+          "pattern": "(?m)身\\s*法\\s*[:：]\\s*(\\[\\s*[+-]?\\d+\\s*\\]\\s*[:：]\\s*\\[\\s*[+-]?\\d+\\s*\\])",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "福缘",
+          "pattern": "(?m)福\\s*缘\\s*[:：]\\s*(\\[\\s*[+-]?\\d+\\s*\\]\\s*[:：]\\s*\\[\\s*[+-]?\\d+\\s*\\])",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "容貌",
+          "pattern": "(?m)容\\s*貌\\s*[:：]\\s*(\\[\\s*[+-]?\\d+\\s*\\]\\s*[:：]\\s*\\[\\s*[+-]?\\d+\\s*\\])",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        }
+      ]
+    },
+    "item": {
+      "kind": "raw",
+      "requirePattern": "(?m)^\\s*物品名称\\s*[:：]\\s*[^()（）\\n]{1,100}[(（][A-Za-z][A-Za-z0-9 _-]{0,79}[)）]\\s*$",
+      "failurePattern": "这里没有|没有这样东西|你要看什么"
+    }
+  },
+  "rules": [
+    {
+      "id": "status",
+      "family": "status",
+      "match": {
+        "exact": [
+          "hp"
+        ]
+      },
+      "mode": "panel",
+      "wireCommand": "hp",
+      "completion": "prompt",
+      "parserRef": "status",
+      "presentation": {
+        "kind": "fields",
+        "title": "健康状态"
+      },
+      "actions": []
+    },
+    {
+      "id": "score",
+      "family": "score",
+      "match": {
+        "exact": [
+          "score"
+        ]
+      },
+      "mode": "panel",
+      "wireCommand": "score",
+      "completion": "prompt",
+      "parserRef": "score",
+      "presentation": {
+        "kind": "fields",
+        "title": "综合属性",
+        "columns": 2
+      },
+      "actions": [
+        {
+          "id": "refresh-score",
+          "name": "刷新属性",
+          "kind": "refresh",
+          "target": "family",
+          "family": "score"
+        }
+      ],
+      "refreshCommand": "score"
+    },
+    {
+      "id": "inventory",
+      "family": "inventory",
+      "match": {
+        "exact": [
+          "inventory",
+          "inv",
+          "i"
+        ]
+      },
+      "mode": "panel",
+      "wireCommand": "i",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "查看背包"
+      },
+      "actions": []
+    },
+    {
+      "id": "skills",
+      "family": "skills",
+      "match": {
+        "exact": [
+          "skills"
+        ]
+      },
+      "mode": "panel",
+      "wireCommand": "skills",
+      "completion": "prompt",
+      "parserRef": "skills",
+      "presentation": {
+        "kind": "list",
+        "title": "查看技能"
+      },
+      "actions": []
+    },
+    {
+      "id": "activation",
+      "family": "activation",
+      "match": {
+        "exact": [
+          "enable",
+          "jifa"
+        ]
+      },
+      "mode": "panel",
+      "wireCommand": "jifa",
+      "completion": "prompt",
+      "parserRef": "activation",
+      "presentation": {
+        "kind": "list",
+        "title": "激发武功"
+      },
+      "actions": []
+    },
+    {
+      "id": "equipment",
+      "family": "equipment",
+      "match": {
+        "exact": [
+          "arm"
+        ]
+      },
+      "mode": "panel",
+      "wireCommand": "arm",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "查看装备"
+      },
+      "actions": []
+    },
+    {
+      "id": "talent",
+      "family": "talent",
+      "match": {
+        "exact": [
+          "talent"
+        ]
+      },
+      "mode": "panel",
+      "wireCommand": "talent",
+      "completion": "prompt",
+      "parserRef": "talent",
+      "presentation": {
+        "kind": "list",
+        "title": "天赋系统"
+      },
+      "actions": []
+    },
+    {
+      "id": "team",
+      "family": "team",
+      "match": {
+        "exact": [
+          "team"
+        ]
+      },
+      "mode": "panel",
+      "wireCommand": "team",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "队伍信息"
+      },
+      "actions": []
+    },
+    {
+      "id": "help",
+      "family": "help",
+      "match": {
+        "exact": [
+          "help"
+        ]
+      },
+      "mode": "panel",
+      "wireCommand": "help",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "游戏指南"
+      },
+      "actions": []
+    },
+    {
+      "id": "news",
+      "family": "news",
+      "match": {
+        "exact": [
+          "news all"
+        ]
+      },
+      "mode": "panel",
+      "wireCommand": "news all",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "更新公告"
+      },
+      "actions": []
+    },
+    {
+      "id": "changes",
+      "family": "changes",
+      "match": {
+        "exact": [
+          "chglog"
+        ]
+      },
+      "mode": "panel",
+      "wireCommand": "chglog",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "更新记录"
+      },
+      "actions": []
+    },
+    {
+      "id": "maze",
+      "family": "maze",
+      "match": {
+        "exact": [
+          "mazemap"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "当前迷宫"
+      },
+      "actions": []
+    },
+    {
+      "id": "help-topic",
+      "family": "help-topic",
+      "match": {
+        "template": "help {topic}",
+        "parameters": [
+          {
+            "name": "topic",
+            "kind": "text"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "游戏指南"
+      },
+      "actions": []
+    },
+    {
+      "id": "verify",
+      "family": "verify",
+      "match": {
+        "template": "verify {skill}",
+        "parameters": [
+          {
+            "name": "skill",
+            "kind": "identifier"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "技经互查"
+      },
+      "actions": []
+    },
+    {
+      "id": "recover-receipt",
+      "family": "recover-receipt",
+      "match": {
+        "exact": [
+          "exert recover",
+          "exert regenerate",
+          "exert heal",
+          "exert inspire",
+          "exert dispel"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "恢复回执"
+      },
+      "actions": []
+    },
+    {
+      "id": "channel-receipt",
+      "family": "channel-receipt",
+      "match": {
+        "exact": [
+          "tune chat",
+          "tune rumor",
+          "tune sos",
+          "tune family",
+          "tune party",
+          "tune rultra",
+          "tune sys",
+          "tune biaoqing"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "频道回执"
+      },
+      "actions": []
+    },
+    {
+      "id": "item-detail",
+      "family": "item-detail",
+      "attachment": {
+        "provider": "inspection",
+        "slot": "item"
+      },
+      "match": {
+        "template": "look {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "item",
+      "presentation": {
+        "kind": "text",
+        "title": "物品详情"
+      },
+      "actions": [
+        {
+          "id": "look",
+          "name": "查看物品",
+          "kind": "query",
+          "commandTemplate": "look {target}",
+          "bindings": {
+            "target": {
+              "from": "captures.target"
+            }
+          },
+          "when": [
+            {
+              "field": "origin.current",
+              "equals": true
+            },
+            {
+              "field": "context.targetMatches",
+              "equals": true
+            },
+            {
+              "field": "context.itemConfirmed",
+              "equals": true
+            }
+          ]
+        },
+        {
+          "id": "back",
+          "name": "返回来源",
+          "kind": "back",
+          "target": "parent"
+        }
+      ]
+    }
+  ]
+}

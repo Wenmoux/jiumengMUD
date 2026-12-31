@@ -1,0 +1,3897 @@
+{
+  "format": "jiumeng-ansi-adapter",
+  "schemaVersion": 1,
+  "engineVersion": 1,
+  "id": "builtin-xianlv",
+  "version": 1,
+  "name": "仙侣文字目录",
+  "scope": {
+    "mode": "ansi",
+    "profiles": [
+      "xianlv"
+    ]
+  },
+  "menus": [],
+  "parsers": {
+    "raw": {
+      "kind": "raw"
+    },
+    "home-overview": {
+      "kind": "fields",
+      "fields": [
+        {
+          "name": "境界",
+          "pattern": "(?m)^\\s*境[\\s　]*界\\s*[：:]\\s*(\\S[^\\n]{0,255})$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "等级",
+          "pattern": "(?m)^\\s*等[\\s　]*级\\s*[：:]\\s*(\\S[^\\n]{0,255})$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "灵脉恢复加成",
+          "pattern": "(?m)^\\s*灵脉恢复加成\\s*[：:]\\s*(\\S[^\\n]{0,255})$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "灵草储量",
+          "pattern": "(?m)^\\s*灵草储量\\s*[：:]\\s*(\\S[^\\n]{0,255})$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "灵田",
+          "pattern": "(?m)^\\s*灵[\\s　]*田\\s*[：:]\\s*(\\S[^\\n]{0,255})$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "炼丹炉",
+          "pattern": "(?m)^\\s*[●○]\\s*炼丹炉\\s*((?:已解锁|未解锁)(?:\\s*[（(][^（）()]{1,48}[)）])?)(?:\\s+指令[：:]\\s*[a-z][a-z0-9_-]*)?\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "锻造台",
+          "pattern": "(?m)^\\s*[●○]\\s*锻造台\\s*((?:已解锁|未解锁)(?:\\s*[（(][^（）()]{1,48}[)）])?)(?:\\s+指令[：:]\\s*[a-z][a-z0-9_-]*)?\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        {
+          "name": "灵兽圈",
+          "pattern": "(?m)^\\s*[●○]\\s*灵兽圈\\s*((?:已解锁|未解锁)(?:\\s*[（(][^（）()]{1,48}[)）])?)(?:\\s+指令[：:]\\s*[a-z][a-z0-9_-]*)?\\s*$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        }
+      ]
+    },
+    "dungeon-overview": {
+      "kind": "fields",
+      "fields": [
+        {
+          "name": "自动升级",
+          "pattern": "(?m)^\\s*自动升级\\s*[：:]\\s*(\\S[^\\n]{0,255})$",
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        }
+      ]
+    },
+    "home-section-0": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "liandan",
+        "forge",
+        "lingshou"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "liandan",
+        "forge",
+        "lingshou"
+      ],
+      "commandDeclarations": {
+        "liandan": [
+          {
+            "template": "liandan",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "forge": [
+          {
+            "template": "forge",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "lingshou": [
+          {
+            "template": "lingshou",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      },
+      "fieldParserRef": "home-overview"
+    },
+    "home-section-1": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "enter"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "enter"
+      ],
+      "commandDeclarations": {
+        "enter": [
+          {
+            "template": "enter",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      },
+      "fieldParserRef": "dungeon-overview"
+    },
+    "home-section-2": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "shinv",
+        "hpgolem",
+        "skgolem",
+        "heal",
+        "order"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "shinv",
+        "shinv status",
+        "shinv diss N",
+        "hpgolem",
+        "skgolem",
+        "heal",
+        "order"
+      ],
+      "commandDeclarations": {
+        "shinv": [
+          {
+            "template": "shinv",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "shinv status": [
+          {
+            "template": "shinv status",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "shinv diss N": [
+          {
+            "template": "shinv diss {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false,
+                "maximum": 3
+              }
+            ],
+            "confirm": true,
+            "requirePattern": "1-3"
+          },
+          {
+            "template": "shinv diss {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "rejectPattern": "1-3"
+          }
+        ],
+        "hpgolem": [
+          {
+            "template": "hpgolem",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "skgolem": [
+          {
+            "template": "skgolem",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "heal": [
+          {
+            "template": "heal",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "order": [
+          {
+            "template": "order",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      },
+      "linePrefixPattern": "^(?:侍女系统|魔偶系统)[：:]\\s*"
+    },
+    "home-section-3": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "autoloadcheck"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "autoloadcheck"
+      ],
+      "commandDeclarations": {
+        "autoloadcheck": [
+          {
+            "template": "autoloadcheck",
+            "parameters": [],
+            "confirm": false
+          }
+        ]
+      }
+    },
+    "home-section-4": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "plant",
+        "harvest",
+        "water",
+        "liandan",
+        "forge",
+        "lingshou",
+        "enter",
+        "out",
+        "dongtian"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "plant",
+        "harvest",
+        "water",
+        "liandan",
+        "forge",
+        "lingshou",
+        "enter",
+        "out",
+        "dongtian upgrade",
+        "dongtian auto",
+        "dongtian autoup"
+      ],
+      "commandDeclarations": {
+        "plant": [
+          {
+            "template": "plant",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "harvest": [
+          {
+            "template": "harvest",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "water": [
+          {
+            "template": "water",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "liandan": [
+          {
+            "template": "liandan",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "forge": [
+          {
+            "template": "forge",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "lingshou": [
+          {
+            "template": "lingshou",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "enter": [
+          {
+            "template": "enter",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "out": [
+          {
+            "template": "out",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dongtian upgrade": [
+          {
+            "template": "dongtian upgrade",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dongtian auto": [
+          {
+            "template": "dongtian auto",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dongtian autoup": [
+          {
+            "template": "dongtian autoup",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      }
+    },
+    "home-section-5": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "automieyao",
+        "autoshoucheng",
+        "autodajiu",
+        "autonewtask",
+        "autolijing",
+        "autodiaoyu",
+        "autotask",
+        "dongtian"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "automieyao",
+        "automieyao N",
+        "automieyao stop",
+        "automieyao status",
+        "automieyao [N|stop|status]",
+        "autoshoucheng",
+        "autoshoucheng N",
+        "autoshoucheng stop",
+        "autoshoucheng status",
+        "autoshoucheng [N|stop|status]",
+        "autodajiu",
+        "autodajiu N",
+        "autodajiu stop",
+        "autodajiu status",
+        "autodajiu [N|stop|status]",
+        "autonewtask",
+        "autonewtask N",
+        "autonewtask stop",
+        "autonewtask status",
+        "autonewtask [N|stop|status]",
+        "autolijing",
+        "autolijing N",
+        "autolijing stop",
+        "autolijing status",
+        "autolijing [N|stop|status]",
+        "autodiaoyu",
+        "autodiaoyu N",
+        "autodiaoyu stop",
+        "autodiaoyu status",
+        "autodiaoyu [N|stop|status]",
+        "autotask",
+        "autotask N",
+        "autotask stop",
+        "autotask status",
+        "autotask [N|stop|status]",
+        "dongtian jiumi"
+      ],
+      "commandDeclarations": {
+        "automieyao": [
+          {
+            "template": "automieyao",
+            "parameters": [],
+            "confirm": true,
+            "label": "灭妖"
+          }
+        ],
+        "automieyao N": [
+          {
+            "template": "automieyao {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "灭妖 · N轮"
+          }
+        ],
+        "automieyao stop": [
+          {
+            "template": "automieyao stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "灭妖 · 停止"
+          }
+        ],
+        "automieyao status": [
+          {
+            "template": "automieyao status",
+            "parameters": [],
+            "confirm": false,
+            "label": "灭妖 · 状态"
+          }
+        ],
+        "automieyao [N|stop|status]": [
+          {
+            "template": "automieyao",
+            "parameters": [],
+            "confirm": true,
+            "label": "灭妖"
+          },
+          {
+            "template": "automieyao {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "灭妖 · 指定轮数"
+          },
+          {
+            "template": "automieyao stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "灭妖 · 停止"
+          },
+          {
+            "template": "automieyao status",
+            "parameters": [],
+            "confirm": false,
+            "label": "灭妖 · 状态"
+          }
+        ],
+        "autoshoucheng": [
+          {
+            "template": "autoshoucheng",
+            "parameters": [],
+            "confirm": true,
+            "label": "守城"
+          }
+        ],
+        "autoshoucheng N": [
+          {
+            "template": "autoshoucheng {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "守城 · N轮"
+          }
+        ],
+        "autoshoucheng stop": [
+          {
+            "template": "autoshoucheng stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "守城 · 停止"
+          }
+        ],
+        "autoshoucheng status": [
+          {
+            "template": "autoshoucheng status",
+            "parameters": [],
+            "confirm": false,
+            "label": "守城 · 状态"
+          }
+        ],
+        "autoshoucheng [N|stop|status]": [
+          {
+            "template": "autoshoucheng",
+            "parameters": [],
+            "confirm": true,
+            "label": "守城"
+          },
+          {
+            "template": "autoshoucheng {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "守城 · 指定轮数"
+          },
+          {
+            "template": "autoshoucheng stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "守城 · 停止"
+          },
+          {
+            "template": "autoshoucheng status",
+            "parameters": [],
+            "confirm": false,
+            "label": "守城 · 状态"
+          }
+        ],
+        "autodajiu": [
+          {
+            "template": "autodajiu",
+            "parameters": [],
+            "confirm": true,
+            "label": "搭救"
+          }
+        ],
+        "autodajiu N": [
+          {
+            "template": "autodajiu {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "搭救 · N轮"
+          }
+        ],
+        "autodajiu stop": [
+          {
+            "template": "autodajiu stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "搭救 · 停止"
+          }
+        ],
+        "autodajiu status": [
+          {
+            "template": "autodajiu status",
+            "parameters": [],
+            "confirm": false,
+            "label": "搭救 · 状态"
+          }
+        ],
+        "autodajiu [N|stop|status]": [
+          {
+            "template": "autodajiu",
+            "parameters": [],
+            "confirm": true,
+            "label": "搭救"
+          },
+          {
+            "template": "autodajiu {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "搭救 · 指定轮数"
+          },
+          {
+            "template": "autodajiu stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "搭救 · 停止"
+          },
+          {
+            "template": "autodajiu status",
+            "parameters": [],
+            "confirm": false,
+            "label": "搭救 · 状态"
+          }
+        ],
+        "autonewtask": [
+          {
+            "template": "autonewtask",
+            "parameters": [],
+            "confirm": true,
+            "label": "如来"
+          }
+        ],
+        "autonewtask N": [
+          {
+            "template": "autonewtask {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "如来 · N轮"
+          }
+        ],
+        "autonewtask stop": [
+          {
+            "template": "autonewtask stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "如来 · 停止"
+          }
+        ],
+        "autonewtask status": [
+          {
+            "template": "autonewtask status",
+            "parameters": [],
+            "confirm": false,
+            "label": "如来 · 状态"
+          }
+        ],
+        "autonewtask [N|stop|status]": [
+          {
+            "template": "autonewtask",
+            "parameters": [],
+            "confirm": true,
+            "label": "如来"
+          },
+          {
+            "template": "autonewtask {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "如来 · 指定轮数"
+          },
+          {
+            "template": "autonewtask stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "如来 · 停止"
+          },
+          {
+            "template": "autonewtask status",
+            "parameters": [],
+            "confirm": false,
+            "label": "如来 · 状态"
+          }
+        ],
+        "autolijing": [
+          {
+            "template": "autolijing",
+            "parameters": [],
+            "confirm": true,
+            "label": "李靖"
+          }
+        ],
+        "autolijing N": [
+          {
+            "template": "autolijing {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "李靖 · N轮"
+          }
+        ],
+        "autolijing stop": [
+          {
+            "template": "autolijing stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "李靖 · 停止"
+          }
+        ],
+        "autolijing status": [
+          {
+            "template": "autolijing status",
+            "parameters": [],
+            "confirm": false,
+            "label": "李靖 · 状态"
+          }
+        ],
+        "autolijing [N|stop|status]": [
+          {
+            "template": "autolijing",
+            "parameters": [],
+            "confirm": true,
+            "label": "李靖"
+          },
+          {
+            "template": "autolijing {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "李靖 · 指定轮数"
+          },
+          {
+            "template": "autolijing stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "李靖 · 停止"
+          },
+          {
+            "template": "autolijing status",
+            "parameters": [],
+            "confirm": false,
+            "label": "李靖 · 状态"
+          }
+        ],
+        "autodiaoyu": [
+          {
+            "template": "autodiaoyu",
+            "parameters": [],
+            "confirm": true,
+            "label": "钓鱼"
+          }
+        ],
+        "autodiaoyu N": [
+          {
+            "template": "autodiaoyu {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "钓鱼 · N轮"
+          }
+        ],
+        "autodiaoyu stop": [
+          {
+            "template": "autodiaoyu stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "钓鱼 · 停止"
+          }
+        ],
+        "autodiaoyu status": [
+          {
+            "template": "autodiaoyu status",
+            "parameters": [],
+            "confirm": false,
+            "label": "钓鱼 · 状态"
+          }
+        ],
+        "autodiaoyu [N|stop|status]": [
+          {
+            "template": "autodiaoyu",
+            "parameters": [],
+            "confirm": true,
+            "label": "钓鱼"
+          },
+          {
+            "template": "autodiaoyu {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "钓鱼 · 指定轮数"
+          },
+          {
+            "template": "autodiaoyu stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "钓鱼 · 停止"
+          },
+          {
+            "template": "autodiaoyu status",
+            "parameters": [],
+            "confirm": false,
+            "label": "钓鱼 · 状态"
+          }
+        ],
+        "autotask": [
+          {
+            "template": "autotask",
+            "parameters": [],
+            "confirm": true,
+            "label": "寻宝"
+          }
+        ],
+        "autotask N": [
+          {
+            "template": "autotask {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "寻宝 · N轮"
+          }
+        ],
+        "autotask stop": [
+          {
+            "template": "autotask stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "寻宝 · 停止"
+          }
+        ],
+        "autotask status": [
+          {
+            "template": "autotask status",
+            "parameters": [],
+            "confirm": false,
+            "label": "寻宝 · 状态"
+          }
+        ],
+        "autotask [N|stop|status]": [
+          {
+            "template": "autotask",
+            "parameters": [],
+            "confirm": true,
+            "label": "寻宝"
+          },
+          {
+            "template": "autotask {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "寻宝 · 指定轮数"
+          },
+          {
+            "template": "autotask stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "寻宝 · 停止"
+          },
+          {
+            "template": "autotask status",
+            "parameters": [],
+            "confirm": false,
+            "label": "寻宝 · 状态"
+          }
+        ],
+        "dongtian jiumi": [
+          {
+            "template": "dongtian jiumi",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      },
+      "lineSuffixPattern": "  帅府猪八戒自动九谜.*$"
+    },
+    "home-section-6": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "zuhe",
+        "hongzhuang",
+        "hongxie",
+        "honglist",
+        "tunshi"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "zuhe",
+        "hongzhuang",
+        "hongxie",
+        "honglist",
+        "tunshi"
+      ],
+      "commandDeclarations": {
+        "zuhe": [
+          {
+            "template": "zuhe",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "hongzhuang": [
+          {
+            "template": "hongzhuang",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "hongxie": [
+          {
+            "template": "hongxie",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "honglist": [
+          {
+            "template": "honglist",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "tunshi": [
+          {
+            "template": "tunshi",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      }
+    },
+    "home-section-7": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "faxiang"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "faxiang",
+        "faxiang canwu",
+        "faxiang rongru",
+        "faxiang upgrade",
+        "faxiang equip/unequip",
+        "faxiang list"
+      ],
+      "commandDeclarations": {
+        "faxiang": [
+          {
+            "template": "faxiang",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "faxiang canwu": [
+          {
+            "template": "faxiang canwu",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "faxiang rongru": [
+          {
+            "template": "faxiang rongru",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "faxiang upgrade": [
+          {
+            "template": "faxiang upgrade",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "faxiang equip/unequip": [
+          {
+            "template": "faxiang equip",
+            "parameters": [],
+            "confirm": true,
+            "label": "装备"
+          },
+          {
+            "template": "faxiang unequip",
+            "parameters": [],
+            "confirm": true,
+            "label": "卸下"
+          }
+        ],
+        "faxiang list": [
+          {
+            "template": "faxiang list",
+            "parameters": [],
+            "confirm": false
+          }
+        ]
+      }
+    },
+    "home-section-8": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "fabao"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "fabao",
+        "fabao improve",
+        "fabao ji [目标]",
+        "fabao go"
+      ],
+      "commandDeclarations": {
+        "fabao": [
+          {
+            "template": "fabao",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "fabao improve": [
+          {
+            "template": "fabao improve",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "fabao ji [目标]": [
+          {
+            "template": "fabao ji {目标}",
+            "parameters": [
+              {
+                "name": "目标",
+                "kind": "identifier",
+                "source": "server",
+                "optional": true,
+                "catalogKey": "_scene_objects"
+              }
+            ],
+            "confirm": true
+          }
+        ],
+        "fabao go": [
+          {
+            "template": "fabao go",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      }
+    },
+    "home-section-9": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "yihuo"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "yihuo",
+        "yihuo list",
+        "yihuo equip <ID>/unequip <号>",
+        "yihuo <A> devour <B>"
+      ],
+      "commandDeclarations": {
+        "yihuo": [
+          {
+            "template": "yihuo",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "yihuo list": [
+          {
+            "template": "yihuo list",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "yihuo equip <ID>/unequip <号>": [
+          {
+            "template": "yihuo equip {ID}",
+            "parameters": [
+              {
+                "name": "ID",
+                "kind": "identifier",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "装备"
+          },
+          {
+            "template": "yihuo unequip {槽位}",
+            "parameters": [
+              {
+                "name": "槽位",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "卸下"
+          }
+        ],
+        "yihuo <A> devour <B>": [
+          {
+            "template": "yihuo {槽位A} devour {槽位B}",
+            "parameters": [
+              {
+                "name": "槽位A",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              },
+              {
+                "name": "槽位B",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true
+          }
+        ]
+      }
+    },
+    "home-section-10": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "soulring"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "soulring",
+        "soulring info",
+        "soulring equip/unequip",
+        "soulring list",
+        "soulring devour"
+      ],
+      "commandDeclarations": {
+        "soulring": [
+          {
+            "template": "soulring",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "soulring info": [
+          {
+            "template": "soulring info",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "soulring equip/unequip": [
+          {
+            "template": "soulring equip",
+            "parameters": [],
+            "confirm": true,
+            "label": "装备"
+          },
+          {
+            "template": "soulring unequip",
+            "parameters": [],
+            "confirm": true,
+            "label": "卸下"
+          }
+        ],
+        "soulring list": [
+          {
+            "template": "soulring list",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "soulring devour": [
+          {
+            "template": "soulring devour",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      }
+    },
+    "home-section-11": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "shop",
+        "linggt",
+        "shentong",
+        "caipiao",
+        "stock",
+        "shinv",
+        "hpgolem",
+        "xiudao",
+        "dujie",
+        "tribulation",
+        "breakup",
+        "animaout",
+        "toprealm",
+        "top",
+        "roushen",
+        "meridian"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "shop",
+        "linggt",
+        "shentong",
+        "caipiao",
+        "stock",
+        "shinv",
+        "hpgolem",
+        "xiudao",
+        "xiudao stop",
+        "dujie",
+        "tribulation",
+        "breakup",
+        "animaout",
+        "toprealm",
+        "top",
+        "roushen",
+        "meridian"
+      ],
+      "commandDeclarations": {
+        "shop": [
+          {
+            "template": "shop",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "linggt": [
+          {
+            "template": "linggt",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "shentong": [
+          {
+            "template": "shentong",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "caipiao": [
+          {
+            "template": "caipiao",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "stock": [
+          {
+            "template": "stock",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "shinv": [
+          {
+            "template": "shinv",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "hpgolem": [
+          {
+            "template": "hpgolem",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "xiudao": [
+          {
+            "template": "xiudao",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "xiudao stop": [
+          {
+            "template": "xiudao stop",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dujie": [
+          {
+            "template": "dujie",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "tribulation": [
+          {
+            "template": "tribulation",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "breakup": [
+          {
+            "template": "breakup",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "animaout": [
+          {
+            "template": "animaout",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "toprealm": [
+          {
+            "template": "toprealm",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "top": [
+          {
+            "template": "top",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "roushen": [
+          {
+            "template": "roushen",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "meridian": [
+          {
+            "template": "meridian",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      }
+    },
+    "home-section-12": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "skill_rune",
+        "chskill"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "skill_rune",
+        "skill_rune help",
+        "chskill"
+      ],
+      "commandDeclarations": {
+        "skill_rune": [
+          {
+            "template": "skill_rune",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "skill_rune help": [
+          {
+            "template": "skill_rune help",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "chskill": [
+          {
+            "template": "chskill",
+            "parameters": [],
+            "confirm": false
+          }
+        ]
+      }
+    },
+    "home-section-13": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "xw",
+        "chskill"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "xw",
+        "xw help",
+        "xw N",
+        "xw 技能名",
+        "chskill 技能名"
+      ],
+      "commandDeclarations": {
+        "xw": [
+          {
+            "template": "xw",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "xw help": [
+          {
+            "template": "xw help",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "xw N": [
+          {
+            "template": "xw {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true
+          }
+        ],
+        "xw 技能名": [
+          {
+            "template": "xw {技能名}",
+            "parameters": [
+              {
+                "name": "技能名",
+                "kind": "identifier",
+                "source": "server",
+                "optional": false,
+                "catalogKey": "skills",
+                "query": "skills"
+              }
+            ],
+            "confirm": true
+          }
+        ],
+        "chskill 技能名": [
+          {
+            "template": "chskill {技能名}",
+            "parameters": [
+              {
+                "name": "技能名",
+                "kind": "identifier",
+                "source": "server",
+                "optional": false,
+                "catalogKey": "skills",
+                "query": "skills"
+              }
+            ],
+            "confirm": false
+          }
+        ]
+      }
+    },
+    "home-section-14": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "bangpai",
+        "createbangpai",
+        "bplearn",
+        "bppractice",
+        "bptask",
+        "help"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "bangpai",
+        "createbangpai",
+        "bplearn",
+        "bppractice",
+        "bptask",
+        "help bangpai"
+      ],
+      "commandDeclarations": {
+        "bangpai": [
+          {
+            "template": "bangpai",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "createbangpai": [
+          {
+            "template": "createbangpai",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "bplearn": [
+          {
+            "template": "bplearn",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "bppractice": [
+          {
+            "template": "bppractice",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "bptask": [
+          {
+            "template": "bptask",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "help bangpai": [
+          {
+            "template": "help bangpai",
+            "parameters": [],
+            "confirm": false
+          }
+        ]
+      }
+    },
+    "home-section-15": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "welfare"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "welfare",
+        "welfare help"
+      ],
+      "commandDeclarations": {
+        "welfare": [
+          {
+            "template": "welfare",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "welfare help": [
+          {
+            "template": "welfare help",
+            "parameters": [],
+            "confirm": false
+          }
+        ]
+      }
+    },
+    "home-section-16": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "inlay"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "inlay",
+        "inlay suit"
+      ],
+      "commandDeclarations": {
+        "inlay": [
+          {
+            "template": "inlay",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "inlay suit": [
+          {
+            "template": "inlay suit",
+            "parameters": [],
+            "confirm": false
+          }
+        ]
+      }
+    },
+    "home-section-17": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "dongtian",
+        "fish",
+        "fly",
+        "help"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "dongtian dungeon",
+        "fish",
+        "dongtian anhei",
+        "fly huangshan",
+        "help xuemo",
+        "help sds",
+        "help 9sky",
+        "help miekou",
+        "help wanyao",
+        "help bosslao",
+        "help ygbz"
+      ],
+      "commandDeclarations": {
+        "dongtian dungeon": [
+          {
+            "template": "dongtian dungeon",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "fish": [
+          {
+            "template": "fish",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dongtian anhei": [
+          {
+            "template": "dongtian anhei",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "fly huangshan": [
+          {
+            "template": "fly huangshan",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "help xuemo": [
+          {
+            "template": "help xuemo",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "help sds": [
+          {
+            "template": "help sds",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "help 9sky": [
+          {
+            "template": "help 9sky",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "help miekou": [
+          {
+            "template": "help miekou",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "help wanyao": [
+          {
+            "template": "help wanyao",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "help bosslao": [
+          {
+            "template": "help bosslao",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "help ygbz": [
+          {
+            "template": "help ygbz",
+            "parameters": [],
+            "confirm": false
+          }
+        ]
+      }
+    },
+    "home-section-18": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "shengong"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "shengong",
+        "shengong info <ID>",
+        "shengong fuse <ID>"
+      ],
+      "commandDeclarations": {
+        "shengong": [
+          {
+            "template": "shengong",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "shengong info <ID>": [
+          {
+            "template": "shengong info {ID}",
+            "parameters": [
+              {
+                "name": "ID",
+                "kind": "identifier",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": false
+          }
+        ],
+        "shengong fuse <ID>": [
+          {
+            "template": "shengong fuse {ID}",
+            "parameters": [
+              {
+                "name": "ID",
+                "kind": "identifier",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true
+          }
+        ]
+      },
+      "lineSuffixPattern": "  融合条件：.*$"
+    },
+    "home-section-19": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "shenguo",
+        "sgshop"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "shenguo",
+        "shenguo enter",
+        "shenguo upgrade",
+        "shenguo recruit",
+        "shenguo war",
+        "sgshop"
+      ],
+      "commandDeclarations": {
+        "shenguo": [
+          {
+            "template": "shenguo",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "shenguo enter": [
+          {
+            "template": "shenguo enter",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "shenguo upgrade": [
+          {
+            "template": "shenguo upgrade",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "shenguo recruit": [
+          {
+            "template": "shenguo recruit",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "shenguo war": [
+          {
+            "template": "shenguo war",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "sgshop": [
+          {
+            "template": "sgshop",
+            "parameters": [],
+            "confirm": false
+          }
+        ]
+      }
+    },
+    "home-section-20": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "yijing",
+        "jingwu",
+        "help"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "yijing",
+        "jingwu",
+        "help yijing"
+      ],
+      "commandDeclarations": {
+        "yijing": [
+          {
+            "template": "yijing",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "jingwu": [
+          {
+            "template": "jingwu",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "help yijing": [
+          {
+            "template": "help yijing",
+            "parameters": [],
+            "confirm": false
+          }
+        ]
+      }
+    },
+    "home-section-21": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "tavernor",
+        "help",
+        "open"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "tavernor",
+        "tavernor list",
+        "tavernor carry",
+        "tavernor compose",
+        "help godguard",
+        "open 神将卡"
+      ],
+      "commandDeclarations": {
+        "tavernor": [
+          {
+            "template": "tavernor",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "tavernor list": [
+          {
+            "template": "tavernor list",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "tavernor carry": [
+          {
+            "template": "tavernor carry",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "tavernor compose": [
+          {
+            "template": "tavernor compose",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "help godguard": [
+          {
+            "template": "help godguard",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "open 神将卡": [
+          {
+            "template": "open 神将卡",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      },
+      "lineSuffixPattern": "  击杀暗黑怪物掉落.*$"
+    },
+    "home": {
+      "kind": "sections",
+      "requirePattern": "(?s)^\\s*={8,}\\s*\\n\\s*【洞天福地】[^\\n]*\\n\\s*={8,}[^\\n]*\\n.*\\n\\s*={8,}\\s*$",
+      "headingPattern": "^\\s*【([^】]{1,32})】(?:\\s+[^\\n]*)?\\s*$",
+      "titleGroup": 1,
+      "sectionNames": [
+        "洞天福地",
+        "副本",
+        "护卫随从",
+        "存档装备检查",
+        "洞天指令",
+        "任务功能",
+        "洪荒宝物专栏",
+        "法相",
+        "法宝",
+        "异火",
+        "魂环",
+        "快捷功能",
+        "技能符文",
+        "技能修为",
+        "帮派系统",
+        "公共福利仓库",
+        "套装镶嵌",
+        "副本功能",
+        "神功系统",
+        "神国系统",
+        "武学意境",
+        "神将体系"
+      ],
+      "itemParserRef": "raw",
+      "sectionParserRefs": {
+        "洞天福地": "home-section-0",
+        "副本": "home-section-1",
+        "护卫随从": "home-section-2",
+        "存档装备检查": "home-section-3",
+        "洞天指令": "home-section-4",
+        "任务功能": "home-section-5",
+        "洪荒宝物专栏": "home-section-6",
+        "法相": "home-section-7",
+        "法宝": "home-section-8",
+        "异火": "home-section-9",
+        "魂环": "home-section-10",
+        "快捷功能": "home-section-11",
+        "技能符文": "home-section-12",
+        "技能修为": "home-section-13",
+        "帮派系统": "home-section-14",
+        "公共福利仓库": "home-section-15",
+        "套装镶嵌": "home-section-16",
+        "副本功能": "home-section-17",
+        "神功系统": "home-section-18",
+        "神国系统": "home-section-19",
+        "武学意境": "home-section-20",
+        "神将体系": "home-section-21"
+      }
+    },
+    "help-section-0": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "dongtian"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "dongtian",
+        "dongtian enter",
+        "dongtian leave",
+        "dongtian upgrade",
+        "dongtian auto",
+        "dongtian autoup N",
+        "dongtian dungeon",
+        "dongtian sd"
+      ],
+      "commandDeclarations": {
+        "dongtian": [
+          {
+            "template": "dongtian",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "dongtian enter": [
+          {
+            "template": "dongtian enter",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dongtian leave": [
+          {
+            "template": "dongtian leave",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dongtian upgrade": [
+          {
+            "template": "dongtian upgrade",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dongtian auto": [
+          {
+            "template": "dongtian auto",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dongtian autoup N": [
+          {
+            "template": "dongtian autoup {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true
+          }
+        ],
+        "dongtian dungeon": [
+          {
+            "template": "dongtian dungeon",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dongtian sd": [
+          {
+            "template": "dongtian sd",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      }
+    },
+    "help-section-1": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "plant",
+        "harvest",
+        "water",
+        "liandan",
+        "forge",
+        "lingshou",
+        "enter",
+        "out",
+        "dongtian"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "plant",
+        "harvest",
+        "water",
+        "liandan",
+        "forge",
+        "lingshou",
+        "enter",
+        "out",
+        "dongtian upgrade",
+        "dongtian auto",
+        "dongtian autoup",
+        "lingshou hatch",
+        "lingshou summon",
+        "lingshou dismiss",
+        "lingshou feed",
+        "lingshou release"
+      ],
+      "commandDeclarations": {
+        "plant": [
+          {
+            "template": "plant",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "harvest": [
+          {
+            "template": "harvest",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "water": [
+          {
+            "template": "water",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "liandan": [
+          {
+            "template": "liandan",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "forge": [
+          {
+            "template": "forge",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "lingshou": [
+          {
+            "template": "lingshou",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "enter": [
+          {
+            "template": "enter",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "out": [
+          {
+            "template": "out",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dongtian upgrade": [
+          {
+            "template": "dongtian upgrade",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dongtian auto": [
+          {
+            "template": "dongtian auto",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dongtian autoup": [
+          {
+            "template": "dongtian autoup",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "lingshou hatch": [
+          {
+            "template": "lingshou hatch",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "lingshou summon": [
+          {
+            "template": "lingshou summon",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "lingshou dismiss": [
+          {
+            "template": "lingshou dismiss",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "lingshou feed": [
+          {
+            "template": "lingshou feed",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "lingshou release": [
+          {
+            "template": "lingshou release",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      }
+    },
+    "help-section-2": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "automieyao",
+        "autoshoucheng",
+        "autodajiu",
+        "autonewtask",
+        "autolijing",
+        "autodiaoyu",
+        "autotask",
+        "dongtian"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "automieyao",
+        "automieyao N",
+        "automieyao stop",
+        "automieyao status",
+        "automieyao [N|stop|status]",
+        "autoshoucheng",
+        "autoshoucheng N",
+        "autoshoucheng stop",
+        "autoshoucheng status",
+        "autoshoucheng [N|stop|status]",
+        "autodajiu",
+        "autodajiu N",
+        "autodajiu stop",
+        "autodajiu status",
+        "autodajiu [N|stop|status]",
+        "autonewtask",
+        "autonewtask N",
+        "autonewtask stop",
+        "autonewtask status",
+        "autonewtask [N|stop|status]",
+        "autolijing",
+        "autolijing N",
+        "autolijing stop",
+        "autolijing status",
+        "autolijing [N|stop|status]",
+        "autodiaoyu",
+        "autodiaoyu N",
+        "autodiaoyu stop",
+        "autodiaoyu status",
+        "autodiaoyu [N|stop|status]",
+        "autotask",
+        "autotask N",
+        "autotask stop",
+        "autotask status",
+        "autotask [N|stop|status]",
+        "dongtian jiumi"
+      ],
+      "commandDeclarations": {
+        "automieyao": [
+          {
+            "template": "automieyao",
+            "parameters": [],
+            "confirm": true,
+            "label": "灭妖"
+          }
+        ],
+        "automieyao N": [
+          {
+            "template": "automieyao {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "灭妖 · N轮"
+          }
+        ],
+        "automieyao stop": [
+          {
+            "template": "automieyao stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "灭妖 · 停止"
+          }
+        ],
+        "automieyao status": [
+          {
+            "template": "automieyao status",
+            "parameters": [],
+            "confirm": false,
+            "label": "灭妖 · 状态"
+          }
+        ],
+        "automieyao [N|stop|status]": [
+          {
+            "template": "automieyao",
+            "parameters": [],
+            "confirm": true,
+            "label": "灭妖"
+          },
+          {
+            "template": "automieyao {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "灭妖 · 指定轮数"
+          },
+          {
+            "template": "automieyao stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "灭妖 · 停止"
+          },
+          {
+            "template": "automieyao status",
+            "parameters": [],
+            "confirm": false,
+            "label": "灭妖 · 状态"
+          },
+          {
+            "template": "automieyao 0",
+            "parameters": [],
+            "confirm": true,
+            "label": "灭妖 · 无限轮",
+            "requirePattern": "0\\s*=\\s*无限"
+          }
+        ],
+        "autoshoucheng": [
+          {
+            "template": "autoshoucheng",
+            "parameters": [],
+            "confirm": true,
+            "label": "守城"
+          }
+        ],
+        "autoshoucheng N": [
+          {
+            "template": "autoshoucheng {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "守城 · N轮"
+          }
+        ],
+        "autoshoucheng stop": [
+          {
+            "template": "autoshoucheng stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "守城 · 停止"
+          }
+        ],
+        "autoshoucheng status": [
+          {
+            "template": "autoshoucheng status",
+            "parameters": [],
+            "confirm": false,
+            "label": "守城 · 状态"
+          }
+        ],
+        "autoshoucheng [N|stop|status]": [
+          {
+            "template": "autoshoucheng",
+            "parameters": [],
+            "confirm": true,
+            "label": "守城"
+          },
+          {
+            "template": "autoshoucheng {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "守城 · 指定轮数"
+          },
+          {
+            "template": "autoshoucheng stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "守城 · 停止"
+          },
+          {
+            "template": "autoshoucheng status",
+            "parameters": [],
+            "confirm": false,
+            "label": "守城 · 状态"
+          }
+        ],
+        "autodajiu": [
+          {
+            "template": "autodajiu",
+            "parameters": [],
+            "confirm": true,
+            "label": "搭救"
+          }
+        ],
+        "autodajiu N": [
+          {
+            "template": "autodajiu {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "搭救 · N轮"
+          }
+        ],
+        "autodajiu stop": [
+          {
+            "template": "autodajiu stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "搭救 · 停止"
+          }
+        ],
+        "autodajiu status": [
+          {
+            "template": "autodajiu status",
+            "parameters": [],
+            "confirm": false,
+            "label": "搭救 · 状态"
+          }
+        ],
+        "autodajiu [N|stop|status]": [
+          {
+            "template": "autodajiu",
+            "parameters": [],
+            "confirm": true,
+            "label": "搭救"
+          },
+          {
+            "template": "autodajiu {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "搭救 · 指定轮数"
+          },
+          {
+            "template": "autodajiu stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "搭救 · 停止"
+          },
+          {
+            "template": "autodajiu status",
+            "parameters": [],
+            "confirm": false,
+            "label": "搭救 · 状态"
+          }
+        ],
+        "autonewtask": [
+          {
+            "template": "autonewtask",
+            "parameters": [],
+            "confirm": true,
+            "label": "如来"
+          }
+        ],
+        "autonewtask N": [
+          {
+            "template": "autonewtask {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "如来 · N轮"
+          }
+        ],
+        "autonewtask stop": [
+          {
+            "template": "autonewtask stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "如来 · 停止"
+          }
+        ],
+        "autonewtask status": [
+          {
+            "template": "autonewtask status",
+            "parameters": [],
+            "confirm": false,
+            "label": "如来 · 状态"
+          }
+        ],
+        "autonewtask [N|stop|status]": [
+          {
+            "template": "autonewtask",
+            "parameters": [],
+            "confirm": true,
+            "label": "如来"
+          },
+          {
+            "template": "autonewtask {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "如来 · 指定轮数"
+          },
+          {
+            "template": "autonewtask stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "如来 · 停止"
+          },
+          {
+            "template": "autonewtask status",
+            "parameters": [],
+            "confirm": false,
+            "label": "如来 · 状态"
+          }
+        ],
+        "autolijing": [
+          {
+            "template": "autolijing",
+            "parameters": [],
+            "confirm": true,
+            "label": "李靖"
+          }
+        ],
+        "autolijing N": [
+          {
+            "template": "autolijing {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "李靖 · N轮"
+          }
+        ],
+        "autolijing stop": [
+          {
+            "template": "autolijing stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "李靖 · 停止"
+          }
+        ],
+        "autolijing status": [
+          {
+            "template": "autolijing status",
+            "parameters": [],
+            "confirm": false,
+            "label": "李靖 · 状态"
+          }
+        ],
+        "autolijing [N|stop|status]": [
+          {
+            "template": "autolijing",
+            "parameters": [],
+            "confirm": true,
+            "label": "李靖"
+          },
+          {
+            "template": "autolijing {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "李靖 · 指定轮数"
+          },
+          {
+            "template": "autolijing stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "李靖 · 停止"
+          },
+          {
+            "template": "autolijing status",
+            "parameters": [],
+            "confirm": false,
+            "label": "李靖 · 状态"
+          }
+        ],
+        "autodiaoyu": [
+          {
+            "template": "autodiaoyu",
+            "parameters": [],
+            "confirm": true,
+            "label": "钓鱼"
+          }
+        ],
+        "autodiaoyu N": [
+          {
+            "template": "autodiaoyu {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false,
+                "maximum": 10
+              }
+            ],
+            "confirm": true,
+            "label": "钓鱼 · N轮",
+            "requirePattern": "N超10按10计"
+          },
+          {
+            "template": "autodiaoyu {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "钓鱼 · N轮",
+            "rejectPattern": "N超10按10计"
+          }
+        ],
+        "autodiaoyu stop": [
+          {
+            "template": "autodiaoyu stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "钓鱼 · 停止"
+          }
+        ],
+        "autodiaoyu status": [
+          {
+            "template": "autodiaoyu status",
+            "parameters": [],
+            "confirm": false,
+            "label": "钓鱼 · 状态"
+          }
+        ],
+        "autodiaoyu [N|stop|status]": [
+          {
+            "template": "autodiaoyu",
+            "parameters": [],
+            "confirm": true,
+            "label": "钓鱼"
+          },
+          {
+            "template": "autodiaoyu {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false,
+                "maximum": 10
+              }
+            ],
+            "confirm": true,
+            "label": "钓鱼 · 指定轮数",
+            "requirePattern": "N超10按10计"
+          },
+          {
+            "template": "autodiaoyu {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "钓鱼 · 指定轮数",
+            "rejectPattern": "N超10按10计"
+          },
+          {
+            "template": "autodiaoyu stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "钓鱼 · 停止"
+          },
+          {
+            "template": "autodiaoyu status",
+            "parameters": [],
+            "confirm": false,
+            "label": "钓鱼 · 状态"
+          }
+        ],
+        "autotask": [
+          {
+            "template": "autotask",
+            "parameters": [],
+            "confirm": true,
+            "label": "寻宝"
+          }
+        ],
+        "autotask N": [
+          {
+            "template": "autotask {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "寻宝 · N轮"
+          }
+        ],
+        "autotask stop": [
+          {
+            "template": "autotask stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "寻宝 · 停止"
+          }
+        ],
+        "autotask status": [
+          {
+            "template": "autotask status",
+            "parameters": [],
+            "confirm": false,
+            "label": "寻宝 · 状态"
+          }
+        ],
+        "autotask [N|stop|status]": [
+          {
+            "template": "autotask",
+            "parameters": [],
+            "confirm": true,
+            "label": "寻宝"
+          },
+          {
+            "template": "autotask {数量}",
+            "parameters": [
+              {
+                "name": "数量",
+                "kind": "integer",
+                "source": "input",
+                "optional": false
+              }
+            ],
+            "confirm": true,
+            "label": "寻宝 · 指定轮数"
+          },
+          {
+            "template": "autotask stop",
+            "parameters": [],
+            "confirm": true,
+            "label": "寻宝 · 停止"
+          },
+          {
+            "template": "autotask status",
+            "parameters": [],
+            "confirm": false,
+            "label": "寻宝 · 状态"
+          }
+        ],
+        "dongtian jiumi": [
+          {
+            "template": "dongtian jiumi",
+            "parameters": [],
+            "confirm": true
+          }
+        ]
+      }
+    },
+    "help-section-3": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "shop",
+        "linggt",
+        "shentong",
+        "caipiao",
+        "stock",
+        "shinv",
+        "hpgolem",
+        "xiudao",
+        "dujie",
+        "tribulation",
+        "breakup",
+        "animaout",
+        "toprealm",
+        "top",
+        "roushen",
+        "meridian",
+        "skill_rune",
+        "chskill",
+        "lingshou",
+        "soulring",
+        "yihuo",
+        "faxiang",
+        "skgolem",
+        "heal",
+        "order",
+        "shenguo",
+        "anhei",
+        "shengong",
+        "godguard",
+        "xiuwei",
+        "bangpai"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "allowedCommands": [
+        "shop",
+        "linggt",
+        "shentong",
+        "caipiao",
+        "stock",
+        "shinv",
+        "hpgolem",
+        "xiudao",
+        "xiudao stop",
+        "dujie",
+        "tribulation",
+        "breakup",
+        "animaout",
+        "toprealm",
+        "top",
+        "roushen",
+        "meridian",
+        "skill_rune",
+        "skill_rune help",
+        "chskill",
+        "skill_rune <技能名>",
+        "lingshou",
+        "soulring",
+        "yihuo",
+        "faxiang",
+        "skgolem",
+        "heal",
+        "order",
+        "shenguo",
+        "anhei",
+        "shengong",
+        "godguard",
+        "xiuwei",
+        "bangpai"
+      ],
+      "commandDeclarations": {
+        "shop": [
+          {
+            "template": "shop",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "linggt": [
+          {
+            "template": "linggt",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "shentong": [
+          {
+            "template": "shentong",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "caipiao": [
+          {
+            "template": "caipiao",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "stock": [
+          {
+            "template": "stock",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "shinv": [
+          {
+            "template": "shinv",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "hpgolem": [
+          {
+            "template": "hpgolem",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "xiudao": [
+          {
+            "template": "xiudao",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "xiudao stop": [
+          {
+            "template": "xiudao stop",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "dujie": [
+          {
+            "template": "dujie",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "tribulation": [
+          {
+            "template": "tribulation",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "breakup": [
+          {
+            "template": "breakup",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "animaout": [
+          {
+            "template": "animaout",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "toprealm": [
+          {
+            "template": "toprealm",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "top": [
+          {
+            "template": "top",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "roushen": [
+          {
+            "template": "roushen",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "meridian": [
+          {
+            "template": "meridian",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "skill_rune": [
+          {
+            "template": "skill_rune",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "skill_rune help": [
+          {
+            "template": "skill_rune help",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "chskill": [
+          {
+            "template": "chskill",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "skill_rune <技能名>": [
+          {
+            "template": "skill_rune {技能名}",
+            "parameters": [
+              {
+                "name": "技能名",
+                "kind": "identifier",
+                "source": "server",
+                "optional": false,
+                "catalogKey": "skills",
+                "query": "skills"
+              }
+            ],
+            "confirm": false
+          }
+        ],
+        "lingshou": [
+          {
+            "template": "lingshou",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "soulring": [
+          {
+            "template": "soulring",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "yihuo": [
+          {
+            "template": "yihuo",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "faxiang": [
+          {
+            "template": "faxiang",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "skgolem": [
+          {
+            "template": "skgolem",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "heal": [
+          {
+            "template": "heal",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "order": [
+          {
+            "template": "order",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "shenguo": [
+          {
+            "template": "shenguo",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "anhei": [
+          {
+            "template": "anhei",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "shengong": [
+          {
+            "template": "shengong",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "godguard": [
+          {
+            "template": "godguard",
+            "parameters": [],
+            "confirm": false
+          }
+        ],
+        "xiuwei": [
+          {
+            "template": "xiuwei",
+            "parameters": [],
+            "confirm": true
+          }
+        ],
+        "bangpai": [
+          {
+            "template": "bangpai",
+            "parameters": [],
+            "confirm": false
+          }
+        ]
+      }
+    },
+    "home-help": {
+      "kind": "sections",
+      "requirePattern": "(?m)^\\s*指令格式\\s*[:：]\\s*dongtian(?:\\s|$)",
+      "headingPattern": "^\\s*([^:：]{1,32})[:：]\\s*$",
+      "titleGroup": 1,
+      "sectionNames": [
+        "洞天帮助",
+        "洞天内可用指令",
+        "洞天内任务功能",
+        "洞天内快捷功能"
+      ],
+      "initialSection": "洞天帮助",
+      "itemParserRef": "raw",
+      "sectionParserRefs": {
+        "洞天帮助": "help-section-0",
+        "洞天内可用指令": "help-section-1",
+        "洞天内任务功能": "help-section-2",
+        "洞天内快捷功能": "help-section-3"
+      }
+    },
+    "kingdom": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "shenguo",
+        "sgshop"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "blockPattern": "^\\s*【神国指令】\\s*$",
+      "numberedSources": {
+        "shenguo train": {
+          "parameter": "编号",
+          "catalogKey": "shenguo npc",
+          "query": "shenguo npc"
+        },
+        "shenguo equip": {
+          "parameter": "编号",
+          "catalogKey": "shenguo npc",
+          "query": "shenguo npc"
+        }
+      }
+    },
+    "kingdom-help": {
+      "kind": "declaredCommands",
+      "rootCommands": [
+        "shenguo",
+        "sgshop"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "blockPattern": "^\\s*指令格式\\s*[:：]\\s*shenguo(?:\\s|$)",
+      "numberedSources": {
+        "shenguo train": {
+          "parameter": "编号",
+          "catalogKey": "shenguo npc",
+          "query": "shenguo npc"
+        },
+        "shenguo equip": {
+          "parameter": "编号",
+          "catalogKey": "shenguo npc",
+          "query": "shenguo npc"
+        }
+      }
+    },
+    "kingdom-roster": {
+      "entryType": "神国神将",
+      "kind": "rows",
+      "requirePattern": "(?s)^\\s*(?:【神国离线收益】[^\\n]*\\n[^\\n]*\\n\\s*)?={8,}\\s*神国神将\\s*={8,}\\s*\\n.*\\n\\s*={8,}\\s*$",
+      "rowPattern": "^\\s*\\[([1-9]\\d{0,8})\\]\\s+(.{1,100}?)\\s+Lv([0-9]{1,9})\\s+(\\S+)\\s*(.*)\\s*$",
+      "rowLikePattern": "^\\s*\\[",
+      "fields": {
+        "id": {
+          "group": 1,
+          "transforms": [
+            "trim"
+          ]
+        },
+        "name": {
+          "group": 2,
+          "transforms": [
+            "trim"
+          ]
+        },
+        "level": {
+          "group": 3,
+          "transforms": [
+            "positiveInt"
+          ]
+        },
+        "status": {
+          "group": 4,
+          "transforms": [
+            "trim"
+          ]
+        },
+        "detail": {
+          "group": 5,
+          "transforms": [
+            "trim"
+          ]
+        }
+      },
+      "identity": {
+        "field": "id",
+        "duplicate": "reject"
+      },
+      "requireAtLeastOne": false,
+      "unmatched": "preserve"
+    },
+    "kingdom-shop": {
+      "kind": "declaredCommands",
+      "catalogMode": "products",
+      "rootCommands": [
+        "sgshop"
+      ],
+      "declarationPattern": "^\\s*(\\S.*?)\\s{2,}(\\S.+)$",
+      "syntaxGroup": 1,
+      "labelGroup": 2,
+      "confirmCommands": [
+        "sgshop buy <编号>",
+        "sgshop buy <编号> <数量>",
+        "sgshop buy <编号> [数量]"
+      ]
+    }
+  },
+  "rules": [
+    {
+      "id": "dongtian",
+      "family": "dongtian",
+      "match": {
+        "exact": [
+          "dongtian"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "home",
+      "presentation": {
+        "kind": "tabs",
+        "title": "洞天福地",
+        "tabs": [
+          {
+            "id": "home-0",
+            "name": "洞天概况",
+            "source": "sections.洞天福地",
+            "kind": "fields",
+            "columns": 1
+          },
+          {
+            "id": "home-1",
+            "name": "副本",
+            "source": "sections.副本",
+            "kind": "fields",
+            "columns": 1
+          },
+          {
+            "id": "home-2",
+            "name": "护卫随从",
+            "source": "sections.护卫随从",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-3",
+            "name": "存档装备检查",
+            "source": "sections.存档装备检查",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-4",
+            "name": "洞天指令",
+            "source": "sections.洞天指令",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-5",
+            "name": "任务功能",
+            "source": "sections.任务功能",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-6",
+            "name": "洪荒宝物专栏",
+            "source": "sections.洪荒宝物专栏",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-7",
+            "name": "法相",
+            "source": "sections.法相",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-8",
+            "name": "法宝",
+            "source": "sections.法宝",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-9",
+            "name": "异火",
+            "source": "sections.异火",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-10",
+            "name": "魂环",
+            "source": "sections.魂环",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-11",
+            "name": "快捷功能",
+            "source": "sections.快捷功能",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-12",
+            "name": "技能符文",
+            "source": "sections.技能符文",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-13",
+            "name": "技能修为",
+            "source": "sections.技能修为",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-14",
+            "name": "帮派系统",
+            "source": "sections.帮派系统",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-15",
+            "name": "公共福利仓库",
+            "source": "sections.公共福利仓库",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-16",
+            "name": "套装镶嵌",
+            "source": "sections.套装镶嵌",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-17",
+            "name": "副本功能",
+            "source": "sections.副本功能",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-18",
+            "name": "神功系统",
+            "source": "sections.神功系统",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-19",
+            "name": "神国系统",
+            "source": "sections.神国系统",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-20",
+            "name": "武学意境",
+            "source": "sections.武学意境",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "home-21",
+            "name": "神将体系",
+            "source": "sections.神将体系",
+            "kind": "buttons",
+            "columns": 1
+          }
+        ],
+        "localOverview": true,
+        "factType": "洞天概况"
+      },
+      "refreshCommand": "dongtian",
+      "actions": []
+    },
+    {
+      "id": "dongtian-help",
+      "family": "dongtian-help",
+      "match": {
+        "exact": [
+          "help dongtian",
+          "dongtian help"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "home-help",
+      "presentation": {
+        "kind": "tabs",
+        "title": "洞天帮助",
+        "tabs": [
+          {
+            "id": "help-0",
+            "name": "洞天帮助",
+            "source": "sections.洞天帮助",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "help-1",
+            "name": "洞天内可用指令",
+            "source": "sections.洞天内可用指令",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "help-2",
+            "name": "洞天内任务功能",
+            "source": "sections.洞天内任务功能",
+            "kind": "buttons",
+            "columns": 1
+          },
+          {
+            "id": "help-3",
+            "name": "洞天内快捷功能",
+            "source": "sections.洞天内快捷功能",
+            "kind": "buttons",
+            "columns": 1
+          }
+        ]
+      },
+      "refreshCommand": "help dongtian",
+      "actions": []
+    },
+    {
+      "id": "kingdom-state",
+      "family": "kingdom-state",
+      "match": {
+        "exact": [
+          "shenguo"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "kingdom",
+      "presentation": {
+        "kind": "buttons",
+        "title": "神国"
+      },
+      "refreshCommand": "shenguo",
+      "actions": [
+        {
+          "id": "refresh-kingdom-roster",
+          "name": "神将名册",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-roster"
+        },
+        {
+          "id": "refresh-kingdom-rank",
+          "name": "神国排行",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-rank"
+        },
+        {
+          "id": "refresh-kingdom-shop",
+          "name": "神国商店",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-shop"
+        },
+        {
+          "id": "refresh-kingdom-help",
+          "name": "神国帮助",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-help"
+        }
+      ]
+    },
+    {
+      "id": "kingdom-help",
+      "family": "kingdom-help",
+      "match": {
+        "exact": [
+          "shenguo help"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "kingdom-help",
+      "presentation": {
+        "kind": "buttons",
+        "title": "神国"
+      },
+      "refreshCommand": "shenguo help",
+      "actions": [
+        {
+          "id": "refresh-kingdom-state",
+          "name": "神国状态",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-state"
+        },
+        {
+          "id": "refresh-kingdom-roster",
+          "name": "神将名册",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-roster"
+        },
+        {
+          "id": "refresh-kingdom-rank",
+          "name": "神国排行",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-rank"
+        },
+        {
+          "id": "refresh-kingdom-shop",
+          "name": "神国商店",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-shop"
+        }
+      ]
+    },
+    {
+      "id": "kingdom-roster",
+      "family": "kingdom-roster",
+      "match": {
+        "exact": [
+          "shenguo npc"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "kingdom-roster",
+      "presentation": {
+        "kind": "list",
+        "title": "神国"
+      },
+      "refreshCommand": "shenguo npc",
+      "actions": [
+        {
+          "id": "refresh-kingdom-state",
+          "name": "神国状态",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-state"
+        },
+        {
+          "id": "refresh-kingdom-rank",
+          "name": "神国排行",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-rank"
+        },
+        {
+          "id": "refresh-kingdom-shop",
+          "name": "神国商店",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-shop"
+        },
+        {
+          "id": "refresh-kingdom-help",
+          "name": "神国帮助",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-help"
+        }
+      ]
+    },
+    {
+      "id": "kingdom-rank",
+      "family": "kingdom-rank",
+      "match": {
+        "exact": [
+          "shenguo rank"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "buttons",
+        "title": "神国"
+      },
+      "refreshCommand": "shenguo rank",
+      "actions": [
+        {
+          "id": "refresh-kingdom-state",
+          "name": "神国状态",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-state"
+        },
+        {
+          "id": "refresh-kingdom-roster",
+          "name": "神将名册",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-roster"
+        },
+        {
+          "id": "refresh-kingdom-shop",
+          "name": "神国商店",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-shop"
+        },
+        {
+          "id": "refresh-kingdom-help",
+          "name": "神国帮助",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-help"
+        }
+      ]
+    },
+    {
+      "id": "kingdom-shop",
+      "family": "kingdom-shop",
+      "match": {
+        "exact": [
+          "sgshop"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "kingdom-shop",
+      "presentation": {
+        "kind": "buttons",
+        "title": "神国商店"
+      },
+      "refreshCommand": "sgshop",
+      "actions": [
+        {
+          "id": "refresh-kingdom-state",
+          "name": "神国状态",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-state"
+        },
+        {
+          "id": "refresh-kingdom-roster",
+          "name": "神将名册",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-roster"
+        },
+        {
+          "id": "refresh-kingdom-rank",
+          "name": "神国排行",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-rank"
+        },
+        {
+          "id": "refresh-kingdom-help",
+          "name": "神国帮助",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-help"
+        }
+      ]
+    },
+    {
+      "id": "dongtian-receipt",
+      "family": "dongtian-receipt",
+      "match": {
+        "template": "dongtian {操作}",
+        "parameters": [
+          {
+            "name": "操作",
+            "kind": "text",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "洞天回执"
+      },
+      "actions": [
+        {
+          "id": "refresh-dongtian",
+          "name": "返回洞天",
+          "kind": "refresh",
+          "target": "family",
+          "family": "dongtian"
+        }
+      ]
+    },
+    {
+      "id": "kingdom-receipt",
+      "family": "kingdom-receipt",
+      "match": {
+        "template": "shenguo {操作}",
+        "parameters": [
+          {
+            "name": "操作",
+            "kind": "text",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "神国回执"
+      },
+      "actions": [
+        {
+          "id": "refresh-kingdom-state",
+          "name": "返回神国",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-state"
+        }
+      ]
+    },
+    {
+      "id": "kingdom-shop-receipt",
+      "family": "kingdom-shop-receipt",
+      "match": {
+        "template": "sgshop {操作}",
+        "parameters": [
+          {
+            "name": "操作",
+            "kind": "text",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "购买回执"
+      },
+      "actions": [
+        {
+          "id": "refresh-kingdom-state",
+          "name": "返回神国",
+          "kind": "refresh",
+          "target": "family",
+          "family": "kingdom-state"
+        }
+      ]
+    }
+  ]
+}

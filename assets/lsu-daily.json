@@ -1,0 +1,76 @@
+{
+  "format": "ng-robot",
+  "version": 1,
+  "robots": [
+    {
+      "id": "lsu-work",
+      "name": "打工赚钱",
+      "description": "到打工地点后启程。收到工钱、完工或钱庄入账回执才计一次，同轮多条回执只计一次。忙碌或战斗时停止。",
+      "start": "work",
+      "loop": "work",
+      "stopOnCombat": true,
+      "stop": "^你现在正忙着呢[。！]|^阿庆嫂不耐烦道：“没看见我这儿正忙着么？”",
+      "steps": [
+        {
+          "id": "work",
+          "label": "等候工钱",
+          "command": "work",
+          "expect": "^(?:老板冷冷地对你说：这是你的工钱。|你辛苦的工作终于结束了，可人也累的半死。|你的钱庄存款增加\\S+两黄金。)$",
+          "settleMs": 500,
+          "delayMs": 500,
+          "timeoutMs": 120000,
+          "next": "work"
+        }
+      ]
+    },
+    {
+      "id": "lsu-bird",
+      "name": "树林打鸟",
+      "description": "选择原包路线，或在树林原地启程。只计算打到的次数，落空后最多再试两次。需要休息、达到上限或进入战斗时停止。",
+      "start": "bird",
+      "loop": "bird",
+      "stopOnCombat": true,
+      "stop": "^你(?:还是先休息一下吧|已经不能通过打鸟|现在正忙着呢)",
+      "steps": [
+        {
+          "id": "bird",
+          "label": "等候结果",
+          "command": "da",
+          "expect": "^(?:你打到一只.+。|你得到了\\S+点潜能。)$",
+          "retry": "^你什么也没打到。$",
+          "retries": 2,
+          "settleMs": 500,
+          "delayMs": 500,
+          "timeoutMs": 30000,
+          "next": "bird"
+        }
+      ]
+    },
+    {
+      "id": "lsu-lian",
+      "name": "自练技能",
+      "description": "先准备好要练习的技能，启程时填写技能代号。收到练习心得才计次，刚练习过时最多再试两次。火候未到、需要调整装备或战斗时停止。",
+      "variables": {"skill": ""},
+      "inputLabels": {"skill": "技能代号"},
+      "start": "practice",
+      "entryCommands": ["dazuo 1000"],
+      "loop": "practice",
+      "stopOnCombat": true,
+      "stop": "^你的.+?火候未到|^你(?:使用的武器不对。|必须先找|现在的气太少了|现在精不足|现在正忙着呢)|^练.*必须空手。",
+      "steps": [
+        {
+          "id": "practice",
+          "label": "等候心得",
+          "command": "lian ${skill}",
+          "expect": "^你试着练习\\S+，似乎有些心得。$",
+          "retry": "^你刚练习过，还是先休息一下吧。$",
+          "retries": 2,
+          "settleMs": 300,
+          "delayMs": 800,
+          "timeoutMs": 30000,
+          "next": "practice"
+        }
+      ]
+    }
+  ]
+}

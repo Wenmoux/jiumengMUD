@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "poses": ["idle", "meditate", "rest", "combat", "practice", "enlighten"],
+  "poseFallbacks": {
+    "practice": "combat",
+    "enlighten": "meditate"
+  },
+  "sects": [
+    {
+      "id": "common",
+      "name": "通用江湖侠客",
+      "primaryHex": "#5FA392",
+      "secondaryHex": "#D6B770",
+      "formation": "taiji",
+      "keywords": []
+    },
+    {
+      "id": "wudang",
+      "name": "武当派",
+      "primaryHex": "#C9D6DF",
+      "secondaryHex": "#D6B770",
+      "formation": "taiji",
+      "keywords": ["武当", "三丰", "太极"]
+    },
+    {
+      "id": "shaolin",
+      "name": "少林派",
+      "primaryHex": "#D8A852",
+      "secondaryHex": "#8D6E48",
+      "formation": "lotus",
+      "keywords": ["少林", "达摩", "罗汉", "般若"]
+    },
+    {
+      "id": "huashan",
+      "name": "华山派",
+      "primaryHex": "#4E9B7D",
+      "secondaryHex": "#E8D08B",
+      "formation": "peakSword",
+      "keywords": ["华山", "紫霞", "独孤", "气宗", "剑宗"]
+    },
+    {
+      "id": "emei",
+      "name": "峨眉派",
+      "primaryHex": "#8CC7DE",
+      "secondaryHex": "#E7F1F6",
+      "formation": "moonPlum",
+      "keywords": ["峨眉", "金顶", "灭绝", "青城峨眉"]
+    },
+    {
+      "id": "gaibang",
+      "name": "丐帮",
+      "primaryHex": "#5E9E62",
+      "secondaryHex": "#C78A47",
+      "formation": "coinWind",
+      "keywords": ["丐帮", "降龙", "打狗", "洪七"]
+    },
+    {
+      "id": "xiaoyao",
+      "name": "逍遥派",
+      "primaryHex": "#44B69F",
+      "secondaryHex": "#8FD3C9",
+      "formation": "starBoard",
+      "keywords": ["逍遥", "灵鹫", "北冥", "珍珑"]
+    },
+    {
+      "id": "tangmen",
+      "name": "唐门",
+      "primaryHex": "#2CB5A0",
+      "secondaryHex": "#61E0A8",
+      "formation": "mechGear",
+      "keywords": ["唐门", "蜀中", "千机", "霹雳堂"]
+    },
+    {
+      "id": "mingjiao",
+      "name": "明教",
+      "primaryHex": "#D9533E",
+      "secondaryHex": "#F0AE4B",
+      "formation": "sacredFlame",
+      "keywords": ["明教", "光明顶", "圣火", "乾坤"]
+    }
+  ]
+}
