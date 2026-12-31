@@ -273,12 +273,13 @@ jobs:
           set -euo pipefail
           windows_sha256=$(sha256sum preview-assets/jiumeng-windows-x64.zip | awk '{print $1}')
           windows_size=$(stat -c '%s' preview-assets/jiumeng-windows-x64.zip)
+          version_name=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | cut -d+ -f1)
           cat > preview-assets/preview.json <<JSON
           {
             "schema": 1,
             "product": "jiumeng",
             "channel": "preview",
-            "version": "2.0.0-preview.${GITHUB_RUN_NUMBER}",
+            "version": "${version_name}-preview.${GITHUB_RUN_NUMBER}",
             "build": ${GITHUB_RUN_NUMBER},
             "commit": "${GITHUB_SHA}",
             "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
