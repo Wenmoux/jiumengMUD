@@ -250,13 +250,15 @@ class MudParser {
     for (final match in expression.allMatches(text)) {
       final row = match.group(0) ?? '';
       final fields = _readFields(compiled, match, row);
+      final data = _ruleData(compiled.rule, fields);
+      if (compiled.rule.replace) data['replace'] = events.isEmpty;
       events.add(
         MudEvent(
           kind: _presentationKind(compiled.rule),
           source: compiled.rule.id,
           text: row,
           fields: fields,
-          data: _ruleData(compiled.rule, fields),
+          data: data,
           receivedAt: receivedAt,
         ),
       );

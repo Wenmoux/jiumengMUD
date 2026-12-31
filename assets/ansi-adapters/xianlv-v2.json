@@ -3411,16 +3411,6 @@
       "id": "status",
       "kind": "status",
       "pattern": "(?m)(?:气血|HP)[:：]\\s*(\\d+)\\s*/\\s*(\\d+)",
-      "fields": {
-        "hp": {
-          "pattern": "(?:气血|HP)[:：]\\s*(\\d+)",
-          "group": 1
-        },
-        "hpMax": {
-          "pattern": "(?:气血|HP)[:：]\\s*\\d+\\s*/\\s*(\\d+)",
-          "group": 1
-        }
-      },
       "caseSensitive": true,
       "metadata": {},
       "replace": false,
@@ -9994,44 +9984,6 @@
       "title": "人物属性",
       "kind": "fields",
       "region": "right",
-      "fields": [
-        {
-          "key": "hp",
-          "label": "气血",
-          "kind": "text",
-          "visible": true
-        },
-        {
-          "key": "hpMax",
-          "label": "气血上限",
-          "kind": "text",
-          "visible": true
-        },
-        {
-          "key": "mp",
-          "label": "内力",
-          "kind": "text",
-          "visible": true
-        },
-        {
-          "key": "mpMax",
-          "label": "内力上限",
-          "kind": "text",
-          "visible": true
-        },
-        {
-          "key": "修为",
-          "label": "修为",
-          "kind": "text",
-          "visible": true
-        },
-        {
-          "key": "道行",
-          "label": "道行",
-          "kind": "text",
-          "visible": true
-        }
-      ],
       "columns": 1,
       "maxItems": 200,
       "visible": true,
@@ -10191,96 +10143,6 @@
           "生活"
         ],
         "includeAll": false,
-        "visible": true
-      }
-    ],
-    "directions": [
-      {
-        "id": "north",
-        "label": "北",
-        "command": "north",
-        "matches": [
-          "north",
-          "北"
-        ],
-        "order": 10,
-        "visible": true
-      },
-      {
-        "id": "up",
-        "label": "上",
-        "command": "up",
-        "matches": [
-          "up",
-          "上"
-        ],
-        "order": 20,
-        "visible": true
-      },
-      {
-        "id": "east",
-        "label": "东",
-        "command": "east",
-        "matches": [
-          "east",
-          "东"
-        ],
-        "order": 30,
-        "visible": true
-      },
-      {
-        "id": "west",
-        "label": "西",
-        "command": "west",
-        "matches": [
-          "west",
-          "西"
-        ],
-        "order": 40,
-        "visible": true
-      },
-      {
-        "id": "south",
-        "label": "南",
-        "command": "south",
-        "matches": [
-          "south",
-          "南"
-        ],
-        "order": 50,
-        "visible": true
-      },
-      {
-        "id": "down",
-        "label": "下",
-        "command": "down",
-        "matches": [
-          "down",
-          "下"
-        ],
-        "order": 60,
-        "visible": true
-      },
-      {
-        "id": "in",
-        "label": "入",
-        "command": "in",
-        "matches": [
-          "in",
-          "入"
-        ],
-        "order": 70,
-        "visible": true
-      },
-      {
-        "id": "out",
-        "label": "出",
-        "command": "out",
-        "matches": [
-          "out",
-          "出"
-        ],
-        "order": 80,
         "visible": true
       }
     ],

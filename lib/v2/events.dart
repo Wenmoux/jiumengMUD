@@ -1,5 +1,6 @@
 import 'dart:collection';
 
+import 'object_actions.dart';
 import 'protocol.dart';
 import 'terminal.dart';
 
@@ -386,9 +387,22 @@ class MudSnapshot {
           target.clear();
           continue;
         }
+        if (event.data['replace'] == true) target.clear();
+        final rawActions = event.data['actions'];
+        final actionDefinitions = rawActions is List
+            ? [
+                for (final raw in rawActions)
+                  if (raw is Map)
+                    Map<String, Object?>.from(
+                      raw.map((key, value) => MapEntry('$key', value)),
+                    ),
+              ]
+            : null;
+        final id = event.fields['id'] ?? event.fields['name'] ?? event.text;
+        final name = event.fields['name'] ?? event.text;
         final item = MudInventoryItem(
-          id: event.fields['id'] ?? event.fields['name'] ?? event.text,
-          name: event.fields['name'] ?? event.text,
+          id: id,
+          name: name,
           count:
               int.tryParse((event.fields['count'] ?? '').replaceAll(',', '')) ??
               1,
@@ -397,14 +411,10 @@ class MudSnapshot {
           fields: UnmodifiableMapView(Map<String, String>.from(event.fields)),
           actions: [
             for (final raw
-                in event.data['actions'] is List
-                    ? event.data['actions'] as List
-                    : const [])
-              if (raw is Map)
-                MudCommand.fromJson(Map<String, dynamic>.from(raw)),
+                in actionDefinitions ?? mudInventoryActions(id, name: name))
+              MudCommand.fromJson(Map<String, dynamic>.from(raw)),
           ],
         );
-        if (event.data['replace'] == true) target.clear();
         target.removeWhere((current) => current.id == item.id);
         target.add(item);
       }

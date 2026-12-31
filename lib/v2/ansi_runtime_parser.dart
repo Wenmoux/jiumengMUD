@@ -12,6 +12,10 @@ import 'terminal.dart';
 class MudAnsiRuntimeParser {
   MudAnsiRuntimeParser([MudServerProfile? profile])
     : _objectActionDefinitions = _readObjectActionDefinitions(profile),
+      _inventoryActionDefinitions = _readActionDefinitions(
+        profile,
+        'inventoryActions',
+      ),
       _vendorPatterns = _readVendorPatterns(profile),
       _personPatterns = _readPatterns(profile, 'personPatterns'),
       _interaction = _AnsiInteractionState(),
@@ -23,12 +27,18 @@ class MudAnsiRuntimeParser {
   final _AnsiInteractionState _interaction;
   final _AnsiEnvironmentState _environment;
   final List<Map<String, Object?>> _objectActionDefinitions;
+  final List<Map<String, Object?>> _inventoryActionDefinitions;
   final List<RegExp> _vendorPatterns;
   final List<RegExp> _personPatterns;
 
   static List<Map<String, Object?>> _readObjectActionDefinitions(
     MudServerProfile? profile,
   ) => mudObjectActionDefinitions(profile?.metadata['objectActions']);
+
+  static List<Map<String, Object?>> _readActionDefinitions(
+    MudServerProfile? profile,
+    String key,
+  ) => mudObjectActionDefinitions(profile?.metadata[key]);
 
   static List<RegExp> _readVendorPatterns(MudServerProfile? profile) {
     return _readPatterns(profile, 'vendorPatterns');
@@ -56,7 +66,12 @@ class MudAnsiRuntimeParser {
     final value = command.trim().toLowerCase();
     _status.begin(value);
     _inventory.begin(value);
-    _interaction.begin(value, _objectActionDefinitions, _vendorPatterns);
+    _interaction.begin(
+      value,
+      _objectActionDefinitions,
+      _inventoryActionDefinitions,
+      _vendorPatterns,
+    );
     _environment.begin(value);
   }
 
@@ -82,6 +97,7 @@ class MudAnsiRuntimeParser {
       final roomOutput = _room.observe(
         line,
         objectActionDefinitions: _objectActionDefinitions,
+        inventoryActionDefinitions: _inventoryActionDefinitions,
         vendor: _isVendorLine(line),
         person: _isPersonLine(line),
       );
@@ -125,34 +141,42 @@ class MudAnsiRuntimeParser {
     }
 
     if (roomEvents.isNotEmpty) {
-      runtime.addAll(roomEvents);
-      configuredEvents = configuredEvents
-          .where((event) => event.kind != MudEventKind.room)
-          .toList(growable: false);
+      if (configuredEvents.any((event) => event.kind == MudEventKind.room)) {
+        runtime.addAll(
+          roomEvents.where(
+            (event) =>
+                event.data['entities'] is List ||
+                event.data['object'] is Map ||
+                event.data['objectHp'] is Map,
+          ),
+        );
+      } else {
+        runtime.addAll(roomEvents);
+      }
     }
     if (statusFields.isNotEmpty) {
-      runtime.add(
-        MudEvent(
-          kind: MudEventKind.status,
-          source: 'ansi-runtime-status',
-          text: text,
-          fields: statusFields,
-          receivedAt: receivedAt,
-        ),
-      );
-      configuredEvents = configuredEvents
-          .where(
-            (event) =>
-                event.kind != MudEventKind.status &&
-                event.kind != MudEventKind.attribute,
-          )
-          .toList(growable: false);
+      if (!configuredEvents.any(
+        (event) =>
+            event.kind == MudEventKind.status ||
+            event.kind == MudEventKind.attribute,
+      )) {
+        runtime.add(
+          MudEvent(
+            kind: MudEventKind.status,
+            source: 'ansi-runtime-status-fallback',
+            text: text,
+            fields: statusFields,
+            receivedAt: receivedAt,
+          ),
+        );
+      }
     }
     if (inventoryEvents.isNotEmpty) {
-      runtime.addAll(inventoryEvents);
-      configuredEvents = configuredEvents
-          .where((event) => event.kind != MudEventKind.inventory)
-          .toList(growable: false);
+      if (!configuredEvents.any(
+        (event) => event.kind == MudEventKind.inventory,
+      )) {
+        runtime.addAll(inventoryEvents);
+      }
     }
     if (chatEvents.isNotEmpty &&
         !configuredEvents.any((event) => event.kind == MudEventKind.chat)) {
@@ -194,6 +218,7 @@ class _AnsiInteractionState {
   String _target = '';
   String _mode = '';
   List<Map<String, Object?>> _objectActions = const [];
+  List<Map<String, Object?>> _inventoryActions = const [];
   List<RegExp> _vendorPatterns = const [];
   final _lines = <String>[];
   final _players = <String, Map<String, String>>{};
@@ -201,12 +226,14 @@ class _AnsiInteractionState {
   void begin(
     String command,
     List<Map<String, Object?>> definitions,
+    List<Map<String, Object?>> inventoryDefinitions,
     List<RegExp> vendorPatterns,
   ) {
     _command = command.trim();
     _target = '';
     _mode = '';
     _objectActions = definitions;
+    _inventoryActions = inventoryDefinitions;
     _vendorPatterns = vendorPatterns;
     _lines.clear();
     _players.clear();
@@ -277,12 +304,21 @@ class _AnsiInteractionState {
         'text': body,
       },
       data: {
-        'actions': mudObjectActions(
-          _target,
-          person: person,
-          vendor: _vendorPatterns.any((pattern) => pattern.hasMatch(body)),
-          definitions: _objectActions.isEmpty ? null : _objectActions,
-        ),
+        'actions': person
+            ? mudObjectActions(
+                _target,
+                person: true,
+                vendor: _vendorPatterns.any(
+                  (pattern) => pattern.hasMatch(body),
+                ),
+                definitions: _objectActions.isEmpty ? null : _objectActions,
+              )
+            : mudInventoryActions(
+                _target,
+                definitions: _inventoryActions.isEmpty
+                    ? null
+                    : _inventoryActions,
+              ),
       },
       receivedAt: receivedAt,
     );
@@ -308,6 +344,7 @@ class _AnsiInteractionState {
     _target = '';
     _mode = '';
     _objectActions = const [];
+    _inventoryActions = const [];
     _vendorPatterns = const [];
     _lines.clear();
     _players.clear();
@@ -479,6 +516,7 @@ class _AnsiRoomState {
   _AnsiRoomOutput? observe(
     String raw, {
     List<Map<String, Object?>> objectActionDefinitions = const [],
+    List<Map<String, Object?>> inventoryActionDefinitions = const [],
     bool vendor = false,
     bool person = false,
   }) {
@@ -541,18 +579,27 @@ class _AnsiRoomState {
         occurrences[baseId] = occurrence;
         final id = occurrence == 1 ? baseId : '$baseId $occurrence';
         final isPerson = match.group(3) != null || vendor || person;
+        final entityActions = isPerson
+            ? mudObjectActions(
+                id,
+                person: true,
+                vendor: vendor,
+                definitions: objectActionDefinitions.isEmpty
+                    ? null
+                    : objectActionDefinitions,
+              )
+            : mudInventoryActions(
+                id,
+                name: match.group(1)!.trim(),
+                definitions: inventoryActionDefinitions.isEmpty
+                    ? null
+                    : inventoryActionDefinitions,
+              );
         final entity = <String, Object?>{
           'id': id,
           'name': match.group(1)!.trim(),
           'kind': isPerson ? '人物' : '物件',
-          'actions': mudObjectActions(
-            id,
-            person: isPerson,
-            vendor: vendor,
-            definitions: objectActionDefinitions.isEmpty
-                ? null
-                : objectActionDefinitions,
-          ),
+          'actions': entityActions,
         };
         entities.add(entity);
         return _AnsiRoomOutput(
@@ -715,24 +762,7 @@ class _AnsiInventoryState {
       fields: {'id': id, 'name': name, 'count': '$count', 'category': '随身物品'},
       data: {
         'replace': !emittedItem,
-        'actions': [
-          for (final item in const [
-            ('查看', 'look'),
-            ('装备', 'wear'),
-            ('持握', 'wield'),
-            ('使用', 'use'),
-            ('吃', 'eat'),
-            ('喝', 'drink'),
-            ('脱下', 'remove'),
-            ('收起', 'unwield'),
-            ('丢弃', 'drop'),
-          ])
-            {
-              'id': '${item.$2}_$id',
-              'label': item.$1,
-              'command': '${item.$2} $id',
-            },
-        ],
+        'actions': mudInventoryActions(id, name: name),
       },
     );
     emittedItem = true;

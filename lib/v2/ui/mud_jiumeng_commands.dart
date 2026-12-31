@@ -516,6 +516,20 @@ class _NativeMiniMap extends StatelessWidget {
     );
   }
 
+  bool _usesServerExit(MudDirectionDefinition direction) {
+    return mudGenericDirections.any(
+      (base) =>
+          base.id == direction.id &&
+          base.command == direction.command &&
+          base.matches.length == direction.matches.length &&
+          base.matches.every(direction.matches.contains),
+    );
+  }
+
+  String _directionCommand(MudDirectionDefinition direction, String exit) {
+    return _usesServerExit(direction) ? exit : direction.command;
+  }
+
   @override
   Widget build(BuildContext context) {
     final exits = room?.exits ?? const <String>[];
@@ -529,7 +543,8 @@ class _NativeMiniMap extends StatelessWidget {
             direction.id.toLowerCase() == 'in' ||
             direction.id.toLowerCase() == 'out')
           for (final exit in exits)
-            if (direction.matchesExit(exit)) (direction.label, exit),
+            if (direction.matchesExit(exit))
+              (direction.label, _directionCommand(direction, exit)),
     ];
     final fixedAliases = {
       for (final slot in compassSlots) ...slot.$3,
@@ -544,7 +559,7 @@ class _NativeMiniMap extends StatelessWidget {
         ].any((item) => fixedAliases.contains(item.trim().toLowerCase())))
           for (final exit in exits)
             if (direction.matchesExit(exit))
-              (direction.label, direction.command),
+              (direction.label, _directionCommand(direction, exit)),
     ];
 
     final body = Padding(
@@ -731,11 +746,11 @@ class _NativeMiniMap extends StatelessWidget {
       );
     }
 
-    final configured = _directionForExit(
-      directions,
-      _matchExit(exits, slot.$3) ?? '',
-    );
-    final command = configured?.command;
+    final matchedExit = _matchExit(exits, slot.$3);
+    final configured = _directionForExit(directions, matchedExit ?? '');
+    final command = configured == null || matchedExit == null
+        ? configured?.command
+        : _directionCommand(configured, matchedExit);
     return _NativeMapCell(
       label: configured?.label ?? '·',
       tooltip: command == null

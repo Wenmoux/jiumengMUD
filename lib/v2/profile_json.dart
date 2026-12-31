@@ -65,18 +65,19 @@ Map<String, Object?> _encodePanel(MudPanelDefinition panel) => {
   'title': panel.title,
   'kind': panel.kind,
   'region': panel.region,
-  'fields': [
-    for (final field in panel.fields)
-      {
-        'key': field.key,
-        'label': field.label,
-        if (field.format != null) 'format': field.format,
-        if (field.maxKey != null) 'maxKey': field.maxKey,
-        'kind': field.kind,
-        if (field.color != null) 'color': field.color,
-        'visible': field.visible,
-      },
-  ],
+  if (panel.fields.isNotEmpty)
+    'fields': [
+      for (final field in panel.fields)
+        {
+          'key': field.key,
+          'label': field.label,
+          if (field.format != null) 'format': field.format,
+          if (field.maxKey != null) 'maxKey': field.maxKey,
+          'kind': field.kind,
+          if (field.color != null) 'color': field.color,
+          'visible': field.visible,
+        },
+    ],
   'columns': panel.columns,
   'maxItems': panel.maxItems,
   'visible': panel.visible,
@@ -135,19 +136,20 @@ Map<String, Object?> _encodeWorkbench(MudWorkbenchDefinition workbench) => {
         'visible': channel.visible,
       },
   ],
-  'directions': [
-    for (final direction in workbench.directions)
-      {
-        'id': direction.id,
-        'label': direction.label,
-        'command': direction.command,
-        'matches': direction.matches,
-        'order': direction.order,
-        if (direction.dx != null) 'dx': direction.dx,
-        if (direction.dy != null) 'dy': direction.dy,
-        'visible': direction.visible,
-      },
-  ],
+  if (workbench.directions.isNotEmpty)
+    'directions': [
+      for (final direction in workbench.directions)
+        {
+          'id': direction.id,
+          'label': direction.label,
+          'command': direction.command,
+          'matches': direction.matches,
+          'order': direction.order,
+          if (direction.dx != null) 'dx': direction.dx,
+          if (direction.dy != null) 'dy': direction.dy,
+          'visible': direction.visible,
+        },
+    ],
   'statusPanelId': workbench.statusPanelId,
   'playerNameKey': workbench.playerNameKey,
   'playerLevelKey': workbench.playerLevelKey,

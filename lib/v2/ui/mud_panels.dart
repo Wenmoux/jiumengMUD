@@ -258,35 +258,68 @@ class _InventoryViewState extends State<_InventoryView> {
 
   Future<void> _executeItemAction(
     MudInventoryItem item,
-    String label,
-    String cmd,
-    bool danger,
+    MudCommand action,
   ) async {
-    if (danger) {
+    if (action.confirm) {
       final ok = await showMudConfirmDialog(
         context,
         palette: widget.palette,
-        title: '确认$label物品',
-        message: '确定要对「${item.name}」执行：$cmd？此操作可能不可恢复。',
-        confirmLabel: '确认$label',
+        title: '确认${action.label}物品',
+        message: '确定要对「${item.name}」执行：${action.command}？此操作可能不可恢复。',
+        confirmLabel: '确认${action.label}',
         danger: true,
       );
       if (!ok || !mounted) return;
     }
-    widget.onCommand?.call(cmd);
+    if (action.opensInteraction) {
+      final commands = await showMudCommandInteractionDialog(
+        context,
+        palette: widget.palette,
+        command: action,
+        snapshot: widget.snapshot,
+      );
+      for (final command in commands) {
+        if (command.command.trim().isNotEmpty) {
+          widget.onCommand?.call(command.command);
+        }
+      }
+    } else {
+      widget.onCommand?.call(action.command);
+    }
     if (mounted) setState(() => _selectedItem = null);
   }
 
   Widget _buildInlineItemDetail(MudInventoryItem item) {
     final palette = widget.palette;
-    final actions = <(String label, String cmd, bool danger)>[
-      ('查看属性', 'look ${item.id}', false),
-      ('使用', 'use ${item.id}', false),
-      ('装备', 'wear ${item.id}', false),
-      ('发送 / 给予', 'give ${item.id}', false),
-      ('分解', 'salvage ${item.id}', true),
-      ('丢弃', 'drop ${item.id}', true),
+    final configuredActions = [
+      for (final action in item.actions)
+        if (action.visible && action.command.trim().isNotEmpty) action,
     ];
+    final actions = configuredActions.isEmpty
+        ? <MudCommand>[
+            MudCommand(
+              id: 'look_${item.id}',
+              label: '查看',
+              command: 'look ${item.id}',
+            ),
+            MudCommand(
+              id: 'use_${item.id}',
+              label: '使用',
+              command: 'use ${item.id}',
+            ),
+            MudCommand(
+              id: 'wear_${item.id}',
+              label: '装备',
+              command: 'wear ${item.id}',
+            ),
+            MudCommand(
+              id: 'drop_${item.id}',
+              label: '丢弃',
+              command: 'drop ${item.id}',
+              confirm: true,
+            ),
+          ]
+        : configuredActions;
     return Positioned.fill(
       child: Stack(
         children: [
@@ -408,12 +441,12 @@ class _InventoryViewState extends State<_InventoryView> {
                                 for (final act in actions)
                                   OutlinedButton(
                                     style: OutlinedButton.styleFrom(
-                                      foregroundColor: act.$3
+                                      foregroundColor: act.confirm
                                           ? palette.danger
                                           : palette.ink,
                                       backgroundColor: palette.terminal,
                                       side: BorderSide(
-                                        color: act.$3
+                                        color: act.confirm
                                             ? palette.danger
                                             : palette.line,
                                       ),
@@ -422,14 +455,10 @@ class _InventoryViewState extends State<_InventoryView> {
                                         horizontal: 10,
                                       ),
                                     ),
-                                    onPressed: () => _executeItemAction(
-                                      item,
-                                      act.$1,
-                                      act.$2,
-                                      act.$3,
-                                    ),
+                                    onPressed: () =>
+                                        _executeItemAction(item, act),
                                     child: Text(
-                                      act.$1,
+                                      act.label,
                                       style: const TextStyle(fontSize: 11.5),
                                     ),
                                   ),

@@ -603,6 +603,13 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
               if (direction.dx != null) 'dx': direction.dx,
               if (direction.dy != null) 'dy': direction.dy,
               'visible': direction.visible,
+              'frameworkDefault': mudGenericDirections.any(
+                (base) =>
+                    base.id == direction.id &&
+                    base.command == direction.command &&
+                    base.matches.length == direction.matches.length &&
+                    base.matches.every(direction.matches.contains),
+              ),
             },
         ],
       },
@@ -890,19 +897,19 @@ function renderCompass(room){
         const item=placed.find(value=>value.pos[0]===col&&value.pos[1]===row);
         const d=item&&item.d;
         const exit=d&&exits.find(e=>directionForExit([d],e));
-        const cell=createDirectionButton(d&&exit?d:null,exit);
+        const cell=createDirectionButton(d&&exit?{...d,command:d.frameworkDefault?exit:d.command}:null,exit);
         compassEl.appendChild(cell);continue;
       }
       compassEl.appendChild(b);
     }
     for(const d of directions.filter(item=>!placed.some(value=>value.d===item))){
       const exit=exits.find(e=>directionForExit([d],e));
-      if(exit)compassEl.appendChild(createDirectionButton(d,exit));
+      if(exit)compassEl.appendChild(createDirectionButton({...d,command:d.frameworkDefault?exit:d.command},exit));
     }
     return;
   }
   const center=document.createElement('button');center.className='center-cell';center.textContent=room.name||'当前';center.onclick=()=>send((uiProfile.workbench||{}).commands?.look||'look');compassEl.appendChild(center);
-  for(const d of directions){const exit=exits.find(e=>directionForExit([d],e));if(exit)compassEl.appendChild(createDirectionButton(d,exit));}
+  for(const d of directions){const exit=exits.find(e=>directionForExit([d],e));if(exit)compassEl.appendChild(createDirectionButton({...d,command:d.frameworkDefault?exit:d.command},exit));}
 }
 function renderStats(attributes){
   const panelId=(uiProfile.workbench||{}).statusPanelId||'status';
