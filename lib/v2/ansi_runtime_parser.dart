@@ -13,6 +13,7 @@ class MudAnsiRuntimeParser {
   MudAnsiRuntimeParser([MudServerProfile? profile])
     : _objectActionDefinitions = _readObjectActionDefinitions(profile),
       _vendorPatterns = _readVendorPatterns(profile),
+      _personPatterns = _readPatterns(profile, 'personPatterns'),
       _interaction = _AnsiInteractionState(),
       _environment = _AnsiEnvironmentState();
 
@@ -23,13 +24,18 @@ class MudAnsiRuntimeParser {
   final _AnsiEnvironmentState _environment;
   final List<Map<String, Object?>> _objectActionDefinitions;
   final List<RegExp> _vendorPatterns;
+  final List<RegExp> _personPatterns;
 
   static List<Map<String, Object?>> _readObjectActionDefinitions(
     MudServerProfile? profile,
   ) => mudObjectActionDefinitions(profile?.metadata['objectActions']);
 
   static List<RegExp> _readVendorPatterns(MudServerProfile? profile) {
-    final raw = profile?.metadata['vendorPatterns'];
+    return _readPatterns(profile, 'vendorPatterns');
+  }
+
+  static List<RegExp> _readPatterns(MudServerProfile? profile, String key) {
+    final raw = profile?.metadata[key];
     final values = raw is List
         ? raw
         : raw is String
@@ -77,6 +83,7 @@ class MudAnsiRuntimeParser {
         line,
         objectActionDefinitions: _objectActionDefinitions,
         vendor: _isVendorLine(line),
+        person: _isPersonLine(line),
       );
       if (roomOutput != null) {
         roomEvents.add(
@@ -172,6 +179,9 @@ class MudAnsiRuntimeParser {
 
   bool _isVendorLine(String line) =>
       _vendorPatterns.any((pattern) => pattern.hasMatch(line));
+
+  bool _isPersonLine(String line) =>
+      _personPatterns.any((pattern) => pattern.hasMatch(line));
 }
 
 class _AnsiInteractionState {
@@ -470,6 +480,7 @@ class _AnsiRoomState {
     String raw, {
     List<Map<String, Object?>> objectActionDefinitions = const [],
     bool vendor = false,
+    bool person = false,
   }) {
     final isPrompt = raw.trim() == '>';
     final line = raw.replaceFirst(RegExp(r'^>\s*'), '').trim();
@@ -529,7 +540,7 @@ class _AnsiRoomState {
         final occurrence = (occurrences[baseId] ?? 0) + 1;
         occurrences[baseId] = occurrence;
         final id = occurrence == 1 ? baseId : '$baseId $occurrence';
-        final isPerson = match.group(3) != null || vendor;
+        final isPerson = match.group(3) != null || vendor || person;
         final entity = <String, Object?>{
           'id': id,
           'name': match.group(1)!.trim(),
