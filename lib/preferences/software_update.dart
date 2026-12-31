@@ -1,4 +1,4 @@
-// [INPUT]: GitHub Releases 或自定义 HTTPS 清单、客户端版本、原生构建号及包摘要。
+// [INPUT]: HTTPS 发布清单、原生构建号、包摘要与 Windows 系统 PowerShell 模块。
 // [OUTPUT]: 分渠道检查、流式下载、完整性校验及 Windows ZIP 重启更新与便携 EXE 替换。
 // [POS]: 只在用户操作时联网，更新信任来源单独保存在本机。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -266,7 +266,7 @@ class SoftwareUpdate {
       await writeVerified(verified.openRead(), zip);
       final result = await Process.run(_powershell, [
         ..._shellOptions,
-        _extractZip,
+        _systemModules + _extractZip,
       ], environment: environment);
       if (result.exitCode != 0) {
         throw StateError('ZIP 路径、解压大小、运行文件或版本校验失败 (${result.exitCode})');
@@ -276,7 +276,7 @@ class SoftwareUpdate {
       // 进程持有更新锁并取得父进程句柄后，才允许调用方退出客户端。
       final worker = await Process.start(
         _powershell,
-        [..._shellOptions, _applyZip],
+        [..._shellOptions, _systemModules + _applyZip],
         mode: ProcessStartMode.detachedWithStdio,
         workingDirectory: target.parent.path,
         environment: environment,
@@ -327,11 +327,14 @@ String get _powershell {
 }
 
 const _shellOptions = ['-NoProfile', '-NonInteractive', '-Command'];
+// 从 PowerShell 7 启动时，系统 PowerShell 不能加载继承的同名二进制模块。
+const _systemModules = r'''$env:PSModulePath = Join-Path $PSHOME 'Modules'
+''';
 
 Future<void> _verifyPublisher(File next, File target) async {
   final result = await Process.run(
     _powershell,
-    [..._shellOptions, _publisherCheck],
+    [..._shellOptions, _systemModules + _publisherCheck],
     environment: {
       'JIUMENG_NEXT_EXE': next.path,
       'JIUMENG_OLD_EXE': target.path,

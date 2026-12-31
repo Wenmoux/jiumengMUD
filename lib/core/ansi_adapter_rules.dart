@@ -1,5 +1,5 @@
 // [INPUT]: ANSI 适配包 JSON、Telnet 档案表、既有菜单、参数与有界正则契约。
-// [OUTPUT]: 可选连接预设、声明端点匹配、频道归属、适配菜单、结束串和命令路由。
+// [OUTPUT]: 连接预设、首选档案、端点匹配、频道、菜单、结束串与命令路由。
 // [POS]: ANSI 规则编译入口；不读取线路、不保存配置、不执行游戏命令。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -260,6 +260,11 @@ class AnsiAdapterPackage {
   String? get recordEnd => json['recordEnd'] as String?;
   String? get recordEndText => recordEnd?.replaceAll(_recordEndSgr, '');
   List<String> get profiles => List<String>.from(json['scope']['profiles']);
+  String get preferredProfile =>
+      json['scope']['preferredProfile'] as String? ??
+      (profiles.contains(AnsiProfile.generic.name)
+          ? AnsiProfile.generic.name
+          : profiles.first);
 
   bool declaresEndpoint(String host, int port) {
     final preset = connection;
@@ -360,6 +365,7 @@ class AnsiAdapterPackage {
       'scope',
       'connection',
       'menus',
+      'commandGroups',
       'parsers',
       'rules',
       'recordEnd',
@@ -424,7 +430,11 @@ class AnsiAdapterPackage {
         }
       }
     }
-    final scope = adapterObject(p['scope'], {'mode', 'profiles'}, 'scope');
+    final scope = adapterObject(p['scope'], {
+      'mode',
+      'profiles',
+      'preferredProfile',
+    }, 'scope');
     if (scope['mode'] != 'ansi') throw const FormatException('适配包只支持 ANSI');
     final profiles = adapterList(
       scope['profiles'],
@@ -436,6 +446,16 @@ class AnsiAdapterPackage {
     }
     for (final profile in profiles) {
       _choice(profile, AnsiProfile.textAdapterIds, 'profile');
+    }
+    if (scope.containsKey('preferredProfile') &&
+        !profiles.contains(scope['preferredProfile'])) {
+      throw const FormatException('首选档案必须列在 scope.profiles 中');
+    }
+    if (p.containsKey('commandGroups')) {
+      if (p.containsKey('menus')) {
+        throw const FormatException('commandGroups 与 menus 只需填写一个');
+      }
+      p['menus'] = p.remove('commandGroups');
     }
     final menus = AnsiCommandGroup.parse(p['menus']);
     _checkMenus(p['menus'] as List, menus);

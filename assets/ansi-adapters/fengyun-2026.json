@@ -2,11 +2,12 @@
   "format": "jiumeng-ansi-adapter",
   "schemaVersion": 1,
   "id": "fengyun-2026",
-  "version": 2,
+  "version": 3,
   "name": "风云2026 ANSI 用户规则",
   "engineVersion": 1,
   "scope": {
     "mode": "ansi",
+    "preferredProfile": "fengyun",
     "profiles": [
       "generic",
       "fengyun"
@@ -138,8 +139,23 @@
     }
   ],
   "parsers": {
-    "raw": {
-      "kind": "raw"
+    "equipment": {
+      "kind": "rows",
+      "requirePattern": "(?:装备|穿戴|穿着|拿着|持握|握着|[√✓✔☑])",
+      "emptyPattern": "^\\s*你(?:目前)?没有(?:穿戴|装备|持握)(?:任何)?(?:装备|物品|武器)?[。！!]?\\s*$",
+      "rowPattern": "(?i)^\\s*(?:[【〖]([^】〗]{1,12})[】〗]|([^：:┃│（）()]{1,12})[：:])?\\s*([^()（）\\r\\n]{1,100}?)\\s*[（(]([a-z][a-z0-9 _-]{0,79})[）)]((?:\\s*[（(][^()（）\\r\\n]{0,40}[）)]){0,4})\\s*$",
+      "splitCellsPattern": "[┃║│｜|丨]",
+      "fields": {
+        "type": {"group": 1, "transforms": ["trim"]},
+        "status": {"group": 2, "transforms": ["trim"]},
+        "name": {"group": 3, "transforms": ["trim"]},
+        "id": {"group": 4, "transforms": ["trim", "collapseSpaces", "lowerAscii"]},
+        "detail": {"group": 5, "transforms": ["trim"]}
+      },
+      "identity": {"field": "id", "duplicate": "occurrenceSuffix"},
+      "quantityPrefix": true,
+      "requireAtLeastOne": true,
+      "unmatched": "preserve"
     },
     "status": {
       "kind": "fields",
@@ -260,8 +276,8 @@
     },
     "inventory": {
       "kind": "rows",
-      "requirePattern": "(?:背包|行囊|物品|你身上带|你身上有|你目前携带|你携带|你目前身上|你身上穿着|你手里拿着)",
-      "emptyPattern": "(?m)^\\s*(?:你身上没有任何东西|目前你身上没有任何东西|背包为空|行囊为空)\\s*[。.!！]?\\s*$",
+      "requirePattern": "(?:背包|行囊|物品|你身上带|你身上有|你目前携带|你携带|你目前身上|你身上穿着|你[左右]手拿着|你手里拿着|^\\s*[√✓✔☑])",
+      "emptyPattern": "(?m)^\\s*(?:(?:目前)?你身上没有(?:携带)?任何东西|背包为空|行囊为空)\\s*[。.!！]?\\s*$",
       "failurePattern": "没有这个指令|未知命令|未知指令",
       "rowPattern": "(?i)^\\s*(?:[0-9]+[.、)]\\s*)?([^()（）\\r\\n]{1,100}?)\\s*[（(]([a-z][a-z0-9 _-]{0,79})[）)](?:\\s*[（(][^()（）\\r\\n]{0,40}[）)]){0,4}(?:\\s*[×x]\\s*([1-9]\\d{0,8}))?\\s*$",
       "rowLikePattern": "[（(][A-Za-z]",
@@ -294,7 +310,8 @@
       "regions": [
         {
           "name": "bag",
-          "startPattern": "^\\s*(?:背包|行囊|物品|你身上带|你身上有|你目前携带|你携带|你目前身上)[^\\r\\n]*$"
+          "startPattern": "^\\s*(?:(?:背包|行囊|物品|你身上带|你身上有|你目前携带|你携带|你目前身上)[^\\r\\n]*|([√✓✔☑].*))$",
+          "contentGroup": 1
         },
         {
           "name": "worn",
@@ -302,7 +319,7 @@
         },
         {
           "name": "held",
-          "startPattern": "(?m)^\\s*(?:你手里拿着|你双手握着|持握)[：:]?\\s*(.*)$",
+          "startPattern": "(?m)^\\s*(?:你手里拿着|你[左右]手拿着|你双手握着|持握)[：:]?\\s*(.*)$",
           "contentGroup": 1
         }
       ],
@@ -351,6 +368,7 @@
       "presentation": {
         "kind": "inventory",
         "title": "玩家背包",
+        "entryAction": "look",
         "columns": 2
       },
       "actions": [
@@ -438,14 +456,24 @@
       },
       "mode": "panel",
       "completion": "prompt",
-      "parserRef": "raw",
+      "parserRef": "equipment",
       "refreshCommand": "equip",
       "presentation": {
-        "kind": "text",
+        "kind": "list",
+        "entryAction": "inspect",
         "title": "我的装备",
         "columns": 1
       },
-      "actions": []
+      "actions": [
+        {
+          "id": "inspect",
+          "name": "查看",
+          "kind": "query",
+          "placement": "entry",
+          "commandTemplate": "look {target}",
+          "bindings": {"target": {"from": "entry.target"}}
+        }
+      ]
     },
     {
       "id": "skills",

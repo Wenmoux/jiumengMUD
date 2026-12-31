@@ -4,6 +4,15 @@
   "id": "ydzs-ansi",
   "version": 2,
   "name": "一代宗师文字适配",
+  "connection": {
+    "name": "一代宗师",
+    "host": "115.29.226.27",
+    "port": 5555,
+    "protocol": "ansi",
+    "encoding": "utf8",
+    "lineEnding": "\r\n",
+    "autoLogin": false
+  },
   "room": {"refreshAfterMove": true},
   "engineVersion": 1,
   "scope": {

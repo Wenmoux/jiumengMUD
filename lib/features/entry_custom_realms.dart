@@ -6,17 +6,6 @@
 part of 'entry.dart';
 
 extension _CustomRealmSelection on _EntryState {
-  String _importProfile(AnsiAdapterPackage adapter) {
-    final profiles = adapter.profiles;
-    if (adapter.declaresEndpoint(fengyunHost, fengyunPort) &&
-        profiles.contains(AnsiProfile.fengyun.name)) {
-      return AnsiProfile.fengyun.name;
-    }
-    return profiles.contains(AnsiProfile.generic.name)
-        ? AnsiProfile.generic.name
-        : profiles.first;
-  }
-
   Future<void> _importRealmAdapter() async {
     if (!enabled || !customProfilesReady || editingCustomKey != null) return;
     FocusManager.instance.primaryFocus?.unfocus();
@@ -48,7 +37,7 @@ extension _CustomRealmSelection on _EntryState {
           'encoding': preset?.encoding ?? AnsiEncoding.auto.name,
           'lineEnding': preset?.lineEnding,
           'autoLogin': preset?.autoLogin ?? true,
-          'profile': _importProfile(adapter),
+          'profile': adapter.preferredProfile,
           'remember': rememberCustom,
         });
         pendingRealmAdapter = (adapter: adapter, source: source);

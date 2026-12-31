@@ -22,9 +22,9 @@
 | 字段 | 用法 |
 | --- | --- |
 | `connection` | 填写 `name`、`host`、`port`、`protocol`、`encoding`、`lineEnding` 和 `autoLogin`。文字包使用 `ansi`，编码可选 `auto`、`utf8`、`gbk`、`latin1`。 |
-| `scope.profiles` | 通用文字服使用 `["generic"]`。随包规则优先按完整端点匹配，再按专用档案匹配。 |
+| `scope.profiles` | 通用文字服使用 `["generic"]`。随包规则优先按主机和端口匹配。可用 `scope.preferredProfile` 指定导入时的档案，值必须在列表中。 |
 | `login`、`connectCommands` | `accountPrompt` 和 `passwordPrompt` 匹配完整提示行。确认入境后依次执行单行指令，例如 `["hp"]`。账号口令在登录页填写。 |
-| `menus` | 每组配置 `id`、`name`、`commands`。子列表设 `listOnly: true`，父按钮用 `_ansi_group 子列表ID` 打开。 |
+| `menus` 或 `commandGroups` | 二者任选其一。每组配置 `id`、`name`、`commands`。子列表设 `listOnly: true`，父按钮用 `_ansi_group 子列表ID` 打开。 |
 | `channels`、`chatChannels` | 频道标签映射到 `player`、`system`、`rumor`、`activity` 或 `log`。自定义行可用 `{"pattern":"^密语：.+$","category":"player"}`。 |
 | `room` | `headingPattern` 和 `exitPattern` 的第一组分别捕获房名与出口正文。`refreshAfterMove` 控制移动后是否补发观察。 |
 | `roomEntities` | 数组项指定 `kind` 为 `person` 或 `object`。`pattern` 前两组捕获名称和目标 ID，如 `^人：([^/]+)/([a-z ]+)$`。 |
@@ -36,15 +36,79 @@
 | `panels.unmatched` | 设为 `text` 时未匹配的查询显示原文。设为 `builtin` 时启用通用查询识别。终端使用行内输入和操作栏。 |
 | `gpsWorldKey`、`metadata` | 世界编号须与导入地图一致。元数据对象可存放作者和适用范围。 |
 
+### 从一个按钮打开物品详情
+
+在 `menus[].commands` 放入 `{"name":"玩家背包","command":"i"}`。在 `rules` 中用 `match.exact` 选中 `i`，使用 `mode: panel` 和 `completion: prompt`。指定 `parserRef` 引用 `parsers` 中的行解析器。解析器将名称和编号写入 `name`、`id`。配置 `presentation.kind` 为 `inventory`，`entryAction` 为 `look`。在这条规则的 `actions` 中加入以下动作。
+
+```json
+{
+  "id": "look",
+  "name": "查看",
+  "kind": "query",
+  "placement": "entry",
+  "commandTemplate": "look {target}",
+  "bindings": {"target": {"from": "entry.target"}}
+}
+```
+
+点击背包条目时，客户端把目标编号填入模板。人物查看走内置解析器。物品详情可挂载 `attachment: {"provider":"inspection","slot":"item"}`，使用 `raw` 解析器保留回包。按钮可通过 `when` 检查来源和目标。终端样式在原文下方展示可用操作。
+
 ## 自动化和插件
 
 - Lua 支持命令发送、日志、变量、触发器、别名、定时器、GPS、人物、属性、背包和会话状态。
 - JavaScript 支持导入、启停、命令发送、命令拦截、触发器、别名、定时器、事件、变量、日志和多账号隔离。
 - 在「机枢 → 触发器与机器人」导入脚本，编辑参数、查看日志、启停插件。[插件示例](examples/plugins/) 可按需下载。
 
+### Lua
+
+导入单个 `.lua` 文件，或把入口模块和依赖一起放进 ZIP。每个插件拥有自己的模块和文件。把可编辑参数放在 `local CFG` 表中，每行一个字符串、数字或布尔值。参数页保存时保留行尾注释。
+
+```lua
+local CFG = {
+  DELAY_MS = 800, -- 提示延迟，毫秒
+}
+
+Alias("where", "^where$", function()
+  Note(Room.name .. " · " .. tostring(GPS.Current() or "未定位"))
+end)
+
+Trigger("health", "气血：%s*(%d+)", function(line, captures)
+  Set("last_hp", captures[1])
+  DoAfter("report", CFG.DELAY_MS, function()
+    Echo("气血 " .. Get("last_hp", "未知"))
+  end)
+end)
+```
+
+- `Trigger` 和 `Alias` 使用 Lua 模式。回调接收可见行、捕获表和原文。第 0 项为匹配全文，分组从 1 开始。别名默认拦截，返回 1 放行。
+- `OnReceive(visible, raw)` 接收行，`OnSend(command)` 返回 0 拦截。用 `Send("look")` 发令，`Note` 或 `Echo` 写日志。
+- `Get`、`Set`、`Delete` 操作变量。也可使用 `GetVariable` 和 `SetVariable`。`Timer(name, ms, callback, count)` 按次数执行，0 表示持续。用 `Stop(name)` 撤销同名触发器、别名和定时器。
+- `Room.people`、`Room.items`、`Room.exits` 是当前场景列表。`Person.name`、`Attributes["气血"]`、`Inventory[1]` 和 `Session.canSend` 分别读取姓名、属性、背包首项和发令状态。缺少数据时检查空值。
+
+### JavaScript
+
+将下面的内容保存为 UTF-8 编码的 `.js` 文件，导入并启动后输入 `inspect tree`。脚本通过当前会话发出 `look tree`。
+
+```js
+(function () {
+  my.vars.count = 0;
+  sys.alias("inspect", function (args) {
+    if (args[0]) sys.send("look " + args[0]);
+  });
+  sys.action("arrival", /抵达 (.+)/, function (match) {
+    my.vars.count += 1;
+    sys.note(match[1] + " · " + my.vars.count);
+  });
+})
+```
+
+`sys.action` 第四个参数传 `true` 可匹配含颜色码的原文。`sys.onReceive(id, fn)`、`sys.onSend(id, fn)` 和 `sys.onGmcp(id, fn)` 监听事件。`sys.delay(seconds, fn)` 执行一次，`sys.tick(seconds, fn)` 周期执行。用返回的编号调用 `sys.undelay(id)` 或 `sys.untick(id)`。停用脚本会清理计时器。
+
 ## GPS
 
 支持地图导入、世界编号、房间定位、移动更新、导航、地图持久化和多账号隔离。用户地图不会打包进产品资源。终端右侧小地图复用工作台的 GPS 状态。
+
+在 GPS 面板导入地图后，用 `GPS.ready` 和 `GPS.worldKey` 核对地图。定位后 `GPS.Current()` 返回房间编号。`GPS.Go("地点编号或名称")` 开始导航，`GPS.IsNavigating()` 查询状态，`GPS.Stop()` 停止。房间标注使用 `GPS.GetRoomData(id, key)` 和 `GPS.SetRoomData(id, key, value)`。标准方向和房间出口来自会话，移动按钮可在导入地图前使用。
 
 ## 远程网页端
 

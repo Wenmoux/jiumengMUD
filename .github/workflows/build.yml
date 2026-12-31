@@ -247,11 +247,22 @@ jobs:
             echo "configured=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Explain Android build skip
+      - name: Read a locally signed package for this build
         if: steps.signing.outputs.configured != 'true'
+        id: local_apk
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ needs.analyze.outputs.build }}
         run: |
-          echo "Android Release skipped because the existing signing key was not injected."
-          echo "Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD to build signed updates."
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/heads/main ]] &&
+             gh release view preview --json assets --jq '.assets[].name' | grep -Fxq "mud-$BUILD.apk"; then
+            gh release download preview -p "mud-$BUILD.apk" --output 旧梦泥巴.apk
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::Android 签名配置或本次构建的签名包尚未就绪。'
+          fi
 
       - name: Install Flutter
         if: steps.signing.outputs.configured == 'true'
@@ -283,10 +294,12 @@ jobs:
           --dart-define=JIUMENG_REPOSITORY=${{ github.repository }}
 
       - name: Prepare Android artifact
-        if: steps.signing.outputs.configured == 'true'
+        if: steps.signing.outputs.configured == 'true' || steps.local_apk.outputs.available == 'true'
         shell: bash
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk 旧梦泥巴.apk
+          if [[ -f build/app/outputs/flutter-apk/app-release.apk ]]; then
+            cp build/app/outputs/flutter-apk/app-release.apk 旧梦泥巴.apk
+          fi
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           certs=$("$tools/apksigner" verify --print-certs 旧梦泥巴.apk)
           digest=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$certs")
@@ -298,7 +311,7 @@ jobs:
           sha256sum 旧梦泥巴.apk > 旧梦泥巴.sha256
 
       - name: Upload Android artifact
-        if: steps.signing.outputs.configured == 'true'
+        if: steps.signing.outputs.configured == 'true' || steps.local_apk.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: 旧梦泥巴-Android
@@ -354,16 +367,24 @@ jobs:
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
               --target "$GITHUB_SHA" --title "$title" "${options[@]}"
           fi
-          gh release upload "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          # GitHub 会把纯中文文件名改成 default.*。存储名按构建隔离，界面使用中文标签。
+          uploads=()
+          for file in "${assets[@]}"; do
+            remote="mud-$BUILD.${file#*.}"
+            cp "$file" "$remote"
+            uploads+=("$remote#$file")
+          done
+          gh release upload "$tag" "${uploads[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           release_id=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)
           uploaded=$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id")
           package() {
             local file="$1" size hash url
             size=$(stat -c '%s' "$file")
             hash=$(sha256sum "$file" | awk '{print $1}')
-            url=$(jq -er --arg name "$file" --argjson size "$size" --arg hash "sha256:$hash" '
-              .assets[] | select(.name == $name and .size == $size and
-                (.digest == null or .digest == $hash)) | .browser_download_url' <<< "$uploaded")
+            url=$(jq -er --arg name "mud-$BUILD.${file#*.}" --argjson size "$size" --arg hash "sha256:$hash" '
+              .assets[] | select(.name == $name and .state == "uploaded" and .size == $size and
+                (.digest == null or .digest == $hash)) | .browser_download_url' <<< "$uploaded") || return 1
+            [[ "$url" == "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/"* ]] || return 1
             jq -n --arg format "${file##*.}" --arg url "$url" \
               --argjson size "$size" --arg sha256 "$hash" \
               '{format: $format, url: $url, size: $size, sha256: $sha256}'
@@ -385,9 +406,13 @@ jobs:
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --title "$title" --draft=false
           if [[ "$CHANNEL" == preview ]]; then
             gh release edit preview --repo "$GITHUB_REPOSITORY" "${options[@]}"
-            for file in jiumeng-windows-x64.zip jiumeng-windows-x64.sha256.json; do
-              if jq -e --arg name "$file" '.assets | any(.name == $name)' <<< "$uploaded" >/dev/null; then
-                gh release delete-asset preview "$file" --repo "$GITHUB_REPOSITORY" --yes
-              fi
+            # 只清理已由本次包替换的产物。未签发 APK 时保留最近可下载的签名包。
+            for file in "${assets[@]}"; do
+              jq -r --arg label "$file" --arg current "mud-$BUILD.${file#*.}" '
+                .assets[] | select(.label == $label and .name != $current and
+                  (.name | test("^(mud-[0-9]+|default)[.](apk|exe|zip|sha256([.]json)?)$|^sha256[.]json$"))) | .name
+              ' <<< "$uploaded" | while read -r obsolete; do
+                gh release delete-asset preview "$obsolete" --repo "$GITHUB_REPOSITORY" --yes
+              done
             done
           fi
