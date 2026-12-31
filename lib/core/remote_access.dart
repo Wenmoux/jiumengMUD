@@ -74,6 +74,12 @@ class RemoteAccessService {
   }
 
   void _syncSessions() {
+    final current = sessions.all.toSet();
+    for (final session in _sessionListeners.keys.toList()) {
+      if (current.contains(session)) continue;
+      final listener = _sessionListeners.remove(session);
+      if (listener != null) session.removeListener(listener);
+    }
     for (final session in sessions.all) {
       if (_sessionListeners.containsKey(session)) continue;
       void changed() => _broadcast();
