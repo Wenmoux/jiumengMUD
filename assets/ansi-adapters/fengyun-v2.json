@@ -115,6 +115,79 @@
     "customCommandGroupsOnly": true,
     "specializedParsers": [
       "inventory"
+    ],
+    "objectActions": [
+      {
+        "id": "look_{target}",
+        "label": "查看描述",
+        "command": "look {target}"
+      },
+      {
+        "id": "hp_{target}",
+        "label": "人物状态",
+        "command": "hp {target}",
+        "action": "open_attributes",
+        "personOnly": true
+      },
+      {
+        "id": "score_{target}",
+        "label": "综合属性",
+        "command": "score {target}",
+        "action": "open_attributes",
+        "personOnly": true
+      },
+      {
+        "id": "fight_{target}",
+        "label": "切磋",
+        "command": "fight {target}",
+        "confirm": true,
+        "personOnly": true
+      },
+      {
+        "id": "kill_{target}",
+        "label": "击杀",
+        "command": "kill {target}",
+        "confirm": true,
+        "personOnly": true
+      },
+      {
+        "id": "give_{target}",
+        "label": "给予",
+        "command": "give $txt# to {target}",
+        "interactive": true,
+        "personOnly": true,
+        "popup": {
+          "title": "给予 · {target}",
+          "notice": "填写物品编号，可在前面填写数量。",
+          "fields": [
+            {
+              "id": "item",
+              "label": "物品与数量",
+              "placeholder": "例如：1 sword",
+              "required": true
+            }
+          ]
+        }
+      },
+      {
+        "id": "skills_{target}",
+        "label": "查看技能",
+        "command": "skills {target}",
+        "personOnly": true
+      },
+      {
+        "id": "shopping_{target}",
+        "label": "购物",
+        "command": "list {target}",
+        "personOnly": true
+      },
+      {
+        "id": "apprentice_{target}",
+        "label": "拜师",
+        "command": "apprentice {target}",
+        "confirm": true,
+        "personOnly": true
+      }
     ]
   },
   "commands": [

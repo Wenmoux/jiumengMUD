@@ -10,9 +10,17 @@ import 'protocol.dart';
 import 'terminal.dart';
 
 class MudAnsiRuntimeParser {
+  MudAnsiRuntimeParser([MudServerProfile? profile])
+    : _objectActionDefinitions = _readObjectActionDefinitions(profile);
+
   final _room = _AnsiRoomState();
   final _status = _AnsiStatusState();
   final _inventory = _AnsiInventoryState();
+  final List<Map<String, Object?>> _objectActionDefinitions;
+
+  static List<Map<String, Object?>> _readObjectActionDefinitions(
+    MudServerProfile? profile,
+  ) => mudObjectActionDefinitions(profile?.metadata['objectActions']);
 
   void beginCommand(String command) {
     final value = command.trim().toLowerCase();
@@ -228,7 +236,13 @@ class _AnsiRoomState {
           'id': id,
           'name': match.group(1)!.trim(),
           'kind': isPerson ? '人物' : '物件',
-          'actions': mudObjectActions(id, person: isPerson),
+          'actions': mudObjectActions(
+            id,
+            person: isPerson,
+            definitions: _objectActionDefinitions.isEmpty
+                ? null
+                : _objectActionDefinitions,
+          ),
         };
         entities.add(entity);
         return _AnsiRoomOutput(

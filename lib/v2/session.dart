@@ -18,7 +18,7 @@ class MudSessionEngine {
   MudSessionEngine(this.profile)
     : _decoder = decoderFor(profile.encoding),
       _parser = MudParser(profile.parsers),
-      _ansiRuntime = MudAnsiRuntimeParser(),
+      _ansiRuntime = MudAnsiRuntimeParser(profile),
       _terminal = MudAnsiTerminal(),
       _wire = MudWireParser(profile);
 

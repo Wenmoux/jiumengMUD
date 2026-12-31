@@ -5,72 +5,129 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 
+List<Map<String, Object?>> mudObjectActionDefinitions(Object? raw) {
+  if (raw is! List) return const [];
+  return [
+    for (final item in raw)
+      if (item is Map)
+        Map<String, Object?>.from(
+          item.map((key, value) => MapEntry('$key', value)),
+        ),
+  ];
+}
+
 List<Map<String, Object?>> mudObjectActions(
   String target, {
   String? lookCommand,
   bool person = true,
+  List<Map<String, Object?>>? definitions,
 }) {
-  final actions = <Map<String, Object?>>[
-    {
-      'id': 'look_$target',
-      'label': '查看描述',
-      'command': lookCommand?.trim().isNotEmpty == true
-          ? lookCommand!.trim()
-          : 'look $target',
-    },
-  ];
-  if (!person) return actions;
-  actions.addAll([
-    {
-      'id': 'hp_$target',
-      'label': '人物状态',
-      'command': 'hp $target',
-      'action': 'open_attributes',
-    },
-    {
-      'id': 'score_$target',
-      'label': '综合属性',
-      'command': 'score $target',
-      'action': 'open_attributes',
-    },
-    {
-      'id': 'fight_$target',
-      'label': '切磋',
-      'command': 'fight $target',
-      'confirm': true,
-    },
-    {
-      'id': 'kill_$target',
-      'label': '击杀',
-      'command': 'kill $target',
-      'confirm': true,
-    },
-    {
-      'id': 'give_$target',
-      'label': '给予',
-      'command': r'give $txt# to ' + target,
-      'interactive': true,
-      'popup': {
-        'title': '给予 · $target',
-        'notice': '填写物品编号，可在前面填写数量。',
-        'fields': [
-          {
-            'id': 'item',
-            'label': '物品与数量',
-            'placeholder': '例如：1 sword',
-            'required': true,
-          },
-        ],
-      },
-    },
-    {'id': 'skills_$target', 'label': '查看技能', 'command': 'skills $target'},
-    {'id': 'shopping_$target', 'label': '购物', 'command': 'list $target'},
-    {
-      'id': 'apprentice_$target',
-      'label': '拜师',
-      'command': 'apprentice $target',
-      'confirm': true,
-    },
-  ]);
+  final source = definitions ?? _defaultDefinitions;
+  final actions = <Map<String, Object?>>[];
+  for (final definition in source) {
+    if (definition['personOnly'] == true && !person) continue;
+    final action = _expandObjectAction(definition, target);
+    if (action['command'] == 'look $target' &&
+        lookCommand?.trim().isNotEmpty == true) {
+      action['command'] = lookCommand!.trim();
+    }
+    if (action['id'] != null && action['label'] != null) actions.add(action);
+  }
+  if (actions.isEmpty) {
+    actions.add({'id': 'look_$target', 'label': '查看描述', 'command': 'look $target'});
+  }
+  if (!person && definitions == null) return actions.take(1).toList();
   return actions;
+}
+
+final List<Map<String, Object?>> _defaultDefinitions = [
+  {'id': 'look_{target}', 'label': '查看描述', 'command': 'look {target}'},
+  {
+    'id': 'hp_{target}',
+    'label': '人物状态',
+    'command': 'hp {target}',
+    'action': 'open_attributes',
+    'personOnly': true,
+  },
+  {
+    'id': 'score_{target}',
+    'label': '综合属性',
+    'command': 'score {target}',
+    'action': 'open_attributes',
+    'personOnly': true,
+  },
+  {
+    'id': 'fight_{target}',
+    'label': '切磋',
+    'command': 'fight {target}',
+    'confirm': true,
+    'personOnly': true,
+  },
+  {
+    'id': 'kill_{target}',
+    'label': '击杀',
+    'command': 'kill {target}',
+    'confirm': true,
+    'personOnly': true,
+  },
+  {
+    'id': 'give_{target}',
+    'label': '给予',
+    'command': r'give $txt# to {target}',
+    'interactive': true,
+    'personOnly': true,
+    'popup': {
+      'title': '给予 · {target}',
+      'notice': '填写物品编号，可在前面填写数量。',
+      'fields': [
+        {
+          'id': 'item',
+          'label': '物品与数量',
+          'placeholder': '例如：1 sword',
+          'required': true,
+        },
+      ],
+    },
+  },
+  {
+    'id': 'skills_{target}',
+    'label': '查看技能',
+    'command': 'skills {target}',
+    'personOnly': true,
+  },
+  {
+    'id': 'shopping_{target}',
+    'label': '购物',
+    'command': 'list {target}',
+    'personOnly': true,
+  },
+  {
+    'id': 'apprentice_{target}',
+    'label': '拜师',
+    'command': 'apprentice {target}',
+    'confirm': true,
+    'personOnly': true,
+  },
+];
+
+Map<String, Object?> _expandObjectAction(
+  Map<String, Object?> source,
+  String target,
+) {
+  Object? expand(Object? value) {
+    if (value is String) {
+      return value
+          .replaceAll('{{target}}', target)
+          .replaceAll('{target}', target);
+    }
+    if (value is List) return [for (final item in value) expand(item)];
+    if (value is Map) {
+      return {
+        for (final entry in value.entries) '${entry.key}': expand(entry.value),
+      };
+    }
+    return value;
+  }
+
+  return Map<String, Object?>.from(expand(source) as Map);
 }

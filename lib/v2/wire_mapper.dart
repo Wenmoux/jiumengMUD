@@ -277,7 +277,12 @@ class MudProtocolEventMapper {
     if (configured != null) {
       return _fromConfiguredZj(configured, body, receivedAt: receivedAt);
     }
-    return _fromLegacyZj(code, body, receivedAt: receivedAt);
+    return _fromLegacyZj(
+      code,
+      body,
+      profile: profile,
+      receivedAt: receivedAt,
+    );
   }
 
   static List<MudEvent> _fromConfiguredZj(
@@ -388,6 +393,7 @@ class MudProtocolEventMapper {
   static List<MudEvent> _fromLegacyZj(
     String code,
     String body, {
+    MudServerProfile? profile,
     DateTime? receivedAt,
   }) {
     final cleanBody = MudAnsiTerminal.stripAnsi(body);
@@ -471,7 +477,7 @@ class MudProtocolEventMapper {
             kind: MudEventKind.room,
             source: code,
             text: cleanBody,
-            data: {'objects': _pairObjects(cleanBody)},
+            data: {'objects': _pairObjects(cleanBody, profile: profile)},
             receivedAt: receivedAt,
           ),
         ];
@@ -1218,15 +1224,26 @@ class MudProtocolEventMapper {
     };
   }
 
-  static List<Map<String, Object?>> _pairObjects(String body) {
+  static List<Map<String, Object?>> _pairObjects(
+    String body, {
+    MudServerProfile? profile,
+  }) {
     final values = _pairCommands(body, keyed: false);
-    return [for (final item in values) _objectFromPair(item)];
+    return [
+      for (final item in values) _objectFromPair(item, profile: profile),
+    ];
   }
 
-  static Map<String, Object?> _objectFromPair(Map<String, Object?> item) {
+  static Map<String, Object?> _objectFromPair(
+    Map<String, Object?> item, {
+    MudServerProfile? profile,
+  }) {
     final command = _string(item['command'] ?? item['label']).trim();
     final target = command.replaceFirst(RegExp(r'^look\s+'), '').trim();
     final name = _string(item['label']).trim();
+    final definitions = mudObjectActionDefinitions(
+      profile?.metadata['objectActions'],
+    );
     return {
       'id': target,
       'name': name,
@@ -1235,6 +1252,7 @@ class MudProtocolEventMapper {
         'actions': mudObjectActions(
           target,
           lookCommand: command.startsWith('look ') ? command : null,
+          definitions: definitions.isEmpty ? null : definitions,
         ),
     };
   }
