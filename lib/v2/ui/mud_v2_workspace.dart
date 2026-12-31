@@ -128,16 +128,46 @@ class _MudV2WorkspaceState extends State<MudV2Workspace> {
   @override
   void didUpdateWidget(covariant MudV2Workspace oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.runtime != widget.runtime ||
-        oldWidget.snapshot != widget.snapshot ||
-        oldWidget.diagnostics != widget.diagnostics ||
-        oldWidget.sessions != widget.sessions) {
+    if (_functionCenterInputsChanged(oldWidget, widget)) {
       _scheduleFunctionCenterRefresh();
     }
     if (oldWidget.mode != widget.mode && _stagePanel != null) {
       _stagePanel = null;
       _stageExpanded = false;
     }
+  }
+
+  bool _functionCenterInputsChanged(
+    MudV2Workspace oldWidget,
+    MudV2Workspace nextWidget,
+  ) {
+    if (oldWidget.sessions.length != nextWidget.sessions.length ||
+        oldWidget.diagnostics.length != nextWidget.diagnostics.length) {
+      return true;
+    }
+    return _functionCenterRuntimeSignature(oldWidget.runtime) !=
+        _functionCenterRuntimeSignature(nextWidget.runtime);
+  }
+
+  String _functionCenterRuntimeSignature(MudSessionRuntimeView? runtime) {
+    if (runtime == null) return '';
+    final robots = runtime.robots
+        .map(
+          (robot) =>
+              '${robot.id}:${robot.status.name}:${robot.currentStageIndex}:${robot.runCount}:${robot.lastCommand}:${robot.lastError ?? ''}',
+        )
+        .join('|');
+    final plugins = runtime.plugins
+        .map(
+          (plugin) =>
+              '${plugin.definition.id}:${plugin.status.name}:${plugin.lastError ?? ''}',
+        )
+        .join('|');
+    final variables = runtime.variables
+        .map((variable) => '${variable.key}:${variable.value}:${variable.type}')
+        .join('|');
+    final lastLog = runtime.logs.isEmpty ? '' : runtime.logs.last.id;
+    return '$robots\u0000$plugins\u0000$variables\u0000${runtime.logs.length}\u0000$lastLog';
   }
 
   void _scheduleFunctionCenterRefresh() {
