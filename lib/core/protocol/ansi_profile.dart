@@ -1,5 +1,5 @@
 // [INPUT]: ANSI 端点的用户选择。
-// [OUTPUT]: 档案线路、端点校验、存储作用域与文字规则适用范围。
+// [OUTPUT]: 档案线路、端点校验、存储作用域与缺省查询指令。
 // [POS]: 连接偏好、适配包与会话共用的 ANSI 档案表。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -39,6 +39,19 @@ enum AnsiProfile {
   final String shortLabel;
   final EvenniaEndpoint? evennia;
   String get scope => evennia == null ? 'ansi' : 'evennia:$name';
+
+  // 已保存的早期适配包只含标识，显式声明的查询和移动规则优先。
+  static const _yidaiId = 'ydzs-ansi';
+  static bool? movementFallback(String? adapterId) =>
+      adapterId == _yidaiId ? true : null;
+
+  String equipmentFallback(String? adapterId) => switch (this) {
+    xianlv => 'jsoninv full',
+    pkuxkx => 'i2',
+    fantatopia => 'score',
+    generic when adapterId == _yidaiId || adapterId == 'yidai-zongshi' => 'arm',
+    _ => 'equip',
+  };
 
   static AnsiProfile? lookup(Object? id) =>
       values.where((item) => item.name == id).firstOrNull;

@@ -1,4 +1,4 @@
-// [INPUT]: 已写入的 ANSI 指令、端点与适配包、场景出口和 GPS 方向词。
+// [INPUT]: 已写入的 ANSI 指令、移动刷新策略、场景出口和 GPS 方向词。
 // [OUTPUT]: 移动后合并观察请求，显式观察取消待发请求，查询期间延后刷新。
 // [POS]: 会话环境刷新策略。自动观察沿用当前连接，保留 GPS 在途状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -7,8 +7,7 @@ part of 'session.dart';
 
 extension _AnsiMovement on GameSession {
   bool get _refreshAfterMove =>
-      _effectiveAnsiAdapter?.lines.refreshAfterMove ??
-      _effectiveAnsiAdapter?.id == 'ydzs-ansi';
+      _effectiveAnsiAdapter?.lines.refreshAfterMove == true;
 
   bool _isAnsiMovement(String order) =>
       GpsEdge.isDirection(order) || exits.any((exit) => exit.command == order);

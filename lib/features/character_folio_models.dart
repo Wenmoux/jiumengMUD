@@ -1,4 +1,4 @@
-// [INPUT]: 区服档案、装备查询指令、用户分栏与状态、属性和装备快照。
+// [INPUT]: 档案缺省指令、适配包装备查询、用户分栏与状态、属性和装备快照。
 // [OUTPUT]: 青竹经卷人物志分栏、区服默认预设、结构化数值/装备与 JSON 序列化。
 // [POS]: 人物属性面板的纯数据模型层；不依赖 Flutter UI，不触碰 lib/core 协议解析。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -94,18 +94,10 @@ class CharacterFolioTab {
     String? adapterId,
     String? equipmentCommand,
   }) {
-    final isYidai = adapterId == 'ydzs-ansi' || adapterId == 'yidai-zongshi';
     final combined = isAnsi && profile == AnsiProfile.fantatopia;
     final equipCommand = !isAnsi
         ? 'wear'
-        : equipmentCommand ??
-              switch (profile) {
-                AnsiProfile.xianlv => 'jsoninv full',
-                AnsiProfile.pkuxkx => 'i2',
-                AnsiProfile.fengyun => 'equip',
-                AnsiProfile.fantatopia => 'score',
-                AnsiProfile.generic => isYidai ? 'arm' : 'equip',
-              };
+        : equipmentCommand ?? profile.equipmentFallback(adapterId);
     final equipSubtitle = equipCommand == 'jsoninv full'
         ? 'equip'
         : equipCommand;

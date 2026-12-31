@@ -1,5 +1,5 @@
 // [INPUT]: 适配包登录、房间、频道、实体与按钮的单行规则。
-// [OUTPUT]: 已编译的匹配器及用户可点击的动作。
+// [OUTPUT]: 已编译的匹配器、移动刷新策略和用户可点击的动作。
 // [POS]: ANSI 实时行匹配；命令回包由独立解析器处理。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -20,7 +20,9 @@ class AnsiLineRules {
     _password = _optional(login, 'passwordPrompt');
     _heading = _optional(room, 'headingPattern', 1);
     _exit = _optional(room, 'exitPattern', 1);
-    refreshAfterMove = room['refreshAfterMove'] as bool?;
+    refreshAfterMove =
+        room['refreshAfterMove'] as bool? ??
+        AnsiProfile.movementFallback(package['id'] as String?);
     for (final raw in adapterList(
       package['roomEntities'] ?? [],
       'roomEntities',
