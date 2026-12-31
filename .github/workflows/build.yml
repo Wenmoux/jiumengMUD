@@ -300,14 +300,20 @@ jobs:
           if [[ -f build/app/outputs/flutter-apk/app-release.apk ]]; then
             cp build/app/outputs/flutter-apk/app-release.apk 旧梦泥巴.apk
           fi
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          certs=$("$tools/apksigner" verify --print-certs 旧梦泥巴.apk)
-          digest=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$certs")
-          [[ "$digest" == b86cacc29a00b6b4227c26f435c4f204f63e89ec34e32c618c540b1c52c1f4cd ]]
-          metadata=$("$tools/aapt" dump badging 旧梦泥巴.apk | sed -n '/^package: /p')
-          [[ "$metadata" == *"name='$ANDROID_PACKAGE'"* ]]
-          [[ "$metadata" == *"versionCode='${{ needs.analyze.outputs.build }}'"* ]]
-          [[ "$metadata" == *"versionName='${{ needs.analyze.outputs.version }}'"* ]]
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          if [[ ! -x "$tools/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
+          fi
+          cp 旧梦泥巴.apk "$RUNNER_TEMP/verify.apk"
+          certs=$("$tools/apksigner" verify --print-certs "$RUNNER_TEMP/verify.apk")
+          digest=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' <<< "$certs")
+          echo "Signer SHA-256: $digest"
+          [[ "$digest" == b86cacc29a00b6b4227c26f435c4f204f63e89ec34e32c618c540b1c52c1f4cd ]] || { echo '::error::Android 签名校验失败'; exit 1; }
+          metadata=$("$tools/aapt" dump badging "$RUNNER_TEMP/verify.apk" | sed -n '/^package: /p')
+          echo "$metadata"
+          [[ "$metadata" == *"name='$ANDROID_PACKAGE'"* ]] || { echo '::error::Android 包名不符'; exit 1; }
+          [[ "$metadata" == *"versionCode='${{ needs.analyze.outputs.build }}'"* ]] || { echo '::error::Android 构建号不符'; exit 1; }
+          [[ "$metadata" == *"versionName='${{ needs.analyze.outputs.version }}'"* ]] || { echo '::error::Android 版本名不符'; exit 1; }
           sha256sum 旧梦泥巴.apk > 旧梦泥巴.sha256
 
       - name: Upload Android artifact
