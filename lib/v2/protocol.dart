@@ -880,6 +880,128 @@ class MudDirectionDefinition {
   }
 }
 
+/// Framework-level movement vocabulary shared by ANSI, ZJ, GMCP and the web
+/// remote view. A server profile may override or extend an entry, while the
+/// normal compass remains available without per-server direction JSON.
+const mudGenericDirections = <MudDirectionDefinition>[
+  MudDirectionDefinition(
+    id: 'north',
+    label: '北',
+    command: 'north',
+    matches: ['n', 'north', '北'],
+    order: 10,
+    dx: 0,
+    dy: -1,
+  ),
+  MudDirectionDefinition(
+    id: 'south',
+    label: '南',
+    command: 'south',
+    matches: ['s', 'south', '南'],
+    order: 20,
+    dx: 0,
+    dy: 1,
+  ),
+  MudDirectionDefinition(
+    id: 'east',
+    label: '东',
+    command: 'east',
+    matches: ['e', 'east', '东'],
+    order: 30,
+    dx: 1,
+    dy: 0,
+  ),
+  MudDirectionDefinition(
+    id: 'west',
+    label: '西',
+    command: 'west',
+    matches: ['w', 'west', '西'],
+    order: 40,
+    dx: -1,
+    dy: 0,
+  ),
+  MudDirectionDefinition(
+    id: 'northeast',
+    label: '东北',
+    command: 'northeast',
+    matches: ['ne', 'northeast', '东北'],
+    order: 50,
+    dx: 1,
+    dy: -1,
+  ),
+  MudDirectionDefinition(
+    id: 'northwest',
+    label: '西北',
+    command: 'northwest',
+    matches: ['nw', 'northwest', '西北'],
+    order: 60,
+    dx: -1,
+    dy: -1,
+  ),
+  MudDirectionDefinition(
+    id: 'southeast',
+    label: '东南',
+    command: 'southeast',
+    matches: ['se', 'southeast', '东南'],
+    order: 70,
+    dx: 1,
+    dy: 1,
+  ),
+  MudDirectionDefinition(
+    id: 'southwest',
+    label: '西南',
+    command: 'southwest',
+    matches: ['sw', 'southwest', '西南'],
+    order: 80,
+    dx: -1,
+    dy: 1,
+  ),
+  MudDirectionDefinition(
+    id: 'up',
+    label: '上',
+    command: 'up',
+    matches: ['u', 'up', '上'],
+    order: 90,
+  ),
+  MudDirectionDefinition(
+    id: 'down',
+    label: '下',
+    command: 'down',
+    matches: ['d', 'down', '下'],
+    order: 100,
+  ),
+  MudDirectionDefinition(
+    id: 'in',
+    label: '入',
+    command: 'in',
+    matches: ['in', 'enter', '入'],
+    order: 110,
+  ),
+  MudDirectionDefinition(
+    id: 'out',
+    label: '出',
+    command: 'out',
+    matches: ['out', 'leave', '出'],
+    order: 120,
+  ),
+];
+
+List<MudDirectionDefinition> mudEffectiveDirections(
+  Iterable<MudDirectionDefinition> configured,
+) {
+  final merged = <String, MudDirectionDefinition>{
+    for (final direction in mudGenericDirections)
+      direction.id.trim().toLowerCase(): direction,
+  };
+  for (final direction in configured) {
+    final key = direction.id.trim().toLowerCase();
+    if (key.isNotEmpty) merged[key] = direction;
+  }
+  final result = merged.values.where((direction) => direction.visible).toList();
+  result.sort((a, b) => a.order.compareTo(b.order));
+  return result;
+}
+
 class MudWorkbenchDefinition {
   const MudWorkbenchDefinition({
     this.labels = const {},

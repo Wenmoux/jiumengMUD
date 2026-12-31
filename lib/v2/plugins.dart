@@ -83,6 +83,7 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
   LuaState? _state;
   Future<void> _tail = Future.value();
   var _timerSequence = 0;
+  var _legacyCommandIssued = false;
   bool _loaded = false;
   bool _disposed = false;
 
@@ -403,6 +404,7 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
 
   void _scheduleLegacyCommand(String command) {
     if (command.isEmpty) return;
+    _legacyCommandIssued = true;
     unawaited(
       host.sendCommand(command).catchError((error) {
         host.notice('插件 ${definition.name} 发送失败：$error');
@@ -438,7 +440,7 @@ class MudLuaPluginRuntime implements MudPluginRuntime {
     normalized = normalized
         .replaceAll('string.gmatch(', '__mud_gmatch(')
         .replaceAllMapped(
-          RegExp(r'((?:\([^()\r\n]*\))|(?:[A-Za-z_][A-Za-z0-9_]*))\.gmatch\('),
+          RegExp(r'((?:\([^()\r\n]*\))|(?:[A-Za-z_][A-Za-z0-9_]*))[:.]gmatch\('),
           (match) => '__mud_gmatch(${match.group(1)}, ',
         );
     // lua_dardo_plus 对 pcall(DartFunction, nonEmptyValue) 的返回栈处理
@@ -462,16 +464,37 @@ end
 local function __mud_gmatch(value, pattern)
   local index = 1
   return function()
-    if index > string.len(value) then return nil end
-    local start_pos, end_pos, a, b, c, d, e, f = string.find(
-      value,
-      pattern,
-      index
-    )
+    local length = string.len(value)
+    if index > length then return nil end
+    if pattern == "([^|]*)|" then
+      local start_pos, end_pos = string.find(value, "|", index, true)
+      if not start_pos then return nil end
+      local item = string.sub(value, index, start_pos - 1)
+      index = end_pos + 1
+      return item
+    end
+    if pattern == "([^\\n]*)\\n" then
+      local start_pos, end_pos = string.find(value, "\\n", index, true)
+      if not start_pos then return nil end
+      local item = string.sub(value, index, start_pos - 1)
+      index = end_pos + 1
+      return item
+    end
+    local tail = string.sub(value, index)
+    local item = string.match(tail, pattern)
+    if not item then return nil end
+    local start_pos, end_pos = string.find(tail, item, 1, true)
     if not start_pos then return nil end
-    index = (end_pos < index and index or end_pos) + 1
-    if a ~= nil then return a, b, c, d, e, f end
-    return value:sub(start_pos, end_pos)
+    index = index + end_pos
+    local open = string.find(item, "(", 1, true)
+    local close = open and string.find(item, ")", open + 1, true)
+    local slash = close and string.find(item, "/", close + 1, true)
+    if open == 1 and close and slash then
+      local skill = string.sub(item, open + 1, close - 1)
+      local level = string.match(item, "%d+")
+      return skill, level
+    end
+    return item
   end
 end
 $normalized''';
@@ -532,12 +555,17 @@ $normalized''';
     final state = _state;
     if (state == null || !_loaded) return false;
     final base = state.getTop();
+    _legacyCommandIssued = false;
     try {
       state.getGlobal('OnSend');
       if (!state.isFunction(-1)) return false;
       state.pushString(command);
       final status = await state.pCallAsync(1, 1, 0);
       _throwIfLuaFailed(state, status);
+      // lua_dardo_plus 0.3.x can collapse numeric return values from a Lua
+      // protected call into a boolean. Run/Send remains an observable legacy
+      // interception signal because it reaches this bridge directly.
+      if (_legacyCommandIssued) return true;
       if (state.type(-1) == LuaType.luaNumber) {
         return state.toInteger(-1) == 0;
       }

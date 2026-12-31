@@ -503,9 +503,13 @@ class MudXianlvToolsController {
   ) async {
     final directions = <(String, String)>[];
     for (final exit in snapshot.room?.exits ?? const <String>[]) {
-      final configured = profile?.workbench.directions
-          .cast<MudDirectionDefinition?>()
-          .firstWhere((item) => item!.matchesExit(exit), orElse: () => null);
+      final configured =
+          mudEffectiveDirections(
+            profile?.workbench.directions ?? const <MudDirectionDefinition>[],
+          ).cast<MudDirectionDefinition?>().firstWhere(
+            (item) => item!.matchesExit(exit),
+            orElse: () => null,
+          );
       directions.add((exit, configured?.command ?? exit));
     }
     if (directions.isEmpty) {

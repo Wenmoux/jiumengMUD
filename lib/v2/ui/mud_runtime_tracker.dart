@@ -852,46 +852,14 @@ class MudSessionRuntimeTracker {
   }
 
   List<MudCommand> _extractSceneActions(MudSnapshot snapshot) {
-    const fallbackDirectionKeys = {
-      'n',
-      's',
-      'e',
-      'w',
-      'ne',
-      'nw',
-      'se',
-      'sw',
-      'north',
-      'south',
-      'east',
-      'west',
-      'northeast',
-      'northwest',
-      'southeast',
-      'southwest',
-      'up',
-      'down',
-      'u',
-      'd',
-      'in',
-      'out',
-      '北',
-      '南',
-      '东',
-      '西',
-      '上',
-      '下',
-      '入',
-      '出',
-    };
     final actions = <MudCommand>[];
+    final directions = mudEffectiveDirections(profile.workbench.directions);
     for (final exit in snapshot.room?.exits ?? const <String>[]) {
       final trimmed = exit.trim();
-      final configuredDirection = _directionDefinition(trimmed) != null;
-      final fallbackDirection =
-          profile.workbench.directions.isEmpty &&
-          fallbackDirectionKeys.contains(trimmed.toLowerCase());
-      if (trimmed.isEmpty || configuredDirection || fallbackDirection) {
+      final knownDirection = directions.any(
+        (direction) => direction.matchesExit(trimmed),
+      );
+      if (trimmed.isEmpty || knownDirection) {
         continue;
       }
       actions.add(
@@ -989,31 +957,7 @@ class MudSessionRuntimeTracker {
 
   bool _isMoveCommand(String cmd) {
     if (_directionDefinition(cmd) != null) return true;
-    if (profile.workbench.directions.isNotEmpty) return false;
-    return const {
-      'n',
-      's',
-      'e',
-      'w',
-      'ne',
-      'nw',
-      'se',
-      'sw',
-      'u',
-      'd',
-      'north',
-      'south',
-      'east',
-      'west',
-      'northeast',
-      'northwest',
-      'southeast',
-      'southwest',
-      'up',
-      'down',
-      'in',
-      'out',
-    }.contains(cmd.toLowerCase());
+    return false;
   }
 
   bool _isChatCommand(String command) {
@@ -1076,7 +1020,9 @@ class MudSessionRuntimeTracker {
   MudDirectionDefinition? _directionDefinition(String value) {
     final normalized = value.trim().toLowerCase();
     if (normalized.isEmpty) return null;
-    for (final direction in profile.workbench.directions) {
+    for (final direction in mudEffectiveDirections(
+      profile.workbench.directions,
+    )) {
       final candidates = [
         direction.id,
         direction.command,

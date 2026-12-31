@@ -591,7 +591,9 @@ class MudRemoteAccessServiceImpl implements MudRemoteAccessService {
             },
         ],
         'directions': [
-          for (final direction in profile.workbench.directions)
+          for (final direction in mudEffectiveDirections(
+            profile.workbench.directions,
+          ))
             {
               'id': direction.id,
               'label': direction.label,
