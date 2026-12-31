@@ -1,4 +1,4 @@
-// [INPUT]: 端点自选、频道文件、区服包及内置分类。
+// [INPUT]: 端点自选、频道文件、生效的区服规则及内置分类。
 // [OUTPUT]: 频道草稿导入导出、精确和通配分类、恢复单条或全部默认值。
 // [POS]: 机枢聊天设置的离线草稿，提交时校验当前端点。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -88,7 +88,8 @@ class _ChannelEditorState extends State<_ChannelEditor> {
   @override
   Widget build(BuildContext context) {
     final adapter =
-        widget.session.ansiAdapter?.channels ?? const <String, ChatCategory?>{};
+        widget.session.activeAnsiAdapter?.channels ??
+        const <String, ChatCategory?>{};
     final raw = _search.text.trim();
     final tag =
         RegExp(r'^[【〖『\[]([^】〗』\]]+)[】〗』\]]$').firstMatch(raw)?[1]?.trim() ??

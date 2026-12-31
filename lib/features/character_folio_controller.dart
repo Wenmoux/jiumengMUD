@@ -1,4 +1,4 @@
-// [INPUT]: 会话状态、结构化目录、面板和日志、门派姿态与端点偏好。
+// [INPUT]: 生效的装备查询规则、会话面板和日志、门派姿态与端点偏好。
 // [OUTPUT]: 青竹经卷人物志状态控制器：多区服分栏加载/保存、实时数据捕获（支持面板与日志双通道）及离线演示数据。
 // [POS]: 人物志 UI 的独立状态管理层；不修改 lib/core 协议状态，关闭时释放监听与定时器。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../core/ansi_adapter_rules.dart';
 import '../core/models.dart';
 import '../core/protocol/ansi_panels.dart';
 import '../core/session.dart';
@@ -38,6 +39,8 @@ class CharacterFolioController extends ChangeNotifier {
   List<CharacterFolioTab> _tabs = const [];
   String _activeTabId = 'hp';
   String? _loadedScope;
+  bool _customTabs = false;
+  AnsiAdapterPackage? _tabAdapter;
   String? _customSect;
   CultivationPose? _manualPreviewPose;
   String? _selectedEquipSlotKey;
@@ -96,7 +99,13 @@ class CharacterFolioController extends ChangeNotifier {
   String? get customSect => _customSect;
 
   String? get matchedSect {
-    for (final id in ['score', 'score1', 'hp', activeTab.id, ..._snapshots.keys]) {
+    for (final id in [
+      'score',
+      'score1',
+      'hp',
+      activeTab.id,
+      ..._snapshots.keys,
+    ]) {
       final parsedSect = _snapshots[id]?.parsed.sect?.trim();
       if (parsedSect != null && parsedSect.isNotEmpty) return parsedSect;
     }
@@ -120,7 +129,9 @@ class CharacterFolioController extends ChangeNotifier {
 
   Future<void> setCustomSect(String? sect) async {
     final trimmed = sect?.trim() ?? '';
-    _customSect = trimmed.isEmpty ? null : (trimmed.length > 16 ? trimmed.substring(0, 16) : trimmed);
+    _customSect = trimmed.isEmpty
+        ? null
+        : (trimmed.length > 16 ? trimmed.substring(0, 16) : trimmed);
     notifyListeners();
     try {
       await ClientPreferences.instance.saveCharacterFolioSect(
@@ -164,9 +175,8 @@ class CharacterFolioController extends ChangeNotifier {
     final hpParsed = _snapshots['hp']?.parsed.vitals ?? const <FolioVital>[];
     final source = hpParsed.isNotEmpty
         ? hpParsed
-        : CharacterFolioParser.parseVitals(
-            liveStatus: session.statusValues,
-          ).vitals;
+        : CharacterFolioParser.parseVitals(liveStatus: session.statusValues)
+              .vitals;
     if (source.isEmpty) return const [];
     const preferred = ['气血', '内力', '精神', '法力', '精气', '精力'];
     final ordered = <FolioVital>[];
@@ -194,12 +204,14 @@ class CharacterFolioController extends ChangeNotifier {
         put(label, item.value);
       }
     }
-    for (final m in _snapshots['hp']?.parsed.metrics ?? const <FolioAttrPair>[]) {
+    for (final m
+        in _snapshots['hp']?.parsed.metrics ?? const <FolioAttrPair>[]) {
       if (const {'修为', '道行', '境界', '等级', '潜能', '经验'}.contains(m.label)) {
         put(m.label, m.value);
       }
     }
-    for (final g in _snapshots['score']?.parsed.groups ?? const <FolioAttrGroup>[]) {
+    for (final g
+        in _snapshots['score']?.parsed.groups ?? const <FolioAttrGroup>[]) {
       for (final p in g.items) {
         if (const {'修为', '道行', '境界', '等级', '潜能'}.contains(p.label)) {
           put(p.label, p.value);
@@ -217,11 +229,16 @@ class CharacterFolioController extends ChangeNotifier {
     return seals;
   }
 
-  List<CharacterFolioTab> _defaultTabs() => CharacterFolioTab.defaultsFor(
-    isAnsi: session.isAnsi,
-    profile: session.ansiProfile,
-    adapterId: session.ansiAdapter?.id,
-  );
+  List<CharacterFolioTab> _defaultTabs() {
+    final adapter = session.activeAnsiAdapter;
+    _tabAdapter = adapter;
+    return CharacterFolioTab.defaultsFor(
+      isAnsi: session.isAnsi,
+      profile: session.ansiProfile,
+      adapterId: adapter?.id,
+      equipmentCommand: adapter?.refresh['equipment'],
+    );
+  }
 
   String _currentScope() {
     final scope = session.ansiShortcutScope();
@@ -236,7 +253,9 @@ class CharacterFolioController extends ChangeNotifier {
     List<CharacterFolioTab>? restored;
     String? savedSect;
     try {
-      final raw = await ClientPreferences.instance.loadCharacterFolioTabs(scope);
+      final raw = await ClientPreferences.instance.loadCharacterFolioTabs(
+        scope,
+      );
       if (raw != null && raw.isNotEmpty) {
         final parsed = raw
             .map(CharacterFolioTab.fromJson)
@@ -244,11 +263,14 @@ class CharacterFolioController extends ChangeNotifier {
             .toList();
         if (parsed.isNotEmpty) restored = parsed;
       }
-      savedSect = await ClientPreferences.instance.loadCharacterFolioSect(scope);
+      savedSect = await ClientPreferences.instance.loadCharacterFolioSect(
+        scope,
+      );
     } catch (_) {
       restored = null;
     }
     if (_disposed || revision != _loadRevision) return;
+    _customTabs = restored != null;
     _tabs = restored ?? _defaultTabs();
     _customSect = savedSect;
     _ensureActiveTabValid();
@@ -266,20 +288,21 @@ class CharacterFolioController extends ChangeNotifier {
     if (!sanitized.any((t) => t.enabled)) {
       sanitized[0] = sanitized[0].copyWith(enabled: true);
     }
+    _customTabs = true;
     _tabs = sanitized;
     _ensureActiveTabValid();
     notifyListeners();
     try {
-      await ClientPreferences.instance.saveCharacterFolioTabs(
-        _currentScope(),
-        [for (final tab in sanitized) tab.toJson()],
-      );
+      await ClientPreferences.instance.saveCharacterFolioTabs(_currentScope(), [
+        for (final tab in sanitized) tab.toJson(),
+      ]);
     } catch (_) {
       onNotice?.call('人物分栏设置保存失败，请检查配置目录权限。');
     }
   }
 
   Future<void> resetDefaultTabs() async {
+    _customTabs = false;
     _tabs = _defaultTabs();
     _ensureActiveTabValid();
     notifyListeners();
@@ -413,7 +436,9 @@ class CharacterFolioController extends ChangeNotifier {
     if (trimmed.startsWith('remove ') || trimmed.startsWith('unwield ')) {
       onNotice?.call('已发送卸下指令，正在同步兵甲…');
       Timer(const Duration(milliseconds: 800), () {
-        if (!_disposed && _isOpen && activeTab.template == FolioTabTemplate.equipment) {
+        if (!_disposed &&
+            _isOpen &&
+            activeTab.template == FolioTabTemplate.equipment) {
           refreshActiveTab();
         }
       });
@@ -534,6 +559,15 @@ class CharacterFolioController extends ChangeNotifier {
 
   void _onSessionChanged() {
     if (_disposed) return;
+    if (!_customTabs && !identical(_tabAdapter, session.activeAnsiAdapter)) {
+      if (_pendingTabId == 'equip') {
+        _cancelRefreshQueue();
+        _clearCapture();
+      }
+      _tabs = _defaultTabs();
+      _snapshots.remove('equip');
+      _ensureActiveTabValid();
+    }
     if (session.phase == SessionPhase.demo) {
       if (_snapshots.isEmpty) _seedDemoSnapshots();
       if (_isOpen) notifyListeners();
@@ -600,11 +634,7 @@ class CharacterFolioController extends ChangeNotifier {
     if (!isClassifiedAnsi && session.log.length > _captureLogStart) {
       final lines = _collectCapturedLogLines();
       if (lines.isNotEmpty) {
-        _storeParsedSnapshot(
-          tab,
-          rawText: lines.join('\n'),
-          loading: true,
-        );
+        _storeParsedSnapshot(tab, rawText: lines.join('\n'), loading: true);
         _settleTimer?.cancel();
         _settleTimer = Timer(const Duration(milliseconds: 900), () {
           if (_disposed || _pendingTabId != tab.id) return;
@@ -766,7 +796,8 @@ class CharacterFolioController extends ChangeNotifier {
       isDemo: true,
     );
 
-    final scoreRaw = '''
+    final scoreRaw =
+        '''
 【姓名】 $cleanName    【门派】 武当派    【师承】 宋远桥
 【称号】 烟雨剑客      【年龄】 二十四岁  【等级】 118
 【臂力】 28 : 46       【悟性】 32 : 54   【根骨】 30 : 52
@@ -825,7 +856,11 @@ class CharacterFolioController extends ChangeNotifier {
         description: '剑身缠绕离火篆纹，挥出时伴随朱雀清鸣，6件套激活筋骨+15、内功+50。',
         actions: [
           GameAction(key: 'look', label: '查看', command: 'look zhuque jian'),
-          GameAction(key: 'unwield', label: '卸下', command: 'unwield zhuque jian'),
+          GameAction(
+            key: 'unwield',
+            label: '卸下',
+            command: 'unwield zhuque jian',
+          ),
         ],
       ),
       FolioEquipItem(
@@ -846,7 +881,11 @@ class CharacterFolioController extends ChangeNotifier {
         description: '湘妃竹骨所制，轻摇间烟雨随行，化劲卸力。',
         actions: [
           GameAction(key: 'look', label: '查看', command: 'look bamboo fan'),
-          GameAction(key: 'unwield', label: '卸下', command: 'unwield bamboo fan'),
+          GameAction(
+            key: 'unwield',
+            label: '卸下',
+            command: 'unwield bamboo fan',
+          ),
         ],
       ),
       FolioEquipItem(
@@ -931,7 +970,11 @@ class CharacterFolioController extends ChangeNotifier {
         description: '武当镇山宝玉，调和阴阳二气。',
         actions: [
           GameAction(key: 'look', label: '查看', command: 'look jade pendant'),
-          GameAction(key: 'remove', label: '卸下', command: 'remove jade pendant'),
+          GameAction(
+            key: 'remove',
+            label: '卸下',
+            command: 'remove jade pendant',
+          ),
         ],
       ),
       FolioEquipItem(

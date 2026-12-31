@@ -1,5 +1,5 @@
 // [INPUT]: 端点绑定、随包适配资源、个人频道、ANSI 字符分片与查询回包。
-// [OUTPUT]: 当前端点的规则与默认菜单、个人频道、结束串分隔与目录回执。
+// [OUTPUT]: 生效的区服规则、默认菜单、个人频道、结束串分隔与目录回执。
 // [POS]: ANSI 适配包运行态；服从会话代次与原有查询收发边界。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -74,6 +74,7 @@ extension GameSessionAnsiRules on GameSession {
   AnsiAdapterPackage? get ansiAdapter =>
       _ansiRefresh.selection.imported ? _effectiveAnsiAdapter : null;
   bool get ansiAdapterImported => ansiAdapter != null;
+  AnsiAdapterPackage? get activeAnsiAdapter => _effectiveAnsiAdapter;
   AnsiAdapterPackage? get _effectiveAnsiAdapter =>
       _ansiRefresh.adapterGeneration == _generation && isAnsi
       ? _ansiRefresh.selection.package

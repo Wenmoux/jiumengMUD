@@ -36,6 +36,8 @@
 | `panels.unmatched` | 设为 `text` 时未匹配的查询显示原文。设为 `builtin` 时启用通用查询识别。终端使用行内输入和操作栏。 |
 | `gpsWorldKey`、`metadata` | 世界编号须与导入地图一致。元数据对象可存放作者和适用范围。 |
 
+人物页的兵甲分栏读取 `family: equipment` 规则中的 `refreshCommand`。该指令须列在这条规则的 `match.exact` 中。手动保存的分栏优先，恢复默认分栏后重新读取规则。
+
 ### 从一个按钮打开物品详情
 
 在 `menus[].commands` 放入 `{"name":"玩家背包","command":"i"}`。在 `rules` 中用 `match.exact` 选中 `i`，使用 `mode: panel` 和 `completion: prompt`。指定 `parserRef` 引用 `parsers` 中的行解析器。解析器将名称和编号写入 `name`、`id`。配置 `presentation.kind` 为 `inventory`，`entryAction` 为 `look`。在这条规则的 `actions` 中加入以下动作。

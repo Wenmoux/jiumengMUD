@@ -852,6 +852,7 @@
       },
       "mode": "panel",
       "wireCommand": "arm",
+      "refreshCommand": "arm",
       "completion": "prompt",
       "parserRef": "raw",
       "presentation": {
