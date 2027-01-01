@@ -328,14 +328,6 @@ class _WorkspaceState extends State<Workspace> {
     ['southwest', 'south', 'southeast'],
   ];
 
-  static const _defaultNavigation = [
-    GameAction(key: 'b12', label: '常用\n指令', command: 'mycmds ofen'),
-    GameAction(key: 'b13', label: '技能\n相关', command: 'mycmds skill'),
-    GameAction(key: 'b14', label: '战斗\n相关', command: 'mycmds fight'),
-    GameAction(key: 'b15', label: '功能\n相关', command: 'mycmds quest'),
-    GameAction(key: 'b16', label: '游戏\n指南', command: 'mycmds help'),
-  ];
-
   static final _gridSlot = RegExp(r'^b(?:[1-9]|1[01])$');
   static final _navSlot = RegExp(r'^b1[2-7]$');
 
@@ -379,7 +371,7 @@ class _WorkspaceState extends State<Workspace> {
     }
     final actions = _sortedSlots(_navSlot);
     return [
-      for (final action in actions.isEmpty ? _defaultNavigation : actions)
+      for (final action in actions)
         if (!action.command.startsWith('liaotian') &&
             !visibleText(action.label).replaceAll('\n', '').contains('聊天'))
           _DockCategory(

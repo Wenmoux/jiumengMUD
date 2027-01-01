@@ -5,55 +5,6 @@
 
 part of 'preferences.dart';
 
-const fantatopiaAnsiGroups = [
-  AnsiCommandGroup('江湖', [
-    ('环顾', 'look'),
-    ('人物', 'score'),
-    ('行囊', 'inventory'),
-    ('武学', 'skills'),
-    ('差事', 'mission'),
-    ('回家', 'home'),
-    ('在线', 'who'),
-    ('看板', 'bbs'),
-    ('小精灵', 'ask 小精靈 about 目錄'),
-    ('帮助', 'help'),
-  ], id: 'fantatopia_world'),
-  AnsiCommandGroup('修行', [
-    ('运功', 'exercise'),
-    ('打坐', 'meditate'),
-    ('收功', 'stop'),
-    ('习武', 'train'),
-    ('收势', 'train stop'),
-    ('已运起', 'stance'),
-    ('学艺', 'help learn'),
-    ('研读', 'help study'),
-    ('招式', 'help enable'),
-    ('战斗', 'help combat'),
-    ('逃跑', 'flee'),
-  ], id: 'fantatopia_training'),
-  AnsiCommandGroup('行旅', [
-    ('货架', 'list'),
-    ('打水', 'get water'),
-    ('持火把', 'wield 火把'),
-    ('点火', 'lit 火把'),
-    ('航线', 'ask 船家 about 航線'),
-    ('打工', 'help work'),
-    ('钓鱼', 'help fish'),
-    ('航海', 'help 航海'),
-    ('股市', 'help stock'),
-  ], id: 'fantatopia_travel'),
-  AnsiCommandGroup('问路', [
-    ('新手', 'ask 小精靈 about 新手'),
-    ('变强', 'ask 小精靈 about 變強'),
-    ('拜师', 'ask 小精靈 about 拜師'),
-    ('赚钱', 'ask 小精靈 about 賺錢'),
-    ('接差事', 'ask 小精靈 about 差事'),
-    ('上页', 'previous'),
-    ('下页', 'next'),
-    ('末页', 'end'),
-  ], id: 'fantatopia_guide'),
-];
-
 extension AnsiAdapterPreferences on ClientPreferences {
   String _realmScope(CustomRealm realm) => jsonEncode([
     AnsiProfile.scopeFor(realm.mode, realm.profile),
@@ -421,13 +372,7 @@ class AnsiAdapterStorage {
       // 损坏旧包由此次完整预检后的导入修复。
     }
     final merged = adapter.mergeMenus(
-      groups ??
-          await prefs.loadAnsiGroups(
-            scope,
-            fallback: profile == 'xianlv'
-                ? defaultAnsiGroups
-                : commonAnsiGroups,
-          ),
+      groups ?? await prefs.loadAnsiGroups(scope, fallback: commonAnsiGroups),
       previous: previous,
     );
     final digest = await _store(source);
