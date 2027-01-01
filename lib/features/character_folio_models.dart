@@ -91,10 +91,11 @@ class CharacterFolioTab {
     required bool isAnsi,
     required bool structured,
     String? equipmentCommand,
+    String? attributesCommand,
   }) {
     final equipCommand = !isAnsi ? 'wear' : equipmentCommand ?? 'equip';
     final equipSubtitle = equipCommand.split(RegExp(r'\s+')).first;
-    return [
+    final tabs = <CharacterFolioTab>[
       CharacterFolioTab(
         id: 'hp',
         label: '行气',
@@ -112,14 +113,6 @@ class CharacterFolioTab {
         builtin: true,
       ),
       CharacterFolioTab(
-        id: 'score1',
-        label: '玄机',
-        subtitle: structured ? 'score' : 'score1',
-        command: structured ? 'score' : 'score1',
-        template: FolioTabTemplate.attributes,
-        builtin: true,
-      ),
-      CharacterFolioTab(
         id: 'equip',
         label: '兵甲',
         subtitle: equipSubtitle,
@@ -128,6 +121,21 @@ class CharacterFolioTab {
         builtin: true,
       ),
     ];
+    if (structured || attributesCommand != null) {
+      final command = structured ? 'score' : attributesCommand!;
+      tabs.insert(
+        tabs.length - 1,
+        CharacterFolioTab(
+          id: 'score1',
+          label: '玄机',
+          subtitle: command,
+          command: command,
+          template: FolioTabTemplate.attributes,
+          builtin: true,
+        ),
+      );
+    }
+    return tabs;
   }
 }
 
