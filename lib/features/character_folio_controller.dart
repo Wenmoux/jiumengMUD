@@ -243,9 +243,7 @@ class CharacterFolioController extends ChangeNotifier {
       attributesCommand: switch (adapter) {
         null => null,
         final package =>
-          package.commandFor('attributes') ??
-              package.match('score1')?.wireCommand ??
-              package.match('attributes')?.wireCommand,
+          package.commandFor('attributes') ?? package.refresh['attributes'],
       },
     );
   }
@@ -644,7 +642,7 @@ class CharacterFolioController extends ChangeNotifier {
       return;
     }
 
-    // 通道 2：未分类指令（如 score1 / equip / 自定义指令）流式落在 session.log 中
+    // 通道 2：未分类指令和自定义指令流式落在 session.log 中
     final isClassifiedAnsi =
         session.isAnsi &&
         _pendingCommand != null &&
