@@ -179,6 +179,9 @@ class AnsiEquipment {
           ),
         ),
       );
+      String expandCommand(String template, {Object? slot}) => template
+          .replaceAll('{id}', id)
+          .replaceAll('{slot}', '${slot ?? row.slot}');
       if (_id.hasMatch(id) && counts[id.toLowerCase()] == 1) {
         if (flag(item['is_yihuo']) || category == '异火') {
           final slot = int.tryParse('${item['yihuo_slot']}');
@@ -191,9 +194,7 @@ class AnsiEquipment {
               action(
                 'equip',
                 equipped ? '卸下异火' : '装备异火',
-                command
-                    .replaceAll('{id}', id)
-                    .replaceAll('{slot}', '${slot ?? ''}'),
+                expandCommand(command, slot: slot ?? ''),
               );
             }
           }
@@ -206,7 +207,7 @@ class AnsiEquipment {
             action(
               'equip',
               equipped ? '卸下魂环' : '装备魂环',
-              command.replaceAll('{id}', id).replaceAll('{slot}', ''),
+              expandCommand(command, slot: ''),
             );
           }
         } else if (equipped ||
@@ -219,6 +220,25 @@ class AnsiEquipment {
             ].any((key) => flag(item[key])) ||
             const ['法相', '法宝', '武器', '护甲'].contains(category)) {
           final weapon = flag(item['is_weapon']) || category == '武器';
+          final equipmentCategory = switch (category) {
+            '法相' => 'faxiang',
+            '法宝' => 'fabao',
+            '武器' => 'weapon',
+            '护甲' => 'armor',
+            _ => null,
+          };
+          final operation = equipped ? 'unequip' : 'equip';
+          final fallback =
+              '${weapon
+                  ? equipped
+                        ? 'unwield'
+                        : 'wield'
+                  : equipped
+                  ? 'remove'
+                  : 'wear'} $id';
+          final configured = equipmentCategory == null
+              ? null
+              : equipmentActions?.command(equipmentCategory, operation);
           action(
             'equip',
             equipped
@@ -226,13 +246,7 @@ class AnsiEquipment {
                 : weapon
                 ? '持握'
                 : '穿戴',
-            '${weapon
-                ? equipped
-                      ? 'unwield'
-                      : 'wield'
-                : equipped
-                ? 'remove'
-                : 'wear'} $id',
+            configured == null ? fallback : expandCommand(configured),
           );
         }
         final plain = visibleText(scalar(item['desc'], 10000));
