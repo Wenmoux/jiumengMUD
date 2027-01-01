@@ -85,6 +85,7 @@ extension _EvenniaSession on GameSession {
               if (frame.topic == 'logged_in') {
                 _signInTimeout?.cancel();
                 _enteredConnection = _ansiRefresh.entered = true;
+                _currentConnectionEntered = true;
                 _lastEnteredAt = DateTime.now();
                 phase = SessionPhase.playing;
                 _restoreLuaOnEntry();

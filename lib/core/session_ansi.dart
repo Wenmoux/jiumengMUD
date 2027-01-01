@@ -727,6 +727,13 @@ extension GameSessionAnsi on GameSession {
       _ansiRefresh.queryRoom = true;
       _ansiRefresh.entered = true;
       _ansiRefresh.loginSuffix = '';
+      if (!_currentConnectionEntered) {
+        _enteredConnection = true;
+        _currentConnectionEntered = true;
+        _lastEnteredAt = DateTime.now();
+        _reconnectAttempts = 0;
+        notice = '';
+      }
       confirmedMove = _gmcpState.pendingRoom == name;
       _gmcpState.pendingRoom = null;
       _gmcpState.pendingTextRoom = _pkuxkx != null && !confirmedMove

@@ -454,9 +454,11 @@ class GameSession extends _SessionPanelStore {
   _Connection? _connection;
   DateTime? _lastEnteredAt;
   int _reconnectAttempts = 0;
+  static const _maxReconnectAttempts = 6;
   bool _autoReconnect = false;
   bool get autoReconnect => _autoReconnect;
   bool _enteredConnection = false;
+  bool _currentConnectionEntered = false;
   bool get reconnectPending => _reconnectTimer != null;
   bool get canReconnect =>
       _enteredConnection && _connection != null && phase == SessionPhase.closed;
@@ -632,6 +634,11 @@ class GameSession extends _SessionPanelStore {
     if (!canReconnect || connection == null) return;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    debugTrace.record(
+      direction: 'state',
+      protocol: protocolId,
+      text: '自动重连第 ${_reconnectAttempts + 1} 次',
+    );
     await _connect(connection, restoring: true);
   }
 
@@ -945,15 +952,33 @@ class GameSession extends _SessionPanelStore {
   void _failed(String message, {bool retryable = false}) {
     _closeTransport();
     notice = message;
-    if (retryable && canReconnect && _autoReconnect) {
+    if (retryable &&
+        canReconnect &&
+        _autoReconnect &&
+        _reconnectTimer == null) {
       if (_lastEnteredAt case final entered?
           when DateTime.now().difference(entered) >=
               const Duration(minutes: 1)) {
         _reconnectAttempts = 0;
       }
+      if (_reconnectAttempts >= _maxReconnectAttempts) {
+        notice = '$message，自动重连已停止，请手动重连';
+        debugTrace.record(
+          direction: 'state',
+          protocol: protocolId,
+          text: '自动重连达到上限，已停止',
+        );
+        notifyListeners();
+        return;
+      }
       final seconds = (2 << _reconnectAttempts.clamp(0, 5)).clamp(2, 60);
       _reconnectAttempts++;
       notice = '$message，${seconds}s 后重连';
+      debugTrace.record(
+        direction: 'state',
+        protocol: protocolId,
+        text: '$message，${seconds}s 后自动重连',
+      );
       _reconnectTimer = Timer(Duration(seconds: seconds), reconnect);
     }
     notifyListeners();
@@ -969,6 +994,7 @@ class GameSession extends _SessionPanelStore {
     _reconnectTimer = null;
     _connection = null;
     _enteredConnection = false;
+    _currentConnectionEntered = false;
     _lastEnteredAt = null;
     _reconnectAttempts = 0;
     _closeTransport();

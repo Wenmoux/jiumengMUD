@@ -217,7 +217,9 @@ extension _SessionConnection on GameSession {
                       phase = SessionPhase.playing;
                       _signInTimeout?.cancel();
                       _enteredConnection = true;
+                      _currentConnectionEntered = true;
                       _lastEnteredAt = DateTime.now();
+                      _reconnectAttempts = 0;
                       notice = '';
                       _restoreLuaOnEntry();
                       if (restoring) _write('l');
@@ -266,10 +268,6 @@ extension _SessionConnection on GameSession {
     ansiColumns = 0;
     phase = SessionPhase.playing;
     notice = '';
-    if (_pkuxkx == null) {
-      _enteredConnection = true;
-      _lastEnteredAt = DateTime.now();
-    }
     _ansiIncoming = bytes.listen(
       (event) {
         if (generation != _generation || _disposed) return;

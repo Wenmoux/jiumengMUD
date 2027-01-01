@@ -238,6 +238,7 @@ extension GameSessionGmcp on GameSession {
     _pkuxkxLogin.prompt = null;
     _pkuxkxLogin.pendingEcho = null;
     _enteredConnection = true;
+    _currentConnectionEntered = true;
     _lastEnteredAt = DateTime.now();
   }
 

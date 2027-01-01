@@ -274,6 +274,7 @@ extension _SessionTransportLifecycle on GameSession {
     _ansiEncoding = null;
     _ansiSentEncoding = _ansiSentAccount = _ansiSentPassword =
         _ansiSentTakeover = false;
+    _currentConnectionEntered = false;
     _gmcpState.clearActive();
     _evennia?.dispose();
     _evennia = null;
