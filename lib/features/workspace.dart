@@ -446,14 +446,16 @@ class _WorkspaceState extends State<Workspace> {
         .then((value) {
           if (mounted) setState(() => customShortcuts = value);
         });
-    ClientPreferences.instance.loadChatUtilityButtons().then((value) {
-      if (mounted && value.length == chatUtilityButtonLimit) {
-        setState(() {
-          chatUtilityButtons = value;
-          chatUtilityButtonsCustomized = true;
+    ClientPreferences.instance
+        .loadChatUtilityButtons(scope: widget.session.ansiShortcutScope())
+        .then((value) {
+          if (mounted && value.length == chatUtilityButtonLimit) {
+            setState(() {
+              chatUtilityButtons = value;
+              chatUtilityButtonsCustomized = true;
+            });
+          }
         });
-      }
-    });
     if (widget.session.isAnsi) _loadAnsiGroups();
     _loadStatusFields();
     widget.session.loadAutomationAliases().catchError((Object error) {

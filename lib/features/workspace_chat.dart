@@ -40,7 +40,10 @@ extension _WorkspaceChat on _WorkspaceState {
         fields: fields,
         save: (values) async {
           if (values.length != chatUtilityButtonLimit) return;
-          await ClientPreferences.instance.saveChatUtilityButtons(values);
+          await ClientPreferences.instance.saveChatUtilityButtons(
+            values,
+            scope: widget.session.ansiShortcutScope(),
+          );
           if (mounted) {
             _refresh(() {
               chatUtilityButtons = values;

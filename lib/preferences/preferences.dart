@@ -352,10 +352,15 @@ class ClientPreferences {
     ),
   }, reportFailure: true);
 
-  Future<List<(String, String)>> loadChatUtilityButtons() async {
+  String _chatUtilitySection(String scope) =>
+      scope == 'zj' ? 'chat-utilities' : '${ansiSection(scope)}_chat';
+
+  Future<List<(String, String)>> loadChatUtilityButtons({
+    String scope = 'zj',
+  }) async {
     try {
       final decoded = jsonDecode(
-        await _load('items', '[]', section: 'chat-utilities'),
+        await _load('items', '[]', section: _chatUtilitySection(scope)),
       );
       if (decoded is! List) return const [];
       return [
@@ -377,18 +382,18 @@ class ClientPreferences {
     }
   }
 
-  Future<void> saveChatUtilityButtons(List<(String, String)> buttons) =>
-      _updateSection('chat-utilities', {
-        'items': jsonEncode(
-          buttons
-              .take(chatUtilityButtonLimit)
-              .where((item) => isCustomShortcutValid(item.$1, item.$2))
-              .map(
-                (item) => {'label': item.$1.trim(), 'command': item.$2.trim()},
-              )
-              .toList(),
-        ),
-      }, reportFailure: true);
+  Future<void> saveChatUtilityButtons(
+    List<(String, String)> buttons, {
+    String scope = 'zj',
+  }) => _updateSection(_chatUtilitySection(scope), {
+    'items': jsonEncode(
+      buttons
+          .take(chatUtilityButtonLimit)
+          .where((item) => isCustomShortcutValid(item.$1, item.$2))
+          .map((item) => {'label': item.$1.trim(), 'command': item.$2.trim()})
+          .toList(),
+    ),
+  }, reportFailure: true);
 
   Future<ChatFilterPreferences> loadChatFilters() async {
     final names = (await _load('chatBlockedTypes', '')).split(',');
