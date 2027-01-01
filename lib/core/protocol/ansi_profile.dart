@@ -50,8 +50,7 @@ class AnsiProfile {
   }
 
   @override
-  bool operator ==(Object other) =>
-      other is AnsiProfile && other.name == name;
+  bool operator ==(Object other) => other is AnsiProfile && other.name == name;
 
   @override
   int get hashCode => name.hashCode;

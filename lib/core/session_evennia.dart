@@ -163,10 +163,7 @@ extension _EvenniaSession on GameSession {
       if (!_gpsWriting) _gps?.written(commands);
       return true;
     } on Object {
-      _failed(
-        '${activeAnsiAdapter?.name ?? '结构化线路'}指令发送失败',
-        retryable: true,
-      );
+      _failed('${activeAnsiAdapter?.name ?? '结构化线路'}指令发送失败', retryable: true);
       return false;
     }
   }
