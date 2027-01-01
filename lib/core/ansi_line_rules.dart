@@ -10,6 +10,9 @@ class AnsiLineRules {
     final login = adapterObject(package['login'] ?? {}, {
       'accountPrompt',
       'passwordPrompt',
+      'encodingPrompt',
+      'encodingCommand',
+      'enteredPatterns',
     }, 'login');
     final room = adapterObject(package['room'] ?? {}, {
       'headingPattern',
@@ -18,6 +21,16 @@ class AnsiLineRules {
     }, 'room');
     _account = _optional(login, 'accountPrompt');
     _password = _optional(login, 'passwordPrompt');
+    encodingPrompt = login['encodingPrompt'] as String?;
+    encodingCommand = login['encodingCommand'] as String?;
+    _entered = [
+      for (final raw in adapterList(
+        login['enteredPatterns'] ?? [],
+        'login.enteredPatterns',
+        16,
+      ))
+        _compile(raw, 0),
+    ];
     _heading = _optional(room, 'headingPattern', 1);
     _exit = _optional(room, 'exitPattern', 1);
     refreshAfterMove = room['refreshAfterMove'] as bool?;
@@ -65,7 +78,9 @@ class AnsiLineRules {
   }
 
   late final bool? refreshAfterMove;
+  late final String? encodingPrompt, encodingCommand;
   late final RegExp? _account, _password, _heading, _exit;
+  late final List<RegExp> _entered;
   final _entities = <(RegExp, bool)>[];
   final _channels = <(RegExp, ChatCategory)>[];
   final _buttons = <(RegExp, String)>[];
@@ -112,6 +127,8 @@ class AnsiLineRules {
 
   bool loginPrompt(String line, bool askingId) =>
       _match(askingId ? _account : _password, line) != null;
+  bool entered(String text) =>
+      _entered.any((pattern) => pattern.hasMatch(text));
   String? heading(String line) => _match(_heading, line)?[1]?.trim();
   String? exits(String line) => _match(_exit, line)?[1]?.trim();
   ChatCategory? chat(String line) {

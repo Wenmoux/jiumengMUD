@@ -413,7 +413,9 @@ extension _SessionConnection on GameSession {
         ? text.substring(text.length - limit)
         : login.loginSuffix + text;
     login.loginPosition += text.length;
-    const encodingPrompt = 'Select GB or BIG5';
+    final loginRules = _effectiveAnsiAdapter?.lines;
+    final encodingPrompt = loginRules?.encodingPrompt ?? 'Select GB or BIG5';
+    final encodingCommand = loginRules?.encodingCommand ?? 'gb';
     final overlap = encodingPrompt.length - 1;
     // 只有已声明 AMP 能力的端点才把普通行囊转换为 jsoninv。
     final ampCommand = ansiCommand('ampInventory');
@@ -424,7 +426,7 @@ extension _SessionConnection on GameSession {
         : plain.substring(plain.length - overlap);
     if (!_ansiSentEncoding && plain.contains(encodingPrompt)) {
       _ansiSentEncoding = true;
-      _writeAnsiCommand('gb');
+      _writeAnsiCommand(encodingCommand);
       _ansiEncoding = AnsiEncoding.gbk;
       decoder.setEncoding(AnsiEncoding.gbk);
     } else if (!_ansiSentAccount &&
@@ -436,7 +438,8 @@ extension _SessionConnection on GameSession {
       _ansiSentPassword = true;
       _writeAnsiCommand(connection.password);
     } else {
-      if (RegExp(r'重新连线进入|连线进入这个世界|欢迎进入游戏|欢迎回到游戏').hasMatch(plain)) {
+      if (loginRules?.entered(plain) == true ||
+          RegExp(r'重新连线进入|连线进入这个世界|欢迎进入游戏|欢迎回到游戏').hasMatch(plain)) {
         login.entered = true;
         login.loginSuffix = '';
         _scheduleAnsiLook();

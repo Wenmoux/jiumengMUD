@@ -28,6 +28,14 @@
     "lineEnding": "\r\n",
     "autoLogin": true
   },
+  "login": {
+    "encodingPrompt": "Select GB or BIG5",
+    "encodingCommand": "gb",
+    "enteredPatterns": [
+      "^欢迎进入游戏$",
+      "^欢迎回到游戏$"
+    ]
+  },
   "menus": [],
   "parsers": {
     "bag": {
