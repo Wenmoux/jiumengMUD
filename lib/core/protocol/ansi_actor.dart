@@ -142,7 +142,12 @@ class AnsiActor {
         label: label,
         commandTemplate: command,
         confirm: confirm,
-        confirmationPrompt: confirm ? '确认向 $target 拜师？' : null,
+        confirmationPrompt: switch (key) {
+          'kill' => '确认击杀 $target？',
+          'fight' => '确认与 $target 切磋？',
+          'apprentice' => '确认向 $target 拜师？',
+          _ => null,
+        },
         parameters: parameters,
         opensCatalog: key != 'apprentice',
       ),
