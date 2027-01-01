@@ -195,7 +195,10 @@ extension _WorkspaceActions on _WorkspaceState {
     localPanel = null;
     subPanel = null;
     widget.session.closePanel();
-    if (commandText == 'equipment') commandText = 'score';
+    if (commandText == 'equipment') {
+      commandText =
+          widget.session.ansiCommand('equipment') ?? commandText;
+    }
     return _tryCommand(() => widget.session.send(commandText));
   }
 
