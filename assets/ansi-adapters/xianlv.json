@@ -18,6 +18,7 @@
   },
   "commands": {
     "status": "score",
+    "profile": "score",
     "inventory": "inventory",
     "equipment": "jsoninv full",
     "ampInventory": "jsoninv full"

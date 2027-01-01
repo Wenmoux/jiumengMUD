@@ -6,7 +6,7 @@
   "version": 1,
   "name": "通用 ANSI 文字规则",
   "scope": {"mode": "ansi", "profiles": ["generic"], "preferredProfile": "generic"},
-  "commands": {"status": "score", "inventory": "inventory", "equipment": "equip", "ampInventory": "jsoninv full"},
+  "commands": {"status": "score", "profile": "score", "inventory": "inventory", "equipment": "equip", "ampInventory": "jsoninv full"},
   "login": {
     "accountPrompt": "^(?:请输入英文名字|请键入英文名字|英文名字|英文名称|英文姓名|角色账号|帐号|账号|代号|id|english name|login|username)\\s*[:：]$",
     "passwordPrompt": "^(?:请输入密码|请键入密码|密码|口令|your password|password)\\s*[:：]$",

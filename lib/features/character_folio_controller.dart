@@ -231,6 +231,7 @@ class CharacterFolioController extends ChangeNotifier {
   List<CharacterFolioTab> _defaultTabs() {
     final adapter = session.activeAnsiAdapter;
     _tabAdapter = adapter;
+    final structuredCommands = _structuredFolioCommands();
     return CharacterFolioTab.defaultsFor(
       isAnsi: session.isAnsi,
       structured: session.usesStructuredTransport,
@@ -245,7 +246,30 @@ class CharacterFolioController extends ChangeNotifier {
         final package =>
           package.commandFor('attributes') ?? package.refresh['attributes'],
       },
+      structuredCommands: structuredCommands,
     );
+  }
+
+  Map<String, String> _structuredFolioCommands() {
+    if (!session.usesStructuredTransport) return const {};
+    final actions = [...session.shortcuts, ...session.titleActions];
+    String? find(RegExp label) {
+      for (final action in actions) {
+        final command = action.command.trim();
+        if (command.isEmpty || command.startsWith('_')) continue;
+        if (label.hasMatch('${action.label} ${action.key}')) return command;
+      }
+      return null;
+    }
+
+    return {
+      if (find(RegExp(r'状态|气血|生命|健康')) case final command?) 'status': command,
+      if (find(RegExp(r'属性|人物志|综合|资料')) case final command?) 'profile': command,
+      if (find(RegExp(r'装备|兵甲|穿戴')) case final command?) 'equipment': command,
+      if (find(RegExp(r'背包|行囊')) case final command?) 'inventory': command,
+      if (find(RegExp(r'玄机|属性明细|详细属性')) case final command?)
+        'attributes': command,
+    };
   }
 
   String _currentScope() {
@@ -328,6 +352,10 @@ class CharacterFolioController extends ChangeNotifier {
     final scope = _currentScope();
     if (_loadedScope != scope) {
       unawaited(load());
+    }
+    if (!_customTabs && session.usesStructuredTransport) {
+      _tabs = _defaultTabs();
+      _ensureActiveTabValid();
     }
     _isOpen = true;
     _showRaw = false;
@@ -515,6 +543,10 @@ class CharacterFolioController extends ChangeNotifier {
   }
 
   void _refreshTab(CharacterFolioTab tab) {
+    if (tab.command.trim().isEmpty) {
+      onNotice?.call('等待服务端下发人物查询指令。');
+      return;
+    }
     if (session.phase == SessionPhase.demo) {
       _seedDemoSnapshots();
       _ensureEquipSelection();

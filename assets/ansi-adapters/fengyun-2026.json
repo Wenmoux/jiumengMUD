@@ -16,6 +16,7 @@
   "capabilities": {},
   "commands": {
     "status": "score",
+    "profile": "score",
     "inventory": "i",
     "equipment": "equip",
     "ampInventory": "jsoninv full"

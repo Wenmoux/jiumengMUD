@@ -23,6 +23,7 @@
   },
   "commands": {
     "status": "score",
+    "profile": "score",
     "inventory": "inventory",
     "equipment": "arm"
   },

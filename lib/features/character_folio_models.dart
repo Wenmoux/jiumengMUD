@@ -94,47 +94,74 @@ class CharacterFolioTab {
     String? profileCommand,
     String? equipmentCommand,
     String? attributesCommand,
+    Map<String, String> structuredCommands = const {},
   }) {
-    final hpCommand = statusCommand ?? (structured ? 'score' : 'hp');
-    final scoreCommand = profileCommand ?? 'score';
-    final equipCommand = !isAnsi ? 'wear' : equipmentCommand ?? 'equip';
-    final equipSubtitle = equipCommand.split(RegExp(r'\s+')).first;
-    final tabs = <CharacterFolioTab>[
-      CharacterFolioTab(
-        id: 'hp',
-        label: '行气',
-        subtitle: hpCommand,
-        command: hpCommand,
-        template: FolioTabTemplate.vitals,
-        builtin: true,
-      ),
-      CharacterFolioTab(
-        id: 'score',
-        label: '名录',
-        subtitle: scoreCommand,
-        command: scoreCommand,
-        template: FolioTabTemplate.profile,
-        builtin: true,
-      ),
-      CharacterFolioTab(
-        id: 'equip',
-        label: '兵甲',
-        subtitle: equipSubtitle,
-        command: equipCommand,
-        template: FolioTabTemplate.equipment,
-        builtin: true,
-      ),
-    ];
-    if (structured || attributesCommand != null) {
-      final command = structured ? 'score' : attributesCommand!;
-      tabs.insert(
-        tabs.length - 1,
+    final hpCommand = statusCommand ?? structuredCommands['status'];
+    final scoreCommand = profileCommand ?? structuredCommands['profile'];
+    final equipCommand = equipmentCommand ?? structuredCommands['equipment'];
+    final resolvedAttributes =
+        attributesCommand ?? structuredCommands['attributes'];
+    final tabs = <CharacterFolioTab>[];
+    if (hpCommand != null && hpCommand.trim().isNotEmpty) {
+      tabs.add(
         CharacterFolioTab(
-          id: 'score1',
-          label: '玄机',
-          subtitle: command,
-          command: command,
-          template: FolioTabTemplate.attributes,
+          id: 'hp',
+          label: '行气',
+          subtitle: hpCommand,
+          command: hpCommand,
+          template: FolioTabTemplate.vitals,
+          builtin: true,
+        ),
+      );
+    }
+    if (scoreCommand != null && scoreCommand.trim().isNotEmpty) {
+      tabs.add(
+        CharacterFolioTab(
+          id: 'score',
+          label: '名录',
+          subtitle: scoreCommand,
+          command: scoreCommand,
+          template: FolioTabTemplate.profile,
+          builtin: true,
+        ),
+      );
+    }
+    if (resolvedAttributes != null && resolvedAttributes.trim().isNotEmpty) {
+      final tab = CharacterFolioTab(
+        id: 'score1',
+        label: '玄机',
+        subtitle: resolvedAttributes,
+        command: resolvedAttributes,
+        template: FolioTabTemplate.attributes,
+        builtin: true,
+      );
+      if (tabs.isEmpty) {
+        tabs.add(tab);
+      } else {
+        tabs.insert(tabs.length - 1, tab);
+      }
+    }
+    if (equipCommand != null && equipCommand.trim().isNotEmpty) {
+      final equipSubtitle = equipCommand.split(RegExp(r'\s+')).first;
+      tabs.add(
+        CharacterFolioTab(
+          id: 'equip',
+          label: '兵甲',
+          subtitle: equipSubtitle,
+          command: equipCommand,
+          template: FolioTabTemplate.equipment,
+          builtin: true,
+        ),
+      );
+    }
+    if (tabs.isEmpty) {
+      tabs.add(
+        const CharacterFolioTab(
+          id: 'raw',
+          label: '原文',
+          subtitle: '等待服务端指令',
+          command: '',
+          template: FolioTabTemplate.raw,
           builtin: true,
         ),
       );
