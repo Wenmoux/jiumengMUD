@@ -1,18 +1,23 @@
-// [INPUT]: ClientSessions、会话状态、档案线路作用域、区服名册及多账号偏好。
-// [OUTPUT]: 多账号快照聚合、排序、告警判定、同心群令错峰群发与编队批量上号调度。
-// [POS]: UI 层多账号协调器；通过只读监听同步后台角色状态，不修改 lib/core/。
+// [INPUT]: ClientSessions、单会话快照缓存、区服档案与多账号偏好。
+// [OUTPUT]: 会话与名册分层通知、顺序快照、告警统计、群令与编队调度。
+// [POS]: 桌面与手机共享的多账号协调器，按会话合并脏数据。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import 'dart:async';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 
+import '../core/automation.dart';
 import '../core/client_sessions.dart';
 import '../core/models.dart';
 import '../core/protocol/ansi_profile.dart';
+import '../core/protocol/game_protocol.dart' show primaryStatusValues;
 import '../core/session.dart';
 import '../preferences/multi_account_preferences.dart';
 import '../preferences/preferences.dart';
+
+part 'multi_account_snapshot.dart';
 
 enum AccountRunTone { active, calm, combat, warning, offline }
 
@@ -88,6 +93,8 @@ class MultiAccountController extends ChangeNotifier {
     this.connectProfileKeys,
     MultiAccountConfig? initialConfig,
   }) : _config = initialConfig ?? const MultiAccountConfig() {
+    _lastSelected = sessions.selected;
+    _lastEntered = sessions.entered;
     sessions.addListener(_onSessionsChanged);
     _syncSessionListeners();
     if (initialConfig == null) {
@@ -104,17 +111,20 @@ class MultiAccountController extends ChangeNotifier {
   MultiAccountConfig _config;
   MultiAccountConfig get config => _config;
 
-  final _sessionListeners = <GameSession, VoidCallback>{};
+  static const _refreshInterval = Duration(milliseconds: 16);
+  final _accounts = <GameSession, _AccountState>{};
   final _order = <GameSession>[];
+  late List<GameSession> _members;
+  late List<GameSession> _orderedSessions;
   final _entered = <GameSession>{};
   final _pinned = <GameSession>{};
-  final _seenChatCount = <GameSession, int>{};
-  final _unreadChat = <GameSession, int>{};
-  final _lastCombatRevision = <GameSession, int>{};
-  final _combatRecentAt = <GameSession, DateTime>{};
-  final _combatExpiryTimers = <GameSession, Timer>{};
-  final _snapshotCache =
-      <GameSession, ({String key, MultiAccountSnapshot snapshot})>{};
+  final _dirty = <GameSession>{};
+  final _changed = <GameSession>{};
+  Timer? _refreshTimer;
+  bool _overviewChanged = false;
+  ({int online, int alerts})? _cachedCounts;
+  List<MultiAccountSnapshot>? _snapshots;
+  List<MultiAccountSnapshot>? _secondarySnapshots;
   final _realmLabelByHost = <String, String>{};
   List<SavedConnectionProfile> _savedProfiles = const [];
   bool _workspaceOverlayActive = false;
@@ -126,16 +136,22 @@ class MultiAccountController extends ChangeNotifier {
     final cleaned = avatar.trim().isEmpty ? 'default' : avatar.trim();
     if (_playerAvatar == cleaned) return;
     _playerAvatar = cleaned;
-    notifyListeners();
+    _dirty.addAll(_order);
+    _flush();
   }
 
   bool _broadcastRunning = false;
   bool _disposed = false;
-  bool _notifyScheduled = false;
   final _settingsOpeners = <GameSession, VoidCallback>{};
-  final structure = ChangeNotifier();
-  GameSession? _lastSelected;
-  bool _lastEntered = false;
+  final _structure = _AccountSignal();
+  final _overview = _AccountSignal();
+  ChangeNotifier get structure => _structure;
+  Listenable get overview => _overview;
+  Listenable? changesFor(GameSession session) => _accounts[session];
+  bool hasSession(GameSession session) => _accounts.containsKey(session);
+
+  late GameSession _lastSelected;
+  late bool _lastEntered;
 
   List<SavedConnectionProfile> get savedProfiles => _savedProfiles;
   bool get workspaceOverlayActive => _workspaceOverlayActive;
@@ -158,10 +174,7 @@ class MultiAccountController extends ChangeNotifier {
     _settingsOpeners[sessions.selected]?.call();
   }
 
-  List<GameSession> get orderedSessions {
-    _reconcileOrder();
-    return List.unmodifiable(_order);
-  }
+  List<GameSession> get orderedSessions => _orderedSessions;
 
   bool isEntered(GameSession s) =>
       _entered.contains(s) ||
@@ -172,42 +185,40 @@ class MultiAccountController extends ChangeNotifier {
       if (isEntered(s)) s,
   ];
 
-  int get onlineCount => sessions.all
-      .where(
-        (s) => s.phase == SessionPhase.playing || s.phase == SessionPhase.demo,
-      )
-      .length;
+  ({int online, int alerts}) get _counts {
+    _refreshDirty();
+    return _cachedCounts ??= (
+      online: snapshots.where((s) => s.online).length,
+      alerts: snapshots.where((s) => s.isAlert).length,
+    );
+  }
 
-  int get alertCount => snapshots.where((s) => s.isAlert).length;
-
+  int get onlineCount => _counts.online;
+  int get alertCount => _counts.alerts;
   bool get hasMultiple => sessions.all.length > 1;
 
   List<MultiAccountSnapshot> get snapshots {
-    _reconcileOrder();
-    return [for (final s in _order) snapshotFor(s)];
+    _refreshDirty();
+    return _snapshots ??= List.unmodifiable(_order.map(snapshotFor));
   }
 
-  /// 副号监看列表：排除当前主号，置顶副号优先，其余按玉签顺序排列。
+  /// 置顶优先，同组内告警优先，同优先级保持玉签顺序。
   List<MultiAccountSnapshot> get secondarySnapshots {
-    final active = sessions.selected;
-    final list = [
-      for (final snap in snapshots)
-        if (!identical(snap.session, active)) snap,
-    ];
-    list.sort((a, b) {
-      if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
-      if (a.isAlert != b.isAlert) return a.isAlert ? -1 : 1;
-      return 0;
-    });
-    return list;
+    _refreshDirty();
+    if (_secondarySnapshots != null) return _secondarySnapshots!;
+    final groups = List.generate(4, (_) => <MultiAccountSnapshot>[]);
+    for (final snap in snapshots) {
+      if (snap.selected) continue;
+      groups[(snap.pinned ? 0 : 2) + (snap.isAlert ? 0 : 1)].add(snap);
+    }
+    return _secondarySnapshots = List.unmodifiable(groups.expand((g) => g));
   }
 
   Future<void> _loadSavedData() async {
     final loaded = await MultiAccountStorage.instance.load();
     if (_disposed) return;
-    _config = loaded;
+    _applyConfig(loaded);
     await refreshSavedProfiles();
-    _notifySafe();
   }
 
   Future<void> refreshSavedProfiles() async {
@@ -228,7 +239,13 @@ class MultiAccountController extends ChangeNotifier {
           _realmLabelByHost[acctKey] = label;
         }
       }
-      _notifySafe();
+      for (final s in _order) {
+        final cached = _accounts[s]!.snapshot;
+        if (cached != null && cached.realmName != _resolveRealmName(s)) {
+          _dirty.add(s);
+        }
+      }
+      _notifyOverview();
     } on Object {
       /* 忽略读取失败，保留已有展示名。 */
     }
@@ -237,270 +254,134 @@ class MultiAccountController extends ChangeNotifier {
   void setWorkspaceOverlayActive(bool active) {
     if (_workspaceOverlayActive == active) return;
     _workspaceOverlayActive = active;
-    _notifySafe();
+    _notifyOverview();
   }
 
   void _onSessionsChanged() {
     final next = sessions.selected;
-    final entered = sessions.entered;
-    if (identical(_lastSelected, next) &&
-        _lastEntered == entered &&
-        _sessionListeners.length == sessions.all.length)
-      return;
+    final previous = _lastSelected;
+    final membersChanged = !identical(_members, sessions.all);
+    final selectionChanged = !identical(previous, next);
+    final enteredChanged = _lastEntered != sessions.entered;
+    if (!membersChanged && !selectionChanged && !enteredChanged) return;
     _lastSelected = next;
-    _lastEntered = entered;
-    _syncSessionListeners();
-    if (entered) {
+    _lastEntered = sessions.entered;
+    if (membersChanged) _syncSessionListeners();
+    if (sessions.entered) {
       _entered.add(next);
     } else {
       _entered.remove(next);
     }
-    _unreadChat[sessions.selected] = 0;
-    _seenChatCount[sessions.selected] = sessions.selected.chat.length;
-    _notifySafe();
-    structure.notifyListeners();
+    _accounts[next]!.markRead();
+    if (selectionChanged && hasSession(previous)) {
+      _dirty.add(previous);
+    }
+    if (selectionChanged || enteredChanged) _dirty.add(next);
+    _notifyOverview();
+    _structure.emit();
   }
 
   void _syncSessionListeners() {
-    final current = sessions.all.toSet();
-    final stale = [
-      for (final s in _sessionListeners.keys)
-        if (!current.contains(s)) s,
-    ];
-    for (final s in stale) {
-      final listener = _sessionListeners.remove(s);
-      if (listener != null) s.removeListener(listener);
-      _order.remove(s);
+    _members = sessions.all;
+    _cachedCounts = null;
+    final current = _members.toSet();
+    _order.removeWhere((s) => !current.contains(s));
+    for (final s in _accounts.keys.toSet().difference(current)) {
+      final account = _accounts.remove(s)!;
       _entered.remove(s);
       _pinned.remove(s);
-      _seenChatCount.remove(s);
-      _unreadChat.remove(s);
-      _lastCombatRevision.remove(s);
-      _combatRecentAt.remove(s);
-      _combatExpiryTimers.remove(s)?.cancel();
-      _snapshotCache.remove(s);
+      _dirty.remove(s);
+      _changed.remove(s);
       _settingsOpeners.remove(s);
+      account.emit();
+      account.dispose();
     }
-    for (final s in sessions.all) {
-      if (_sessionListeners.containsKey(s)) continue;
+    for (final s in _members) {
+      if (_accounts.containsKey(s)) continue;
       _order.add(s);
       if (s.canSend || (identical(s, sessions.selected) && sessions.entered)) {
         _entered.add(s);
       }
-      _seenChatCount[s] = s.chat.length;
-      _unreadChat[s] = 0;
-      _lastCombatRevision[s] = s.combatRevision;
-      void onSessionUpdate() {
-        final wasEntered = _entered.contains(s);
-        if (s.canSend) _entered.add(s);
-        if (!wasEntered && _entered.contains(s)) {
-          structure.notifyListeners();
-        }
-        final prevCombat = _lastCombatRevision[s] ?? 0;
-        if (s.combatRevision > prevCombat) {
-          _lastCombatRevision[s] = s.combatRevision;
-          _combatRecentAt[s] = DateTime.now();
-          _scheduleCombatExpiry(s);
-        }
-        final chatLen = s.chat.length;
-        final seen = _seenChatCount[s] ?? chatLen;
-        if (identical(s, sessions.selected)) {
-          _seenChatCount[s] = chatLen;
-          _unreadChat[s] = 0;
-        } else if (chatLen > seen) {
-          _unreadChat[s] = (_unreadChat[s] ?? 0) + (chatLen - seen);
-          _seenChatCount[s] = chatLen;
-        } else if (chatLen < seen) {
-          _seenChatCount[s] = chatLen;
-        }
-        _scheduleCoalescedNotify();
-      }
-
-      _sessionListeners[s] = onSessionUpdate;
-      s.addListener(onSessionUpdate);
+      _accounts[s] = _AccountState(s, () => _onSessionUpdate(s));
     }
-    _reconcileOrder();
+    _invalidateOrder();
   }
 
-  void _reconcileOrder() {
-    final all = sessions.all;
-    _order.removeWhere((s) => !all.contains(s));
-    for (final s in all) {
-      if (!_order.contains(s)) _order.add(s);
-    }
+  void _invalidateOrder() {
+    _orderedSessions = List.unmodifiable(_order);
+    _snapshots = null;
+    _secondarySnapshots = null;
   }
 
-  void _scheduleCoalescedNotify() {
-    if (_disposed || _notifyScheduled) return;
-    _notifyScheduled = true;
-    scheduleMicrotask(() {
-      _notifyScheduled = false;
-      if (!_disposed) notifyListeners();
-    });
-  }
-
-  void _scheduleCombatExpiry(GameSession session) {
-    _combatExpiryTimers.remove(session)?.cancel();
-    final started = _combatRecentAt[session];
-    if (started == null) return;
-    final remaining =
-        const Duration(seconds: 20) - DateTime.now().difference(started);
-    if (remaining <= Duration.zero) {
-      _combatRecentAt.remove(session);
-      _snapshotCache.remove(session);
-      _notifySafe();
-      return;
-    }
-    _combatExpiryTimers[session] = Timer(remaining, () {
-      _combatExpiryTimers.remove(session);
-      if (_disposed || !_combatRecentAt.containsKey(session)) return;
-      _combatRecentAt.remove(session);
-      _snapshotCache.remove(session);
-      _notifySafe();
-    });
-  }
-
-  void _notifySafe() {
-    if (!_disposed) notifyListeners();
+  void _onSessionUpdate(GameSession s) {
+    if (_disposed) return;
+    if (identical(s, sessions.selected)) _accounts[s]!.markRead();
+    _dirty.add(s);
+    _refreshTimer ??= Timer(_refreshInterval, _flush);
+    if (s.canSend && _entered.add(s)) _structure.emit();
   }
 
   MultiAccountSnapshot snapshotFor(GameSession s) {
-    final cacheKey = _snapshotCacheKey(s);
-    final cached = _snapshotCache[s];
-    if (cached?.key == cacheKey) return cached!.snapshot;
-    final selected = identical(s, sessions.selected);
-    final entered = isEntered(s);
-    final displayName = _resolveCharacterName(s);
-    final realmName = _resolveRealmName(s);
-    final realmShort = _shortenRealm(realmName);
-    final protocolTag = s.isAnsi ? 'ANSI' : 'ZJ';
-    final online =
-        s.phase == SessionPhase.playing || s.phase == SessionPhase.demo;
-    final reconnecting =
-        s.phase == SessionPhase.connecting ||
-        s.phase == SessionPhase.signingIn ||
-        s.reconnectPending;
-    final vitals = _extractVitals(s);
-    final lowHp =
-        online &&
-        vitals.hpRatio != null &&
-        vitals.hpRatio! <= _config.lowHpThreshold;
-    final unexpectedOffline =
-        entered && !online && !reconnecting && s.phase == SessionPhase.closed;
-    final isAlert = lowHp || unexpectedOffline;
-    final robotRunning = s.automation.running;
-    final recentCombat = _isRecentCombat(s);
-
-    final (statusShort, statusLabel, tone) = switch ((
-      lowHp,
-      unexpectedOffline,
-      reconnecting,
-      online,
-      robotRunning,
-      recentCombat,
-    )) {
-      (true, _, _, _, _, _) => (
-        '危',
-        '血危 ${((vitals.hpRatio ?? 0) * 100).round()}%',
-        AccountRunTone.warning,
-      ),
-      (_, true, _, _, _, _) => ('断线', '已断线', AccountRunTone.offline),
-      (_, _, true, _, _, _) => ('连', '连接中', AccountRunTone.combat),
-      (_, _, _, false, _, _) => ('待', '待入境', AccountRunTone.offline),
-      (_, _, _, true, true, _) => ('挂', '挂机中', AccountRunTone.active),
-      (_, _, _, true, false, true) => ('战', '战斗中', AccountRunTone.combat),
-      _ => ('稳', '在线', AccountRunTone.calm),
-    };
-
-    final logs = <String>[];
-    for (var i = s.log.length - 1; i >= 0 && logs.length < 5; i--) {
-      final cleaned = visibleText(s.log[i].text)
-          .replaceAll(r'$br#', ' ')
-          .trim();
-      if (cleaned.isNotEmpty) {
-        logs.add(cleaned);
-      }
-    }
-    final recentLogs = logs.reversed.toList(growable: false);
-
-    final seed =
-        (displayName.hashCode ^ realmName.hashCode ^ s.hashCode).abs() %
-        _fallbackPortraits.length;
-
-    final snapshot = MultiAccountSnapshot(
-      session: s,
-      selected: selected,
-      entered: entered,
-      displayName: displayName,
-      realmName: realmName,
-      realmShort: realmShort,
-      protocolTag: protocolTag,
-      room: visibleText(s.room).trim().isEmpty
-          ? (online ? '江湖游历中' : '尚未入境')
-          : visibleText(s.room).trim(),
-      phase: s.phase,
-      online: online,
-      reconnecting: reconnecting,
-      hpRatio: vitals.hpRatio,
-      hpText: vitals.hpText,
-      mpRatio: vitals.mpRatio,
-      mpText: vitals.mpText,
-      statusShort: statusShort,
-      statusLabel: statusLabel,
-      tone: tone,
-      isAlert: isAlert,
-      lowHp: lowHp,
-      robotRunning: robotRunning,
-      unreadChat: _unreadChat[s] ?? 0,
-      recentLogs: recentLogs,
-      portraitAsset: _fallbackPortraits.isEmpty
-          ? ''
-          : _fallbackPortraits[seed % _fallbackPortraits.length],
-      playerAvatar: _playerAvatar,
+    final account = _accounts[s]!;
+    final previous = account.snapshot;
+    final dirty = _dirty.remove(s);
+    if (!dirty && previous != null) return previous;
+    final next = account.refresh(
+      selected: identical(s, sessions.selected),
+      entered: isEntered(s),
       pinned: _pinned.contains(s),
+      realmName: _resolveRealmName(s),
+      playerAvatar: _playerAvatar,
+      lowHpThreshold: _config.lowHpThreshold,
     );
-    _snapshotCache[s] = (key: cacheKey, snapshot: snapshot);
-    return snapshot;
-  }
-
-  String _snapshotCacheKey(GameSession s) => [
-    s.phase.name,
-    s.terminalRevision,
-    s.roomRevision,
-    s.combatRevision,
-    s.log.length,
-    s.chat.length,
-    s.connectionAddress,
-    s.connectionPort,
-    s.connectionAccount,
-    s.reconnectPending,
-    s.automation.running,
-    _unreadChat[s] ?? 0,
-    identical(s, sessions.selected),
-    _pinned.contains(s),
-    _config.lowHpThreshold,
-    _playerAvatar,
-    _isRecentCombat(s),
-  ].join('|');
-
-  bool _isRecentCombat(GameSession session) {
-    final started = _combatRecentAt[session];
-    return started != null &&
-        DateTime.now().difference(started) < const Duration(seconds: 20);
-  }
-
-  String _resolveCharacterName(GameSession s) {
-    for (final v in s.statusValues) {
-      final label = v.name.split(RegExp(r'[.：:]')).first.trim();
-      if (const {'姓名', '名字', '角色名'}.contains(label)) {
-        final cleaned = visibleText(v.value).trim();
-        if (cleaned.isNotEmpty) return cleaned;
+    if (dirty && !identical(previous, next)) {
+      // 同步读取可以提前消费脏标记，通知仍由本批次统一发出。
+      _changed.add(s);
+      _snapshots = null;
+      _secondarySnapshots = null;
+      if (previous == null ||
+          previous.online != next.online ||
+          previous.isAlert != next.isAlert) {
+        _cachedCounts = null;
+        _overviewChanged = true;
+      } else if (previous.selected != next.selected ||
+          previous.pinned != next.pinned ||
+          previous.displayName != next.displayName ||
+          previous.realmName != next.realmName ||
+          previous.protocolTag != next.protocolTag) {
+        _overviewChanged = true;
       }
     }
-    final acct = s.connectionAccount.trim();
-    if (acct.isNotEmpty) return acct;
-    if (s.phase == SessionPhase.demo) return '青衫客';
-    return '待入境';
+    return next;
+  }
+
+  void _refreshDirty() {
+    if (_dirty.isEmpty) return;
+    for (final session in _dirty.toList()) {
+      snapshotFor(session);
+    }
+  }
+
+  void _notifyOverview() {
+    _overviewChanged = true;
+    _flush();
+  }
+
+  void _flush() {
+    if (_disposed) return;
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+    _refreshDirty();
+    if (_changed.isEmpty && !_overviewChanged) return;
+    final changed = _changed.toList();
+    _changed.clear();
+    final overviewChanged = _overviewChanged;
+    _overviewChanged = false;
+    for (final s in changed) {
+      _accounts[s]?.emit();
+    }
+    if (overviewChanged) _overview.emit();
+    notifyListeners();
   }
 
   String _resolveRealmName(GameSession s) {
@@ -532,44 +413,13 @@ class MultiAccountController extends ChangeNotifier {
     return addr.isNotEmpty ? addr : '江湖区服';
   }
 
-  String _shortenRealm(String full) {
-    final text = full.trim();
-    if (text.isEmpty) return '江湖';
-    if (text.contains('离线')) return '离线';
-    final chars = text.characters;
-    return chars.length <= 2 ? text : chars.take(2).toString();
-  }
-
-  ({double? hpRatio, String hpText, double? mpRatio, String mpText})
-  _extractVitals(GameSession s) {
-    double? hpRatio;
-    String hpText = '';
-    double? mpRatio;
-    String mpText = '';
-    for (final v in s.primaryPlayerStatus) {
-      final name = v.name.trim();
-      final ratio = (v.current != null && v.maximum != null && v.maximum! > 0)
-          ? (v.current! / v.maximum!).clamp(0.0, 1.0)
-          : null;
-      final label = visibleText(v.value).trim();
-      if (hpRatio == null && (name == '气血' || name == '体力' || name == '生命')) {
-        hpRatio = ratio;
-        hpText = label;
-      } else if (mpRatio == null &&
-          (name == '内力' || name == '法力' || name == '精神')) {
-        mpRatio = ratio;
-        mpText = label;
-      }
-    }
-    return (hpRatio: hpRatio, hpText: hpText, mpRatio: mpRatio, mpText: mpText);
-  }
-
   void selectSession(GameSession target) {
-    if (!sessions.all.contains(target)) return;
+    if (!hasSession(target)) return;
+    final restoreChrome =
+        _workspaceOverlayActive && identical(target, sessions.selected);
     _workspaceOverlayActive = false;
-    _unreadChat[target] = 0;
-    _seenChatCount[target] = target.chat.length;
     sessions.select(target);
+    if (restoreChrome) _notifyOverview();
   }
 
   void selectByIndex(int index) {
@@ -589,40 +439,45 @@ class MultiAccountController extends ChangeNotifier {
   }
 
   void reorderSession(int oldIndex, int newIndex) {
-    _reconcileOrder();
     if (oldIndex < 0 || oldIndex >= _order.length) return;
     var target = newIndex;
     if (oldIndex < target) target -= 1;
     target = target.clamp(0, _order.length - 1);
+    if (oldIndex == target) return;
     final moved = _order.removeAt(oldIndex);
     _order.insert(target, moved);
-    structure.notifyListeners();
-    _notifySafe();
+    _invalidateOrder();
+    _structure.emit();
+    _notifyOverview();
   }
 
   void togglePinMonitor(GameSession target) {
+    if (!hasSession(target)) return;
+    _dirty.add(target);
     if (_pinned.contains(target)) {
       _pinned.remove(target);
     } else {
       _pinned.add(target);
     }
-    _notifySafe();
+    _notifyOverview();
   }
 
   void closeSession(GameSession target) {
-    if (!sessions.all.contains(target)) return;
+    if (!hasSession(target)) return;
     sessions.close(target);
   }
 
   void leaveSession(GameSession target) {
-    if (!sessions.all.contains(target)) return;
-    _entered.remove(target);
+    if (!hasSession(target)) return;
+    _dirty.add(target);
     if (identical(target, sessions.selected)) {
+      _entered.remove(target);
       sessions.leave();
     } else {
       target.disconnect();
-      structure.notifyListeners();
-      _notifySafe();
+      _entered.remove(target);
+      _structure.emit();
+      _notifyOverview();
     }
   }
 
@@ -646,7 +501,7 @@ class MultiAccountController extends ChangeNotifier {
   bool togglePauseBot(GameSession target) {
     if (target.automation.running) {
       target.automation.stopRobot('多号面板已暂停挂机');
-      _notifySafe();
+      _flush();
       return true;
     }
     return sendDirectCommand(target, 'halt');
@@ -655,7 +510,7 @@ class MultiAccountController extends ChangeNotifier {
   Future<bool> reconnectSession(GameSession target) async {
     if (target.canReconnect) {
       await target.reconnect();
-      _notifySafe();
+      _flush();
       return true;
     }
     return false;
@@ -669,11 +524,11 @@ class MultiAccountController extends ChangeNotifier {
     if (text.isEmpty || targets.isEmpty) return 0;
     final runnable = [
       for (final s in targets)
-        if (sessions.all.contains(s) && s.canSend) s,
+        if (hasSession(s) && s.canSend) s,
     ];
     if (runnable.isEmpty) return 0;
     _broadcastRunning = true;
-    _notifySafe();
+    _notifyOverview();
     var sentCount = 0;
     try {
       for (var i = 0; i < runnable.length; i++) {
@@ -688,14 +543,29 @@ class MultiAccountController extends ChangeNotifier {
       }
     } finally {
       _broadcastRunning = false;
-      _notifySafe();
+      _notifyOverview();
     }
     return sentCount;
   }
 
-  Future<void> _updateConfig(MultiAccountConfig next) async {
+  void _applyConfig(MultiAccountConfig next) {
+    if (_config.lowHpThreshold != next.lowHpThreshold) {
+      for (final s in _order) {
+        final snap = _accounts[s]!.snapshot;
+        if (snap != null &&
+            snap.online &&
+            snap.hpRatio != null &&
+            snap.lowHp != (snap.hpRatio! <= next.lowHpThreshold)) {
+          _dirty.add(s);
+        }
+      }
+    }
     _config = next;
-    _notifySafe();
+    _notifyOverview();
+  }
+
+  Future<void> _updateConfig(MultiAccountConfig next) async {
+    _applyConfig(next);
     try {
       await MultiAccountStorage.instance.save(next);
     } on Object {
@@ -755,16 +625,14 @@ class MultiAccountController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     sessions.removeListener(_onSessionsChanged);
-    for (final entry in _sessionListeners.entries) {
-      entry.key.removeListener(entry.value);
+    _refreshTimer?.cancel();
+    for (final account in _accounts.values) {
+      account.dispose();
     }
-    _sessionListeners.clear();
+    _accounts.clear();
     _settingsOpeners.clear();
-    for (final timer in _combatExpiryTimers.values) {
-      timer.cancel();
-    }
-    _combatExpiryTimers.clear();
-    structure.dispose();
+    _overview.dispose();
+    _structure.dispose();
     super.dispose();
   }
 }

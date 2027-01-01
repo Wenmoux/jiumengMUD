@@ -1,4 +1,4 @@
-// [INPUT]: MultiAccountController、PC 样式开关状态与主工作台子树。
+// [INPUT]: 多账号名册、单会话快照、PC 样式开关状态与主工作台子树。
 // [OUTPUT]: 桌面统一外壳、PC 样式 B（极简顶栏 + 主副 7:3 非对称分屏 + 底部同心群令）与快捷键。
 // [POS]: 保持 mainWorkspace 在 Widget 树中的结构槽位不变，确保玉签与分屏无损切换。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -77,14 +77,12 @@ class _MultiAccountDesktopShellState extends State<MultiAccountDesktopShell> {
     return Focus(
       onKeyEvent: _handleShortcut,
       child: ListenableBuilder(
-        listenable: widget.controller,
+        listenable: widget.controller.overview,
         builder: (context, _) {
           final ctrl = widget.controller;
           final showChrome = widget.desktopMode && !ctrl.workspaceOverlayActive;
           final isSplit = ctrl.config.pcStyle == PcMultiAccountStyle.split73;
-          final activeSnap = ctrl.snapshots
-              .where((s) => s.selected)
-              .firstOrNull;
+          final framed = isSplit && showChrome;
 
           return Material(
             color: Jianghu.paper(context),
@@ -110,7 +108,7 @@ class _MultiAccountDesktopShellState extends State<MultiAccountDesktopShell> {
                 Expanded(
                   key: const ValueKey('multi-account-shell-body'),
                   child: Padding(
-                    padding: isSplit && showChrome
+                    padding: framed
                         ? const EdgeInsets.fromLTRB(8, 8, 8, 6)
                         : EdgeInsets.zero,
                     child: Row(
@@ -120,12 +118,17 @@ class _MultiAccountDesktopShellState extends State<MultiAccountDesktopShell> {
                           key: const ValueKey('multi-account-main-pane'),
                           flex: 7,
                           child: _MainWorkspaceFrame(
-                            framed: isSplit && showChrome,
-                            snapshot: activeSnap,
+                            ribbon: framed
+                                ? buildAccountSnapshot(
+                                    ctrl,
+                                    ctrl.sessions.selected,
+                                    (snap) => _ActiveRibbon(snapshot: snap),
+                                  )
+                                : null,
                             child: widget.mainWorkspace,
                           ),
                         ),
-                        if (isSplit && showChrome) ...[
+                        if (framed) ...[
                           const SizedBox(width: 8),
                           Expanded(
                             flex: 3,
@@ -139,8 +142,7 @@ class _MultiAccountDesktopShellState extends State<MultiAccountDesktopShell> {
                     ),
                   ),
                 ),
-                if (isSplit && showChrome)
-                  _DockedBroadcastBar(controller: ctrl),
+                if (framed) _DockedBroadcastBar(controller: ctrl),
               ],
             ),
           );
@@ -151,20 +153,16 @@ class _MultiAccountDesktopShellState extends State<MultiAccountDesktopShell> {
 }
 
 class _MainWorkspaceFrame extends StatelessWidget {
-  const _MainWorkspaceFrame({
-    required this.framed,
-    required this.snapshot,
-    required this.child,
-  });
+  const _MainWorkspaceFrame({required this.ribbon, required this.child});
 
-  final bool framed;
-  final MultiAccountSnapshot? snapshot;
+  final Widget? ribbon;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final gold = Jianghu.gold(context);
+    final framed = ribbon != null;
     final decoration = framed
         ? BoxDecoration(
             borderRadius: BorderRadius.circular(8),
@@ -182,7 +180,7 @@ class _MainWorkspaceFrame extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (framed && snapshot != null) _ActiveRibbon(snapshot: snapshot!),
+            ?ribbon,
             Expanded(
               key: const ValueKey('multi-account-main-slot'),
               child: child,
@@ -454,6 +452,16 @@ class _SecondaryMonitorColumn extends StatelessWidget {
         onOpenAccounts: onOpenAccounts,
       );
     }
+    Widget monitor(int index) => buildAccountSnapshot(
+      controller,
+      monitors[index].session,
+      (snap) => _SecondaryMonitorCard(
+        index: index,
+        snapshot: snap,
+        controller: controller,
+      ),
+    );
+
     return LayoutBuilder(
       key: const ValueKey('multi-account-split-monitors'),
       builder: (context, bounds) {
@@ -464,11 +472,8 @@ class _SecondaryMonitorColumn extends StatelessWidget {
             children: [
               for (var i = 0; i < monitors.length; i++)
                 Expanded(
-                  child: _SecondaryMonitorCard(
-                    index: i,
-                    snapshot: monitors[i],
-                    controller: controller,
-                  ),
+                  key: ObjectKey(monitors[i].session),
+                  child: monitor(i),
                 ),
             ],
           );
@@ -478,11 +483,8 @@ class _SecondaryMonitorColumn extends StatelessWidget {
           separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (_, i) => SizedBox(
             height: 236,
-            child: _SecondaryMonitorCard(
-              index: i,
-              snapshot: monitors[i],
-              controller: controller,
-            ),
+            key: ObjectKey(monitors[i].session),
+            child: monitor(i),
           ),
         );
       },
@@ -986,8 +988,8 @@ class _DockedBroadcastBarState extends State<_DockedBroadcastBar> {
     for (final s in ctrl.sessions.all) {
       if (_known.add(s)) _selected.add(s);
     }
-    _selected.removeWhere((s) => !ctrl.sessions.all.contains(s));
-    _known.removeWhere((s) => !ctrl.sessions.all.contains(s));
+    _selected.removeWhere((s) => !ctrl.hasSession(s));
+    _known.removeWhere((s) => !ctrl.hasSession(s));
 
     if (!cfg.broadcastExpanded) {
       return Container(

@@ -1,5 +1,5 @@
-// [INPUT]: MultiAccountController 快照、主题色板与风格切换/加号回调。
-// [OUTPUT]: PC 样式 A 玉签顶栏、悬停「浮玉窥境卡」、编队/群令浮窗及跨视图共享组件。
+// [INPUT]: MultiAccountController 名册与会话通知、主题色板与风格切换/加号回调。
+// [OUTPUT]: PC 样式 A 玉签顶栏、悬停「浮玉窥境卡」、编队/群令浮窗及共享快照构建器。
 // [POS]: PC 端清爽全宽视图；只保留玉签顶栏与悬停预览，不叠放右侧分屏与底部群令条。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -14,6 +14,24 @@ import '../preferences/multi_account_preferences.dart';
 import '../preferences/preferences.dart';
 import 'jianghu_ui.dart';
 import 'multi_account_controller.dart';
+
+Widget buildAccountSnapshot(
+  MultiAccountController controller,
+  GameSession session,
+  Widget Function(MultiAccountSnapshot snapshot) builder,
+) {
+  final changes = controller.changesFor(session);
+  if (changes == null) return const SizedBox.shrink();
+  return ListenableBuilder(
+    key: ObjectKey(session),
+    listenable: changes,
+    builder: (context, _) {
+      // 悬浮层可在账号关闭后独立存活到下一帧。
+      if (!controller.hasSession(session)) return const SizedBox.shrink();
+      return builder(controller.snapshotFor(session));
+    },
+  );
+}
 
 Color accountToneColor(BuildContext context, AccountRunTone tone) {
   final dark = Theme.of(context).brightness == Brightness.dark;
@@ -344,7 +362,7 @@ class _MultiAccountSquadDialogState extends State<_MultiAccountSquadDialog> {
     final accent = dark ? gold : cinnabar;
 
     return ListenableBuilder(
-      listenable: widget.controller,
+      listenable: widget.controller.overview,
       builder: (context, _) {
         final ctrl = widget.controller;
         final cfg = ctrl.config;
@@ -355,8 +373,8 @@ class _MultiAccountSquadDialogState extends State<_MultiAccountSquadDialog> {
             _selectedSessions.add(snap.session);
           }
         }
-        _selectedSessions.removeWhere((s) => !ctrl.sessions.all.contains(s));
-        _knownSessions.removeWhere((s) => !ctrl.sessions.all.contains(s));
+        _selectedSessions.removeWhere((s) => !ctrl.hasSession(s));
+        _knownSessions.removeWhere((s) => !ctrl.hasSession(s));
         return Dialog(
           backgroundColor: Colors.transparent,
           insetPadding: const EdgeInsets.symmetric(
@@ -926,20 +944,15 @@ class _MultiAccountTopTabBarState extends State<MultiAccountTopTabBar> {
         child: MouseRegion(
           onEnter: (_) => _cancelClose(),
           onExit: (_) => _scheduleClose(),
-          child: ListenableBuilder(
-            listenable: widget.controller,
-            builder: (_, _) {
-              if (!widget.controller.sessions.all.contains(target)) {
-                return const SizedBox.shrink();
-              }
-              final snap = widget.controller.snapshotFor(target);
-              return _HoverPeekCard(
-                snapshot: snap,
-                controller: widget.controller,
-                pointerOffset: pointerCenter.clamp(24.0, cardWidth - 24.0),
-                onDismiss: _clearHover,
-              );
-            },
+          child: buildAccountSnapshot(
+            widget.controller,
+            target,
+            (snap) => _HoverPeekCard(
+              snapshot: snap,
+              controller: widget.controller,
+              pointerOffset: pointerCenter.clamp(24.0, cardWidth - 24.0),
+              onDismiss: _clearHover,
+            ),
           ),
         ),
       ),
@@ -992,11 +1005,11 @@ class _MultiAccountTopTabBarState extends State<MultiAccountTopTabBar> {
     final dark = widget.dark;
     final gold = Jianghu.gold(context);
     return ListenableBuilder(
-      listenable: widget.controller,
+      listenable: widget.controller.overview,
       builder: (context, _) {
         final ctrl = widget.controller;
-        final snaps = ctrl.snapshots;
-        _tabKeys.removeWhere((s, _) => !ctrl.sessions.all.contains(s));
+        final ordered = ctrl.orderedSessions;
+        _tabKeys.removeWhere((s, _) => !ctrl.hasSession(s));
 
         return DecoratedBox(
           key: const ValueKey('multi-account-top-bar'),
@@ -1034,8 +1047,12 @@ class _MultiAccountTopTabBarState extends State<MultiAccountTopTabBar> {
                         child: Row(
                           spacing: 5,
                           children: [
-                            for (var i = 0; i < snaps.length; i++)
-                              _buildDraggableTab(context, snaps[i], i),
+                            for (var i = 0; i < ordered.length; i++)
+                              buildAccountSnapshot(
+                                ctrl,
+                                ordered[i],
+                                (snap) => _buildDraggableTab(context, snap, i),
+                              ),
                             Tooltip(
                               message: '添加 / 多开角色',
                               child: InkWell(

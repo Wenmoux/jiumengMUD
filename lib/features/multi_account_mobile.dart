@@ -1,4 +1,4 @@
-// [INPUT]: MultiAccountController、当前会话列表与手机竖屏头像角标触发。
+// [INPUT]: 多账号名册、单会话快照与手机竖屏头像角标触发。
 // [OUTPUT]: 手机端 M2 方案：左下角头像数字/告警角标与半屏「群侠名册」抽屉（含同心群令）。
 // [POS]: 手机端零顶栏占地，不破坏 S1 圆形立绘与单击打开修行罗盘的既有交互。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -25,7 +25,7 @@ class MobileAvatarMultiBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller,
+      listenable: controller.overview,
       builder: (context, _) {
         final count = controller.sessions.all.length;
         final alerts = controller.alertCount;
@@ -190,21 +190,20 @@ class _MobileMultiAccountDrawerState extends State<_MobileMultiAccountDrawer> {
           clipBehavior: Clip.antiAlias,
           elevation: 0,
           child: ListenableBuilder(
-            listenable: widget.controller,
+            listenable: widget.controller.overview,
             builder: (context, _) {
               final ctrl = widget.controller;
-              final snaps = ctrl.snapshots;
+              final ordered = ctrl.orderedSessions;
               for (final s in ctrl.sessions.all) {
                 if (_known.add(s)) _selected.add(s);
               }
-              _selected.removeWhere((s) => !ctrl.sessions.all.contains(s));
-              _known.removeWhere((s) => !ctrl.sessions.all.contains(s));
+              _selected.removeWhere((s) => !ctrl.hasSession(s));
+              _known.removeWhere((s) => !ctrl.hasSession(s));
 
               final onlineCount = ctrl.onlineCount;
               final alertCount = ctrl.alertCount;
               final allSelected =
-                  snaps.isNotEmpty &&
-                  snaps.every((s) => _selected.contains(s.session));
+                  ordered.isNotEmpty && ordered.every(_selected.contains);
 
               return Column(
                 mainAxisSize: MainAxisSize.min,
@@ -337,16 +336,20 @@ class _MobileMultiAccountDrawerState extends State<_MobileMultiAccountDrawer> {
                     child: ListView.separated(
                       shrinkWrap: true,
                       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                      itemCount: snaps.length,
+                      itemCount: ordered.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 7),
-                      itemBuilder: (context, index) => _MobileAccountCard(
-                        index: index,
-                        snapshot: snaps[index],
-                        controller: ctrl,
-                        onSwitch: () {
-                          ctrl.selectSession(snaps[index].session);
-                          Navigator.pop(context);
-                        },
+                      itemBuilder: (context, index) => buildAccountSnapshot(
+                        ctrl,
+                        ordered[index],
+                        (snap) => _MobileAccountCard(
+                          index: index,
+                          snapshot: snap,
+                          controller: ctrl,
+                          onSwitch: () {
+                            ctrl.selectSession(snap.session);
+                            Navigator.pop(context);
+                          },
+                        ),
                       ),
                     ),
                   ),
@@ -389,9 +392,7 @@ class _MobileMultiAccountDrawerState extends State<_MobileMultiAccountDrawer> {
                                 onSelected: (v) {
                                   setState(() {
                                     if (v) {
-                                      for (final s in snaps) {
-                                        _selected.add(s.session);
-                                      }
+                                      _selected.addAll(ordered);
                                     } else {
                                       _selected.clear();
                                     }
