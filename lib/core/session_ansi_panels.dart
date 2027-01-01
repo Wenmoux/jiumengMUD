@@ -252,8 +252,7 @@ extension GameSessionAnsiPanels on GameSession {
       _beginAnsiDrain();
       return queue('正在退出旧分页，完成后读取新目录。');
     }
-    if (AnsiPanels.classify(order) == AnsiPanelType.environment &&
-        order == 'set') {
+    if (ansiPanelType(order) == AnsiPanelType.environment && order == 'set') {
       return requestAnsiEnvironment(manual: manual);
     }
     final source = page ? ansiPanels.command ?? order : order;
@@ -306,10 +305,10 @@ extension GameSessionAnsiPanels on GameSession {
       _ansiRefresh.ruleOrigins[_ansiRefresh.catalogRequest!] =
           sourceRequest != null
           ? _ansiRefresh.ruleOrigins[sourceRequest] ??
-                (AnsiPanels.catalogKey(sourceRequest.rootQuery) == 'inventory'
+                (ansiCatalogKey(sourceRequest.rootQuery) == 'inventory'
                     ? 'inventory'
                     : 'query')
-          : AnsiPanels.catalogKey(source) == 'inventory'
+          : ansiCatalogKey(source) == 'inventory'
           ? 'inventory'
           : person != null && objects.any((a) => a.command == 'look $person')
           ? 'scene'

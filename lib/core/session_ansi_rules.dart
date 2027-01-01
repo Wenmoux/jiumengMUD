@@ -29,6 +29,29 @@ Future<List<Map<String, dynamic>>> _readAdapterAssets(
 }
 
 extension GameSessionAnsiRules on GameSession {
+  AnsiPanelType? ansiPanelType(String order) {
+    final family = matchAnsiAdapter(order)?.rule.family;
+    final configured = switch (family) {
+      'status' || 'character' => AnsiPanelType.character,
+      'inventory' || 'equipment' => AnsiPanelType.inventory,
+      'skills' => AnsiPanelType.skills,
+      'players' || 'person' => AnsiPanelType.players,
+      'map' => AnsiPanelType.map,
+      'shop' || 'commerce' => AnsiPanelType.commerce,
+      'activation' => AnsiPanelType.activation,
+      'environment' => AnsiPanelType.environment,
+      _ => null,
+    };
+    return configured ?? AnsiPanels.classify(order);
+  }
+
+  String ansiCatalogKey(String order) {
+    final family = matchAnsiAdapter(order)?.rule.family;
+    return family == 'inventory' || family == 'equipment'
+        ? 'inventory'
+        : AnsiPanels.catalogKey(order);
+  }
+
   List<GameAction> ansiActorActions(String target, {bool vendor = false}) {
     final configured =
         _effectiveAnsiAdapter?.lines.actions(target, true) ??

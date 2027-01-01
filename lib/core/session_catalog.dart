@@ -480,9 +480,7 @@ extension GameSessionCatalog on GameSession {
       _localCommandMenu &&
           catalogLedger.current(_ansiRefresh.catalogRootRequest!)
       ? '返回${catalogLedger.snapshot(_ansiRefresh.catalogRootRequest!).title}菜单'
-      : switch (AnsiPanels.classify(
-          _ansiRefresh.catalogRequest?.rootQuery ?? '',
-        )) {
+      : switch (ansiPanelType(_ansiRefresh.catalogRequest?.rootQuery ?? '')) {
           AnsiPanelType.commerce => '返回货单',
           AnsiPanelType.inventory => '返回行囊',
           AnsiPanelType.skills => '返回技能列表',
@@ -626,7 +624,7 @@ extension GameSessionCatalog on GameSession {
     if (local &&
         !equipmentChange &&
         (_ansiRefresh.manualRaw ||
-            AnsiPanels.classify(command) == null &&
+            ansiPanelType(command) == null &&
                 matchAnsiAdapter(command) == null)) {
       if (!send(command, manual: true)) return false;
       if (catalogLedger.current(request) &&

@@ -631,7 +631,7 @@ extension GameSessionAnsi on GameSession {
     final textOnly =
         _ansiRefresh.manualRaw ||
         _effectiveAnsiAdapter?.json['panels']?['unmatched'] == 'text';
-    final kind = textOnly ? null : AnsiPanels.classify(input);
+    final kind = textOnly ? null : ansiPanelType(input);
     if (kind == AnsiPanelType.environment) {
       final match = RegExp(
         r'^(set|unset)\s+([A-Za-z][A-Za-z0-9_/-]*)(?:\s+(.*))?$',

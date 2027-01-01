@@ -224,7 +224,7 @@ extension _EvenniaSession on GameSession {
     _ansiRefresh.catalogRequest = catalogLedger.begin(order);
     ansiPanels
       ..command = order
-      ..type = AnsiPanels.classify(order) ?? AnsiPanelType.text
+      ..type = ansiPanelType(order) ?? AnsiPanelType.text
       ..title = events.first.catalog!.title
       ..literal = false;
     _rememberCommand(order);

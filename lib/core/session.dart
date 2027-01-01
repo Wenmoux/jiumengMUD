@@ -133,7 +133,7 @@ class GameSession extends _SessionPanelStore {
   }
 
   late final catalogLedger = CatalogLedger(
-    identityOf: (query) => isAnsi ? AnsiPanels.catalogKey(query) : query,
+    identityOf: (query) => isAnsi ? ansiCatalogKey(query) : query,
   );
   SessionAutomation? _automation;
   GpsController? _gps;

@@ -17,7 +17,7 @@ extension GameSessionAnsiInventory on GameSession {
         !background &&
         state.ampCatalog &&
         _isAnsiEquipmentChange(order) &&
-        AnsiPanels.classify(root?.query ?? '') == AnsiPanelType.inventory;
+        ansiPanelType(root?.query ?? '') == AnsiPanelType.inventory;
     state.waitingEquipmentChange = equipmentChange;
     if (!equipmentChange) return false;
     state.ampInventoryQuery = true;

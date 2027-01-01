@@ -9,7 +9,6 @@ import 'package:flutter/foundation.dart';
 
 import '../core/ansi_adapter_rules.dart';
 import '../core/models.dart';
-import '../core/protocol/ansi_panels.dart';
 import '../core/session.dart';
 import '../preferences/preferences.dart';
 import 'character_folio_models.dart';
@@ -630,7 +629,7 @@ class CharacterFolioController extends ChangeNotifier {
     final isClassifiedAnsi =
         session.isAnsi &&
         _pendingCommand != null &&
-        AnsiPanels.classify(_pendingCommand!) != null;
+        session.ansiPanelType(_pendingCommand!) != null;
     if (!isClassifiedAnsi && session.log.length > _captureLogStart) {
       final lines = _collectCapturedLogLines();
       if (lines.isNotEmpty) {

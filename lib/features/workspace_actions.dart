@@ -73,7 +73,7 @@ extension _WorkspaceActions on _WorkspaceState {
       }
       if (!_tryCommand(() => widget.session.send(value))) return false;
       chronicle.recordCommand(line, manual: false);
-      if (AnsiPanels.classify(value) != null ||
+      if (widget.session.ansiPanelType(value) != null ||
           _isStructuredTransport && widget.session.panel != null ||
           line.startsWith('_ansi_panel ')) {
         _closeLocal();
