@@ -10,21 +10,53 @@ extension _WorkspaceChat on _WorkspaceState {
       ? const {'世': 'chat', '说': 'say'}
       : const {'谣': 'rumor', '宗': 'ultra', '世': 'chat', '同': 'family'};
 
+  JianghuUtility _chatUtilityIcon(int index) => switch (index) {
+    0 => JianghuUtility.friends,
+    1 => JianghuUtility.mail,
+    2 => JianghuUtility.map,
+    3 => JianghuUtility.news,
+    4 => JianghuUtility.winds,
+    _ => JianghuUtility.settings,
+  };
+
+  List<(String, String)> get _configuredChatUtilityButtons =>
+      chatUtilityButtonsCustomized
+      ? chatUtilityButtons
+      : _isStructuredTransport
+      ? _defaultStructuredChatUtilityButtons
+      : _defaultChatUtilityButtons;
+
+  Future<void> _editChatUtilityButtons() async {
+    final fields = [
+      for (final item in _configuredChatUtilityButtons)
+        (
+          label: TextEditingController(text: item.$1),
+          command: TextEditingController(text: item.$2),
+        ),
+    ];
+    _open(
+      '聊天快捷按钮',
+      _ShortcutEditor(
+        fields: fields,
+        save: (values) async {
+          if (values.length != chatUtilityButtonLimit) return;
+          await ClientPreferences.instance.saveChatUtilityButtons(values);
+          if (mounted) {
+            _refresh(() {
+              chatUtilityButtons = values;
+              chatUtilityButtonsCustomized = true;
+              localPanel = null;
+            });
+          }
+        },
+      ),
+    );
+  }
+
   Widget _chatUtilities() {
     final entries = [
-      if (_isStructuredTransport) ...const [
-        ('在线', 'who', JianghuUtility.friends),
-        ('环顾', 'look', JianghuUtility.map),
-        ('看板', 'bbs', JianghuUtility.news),
-        ('帮助', 'help', JianghuUtility.winds),
-      ] else ...const [
-        ('道友', 'who -l', JianghuUtility.friends),
-        ('信笺', 'email', JianghuUtility.mail),
-        ('舆图', 'maphere -m', JianghuUtility.map),
-        ('邸报', 'help anews', JianghuUtility.news),
-        ('听风', 'wence', JianghuUtility.winds),
-      ],
-      ('机枢', '_settings', JianghuUtility.settings),
+      for (final (index, item) in _configuredChatUtilityButtons.indexed)
+        (item.$1, item.$2, _chatUtilityIcon(index)),
     ];
     final gold = Jianghu.gold(context);
     return DecoratedBox(

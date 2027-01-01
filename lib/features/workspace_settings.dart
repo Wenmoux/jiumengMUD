@@ -397,6 +397,14 @@ extension _WorkspaceSettingsScreen on _WorkspaceState {
     title: '传音与尺素',
     subtitle: '过滤江湖杂音，清静览阅传音频道',
     groups: [
+      _SettingsGroup('聊天快捷按钮', [
+        ListTile(
+          title: const Text('编辑聊天工具栏'),
+          subtitle: const Text('修改道友、信笺、舆图等六个默认按钮的名称和命令。'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _editChatUtilityButtons,
+        ),
+      ]),
       if (widget.session.isAnsi)
         _SettingsGroup('频道归属', [
           ListTile(

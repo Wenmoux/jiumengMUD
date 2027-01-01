@@ -115,6 +115,21 @@ part 'workspace_aliases.dart';
 part 'workspace_replay.dart';
 part 'workspace_terminal.dart';
 
+const _defaultChatUtilityButtons = <(String, String)>[
+  ('道友', 'who -l'),
+  ('信笺', 'email'),
+  ('舆图', 'maphere -m'),
+  ('邸报', 'help anews'),
+  ('听风', 'wence'),
+  ('机枢', '_settings'),
+];
+const _defaultStructuredChatUtilityButtons = <(String, String)>[
+  ('在线', 'who'),
+  ('环顾', 'look'),
+  ('看板', 'bbs'),
+  ('帮助', 'help'),
+];
+
 class Workspace extends StatefulWidget {
   const Workspace({
     super.key,
@@ -241,6 +256,8 @@ class _WorkspaceState extends State<Workspace> {
   final dialogCommandFocus = FocusNode();
   final chatDraft = TextEditingController();
   List<(String, String)> customShortcuts = const [];
+  List<(String, String)> chatUtilityButtons = _defaultChatUtilityButtons;
+  bool chatUtilityButtonsCustomized = false;
   List<String> statusFields = const [];
   late List<AnsiCommandGroup> ansiGroups = commonAnsiGroups;
   bool get _isStructuredTransport => widget.session.usesEvennia;
@@ -429,6 +446,14 @@ class _WorkspaceState extends State<Workspace> {
         .then((value) {
           if (mounted) setState(() => customShortcuts = value);
         });
+    ClientPreferences.instance.loadChatUtilityButtons().then((value) {
+      if (mounted && value.length == chatUtilityButtonLimit) {
+        setState(() {
+          chatUtilityButtons = value;
+          chatUtilityButtonsCustomized = true;
+        });
+      }
+    });
     if (widget.session.isAnsi) _loadAnsiGroups();
     _loadStatusFields();
     widget.session.loadAutomationAliases().catchError((Object error) {

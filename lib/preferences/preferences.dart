@@ -52,6 +52,7 @@ const playerAvatarIds = [
 ];
 const readingFontIds = ['default', 'serif', 'kai', 'mono'];
 const customShortcutLimit = 10;
+const chatUtilityButtonLimit = 6;
 
 bool isCustomShortcutValid(String label, String command) =>
     label.trim().isNotEmpty &&
@@ -350,6 +351,44 @@ class ClientPreferences {
           .toList(),
     ),
   }, reportFailure: true);
+
+  Future<List<(String, String)>> loadChatUtilityButtons() async {
+    try {
+      final decoded = jsonDecode(
+        await _load('items', '[]', section: 'chat-utilities'),
+      );
+      if (decoded is! List) return const [];
+      return [
+        for (final item in decoded.whereType<Map>().take(
+          chatUtilityButtonLimit,
+        ))
+          if (item['label'] is String && item['command'] is String)
+            if (isCustomShortcutValid(
+              (item['label'] as String).trim(),
+              (item['command'] as String).trim(),
+            ))
+              (
+                (item['label'] as String).trim(),
+                (item['command'] as String).trim(),
+              ),
+      ];
+    } on FormatException {
+      return const [];
+    }
+  }
+
+  Future<void> saveChatUtilityButtons(List<(String, String)> buttons) =>
+      _updateSection('chat-utilities', {
+        'items': jsonEncode(
+          buttons
+              .take(chatUtilityButtonLimit)
+              .where((item) => isCustomShortcutValid(item.$1, item.$2))
+              .map(
+                (item) => {'label': item.$1.trim(), 'command': item.$2.trim()},
+              )
+              .toList(),
+        ),
+      }, reportFailure: true);
 
   Future<ChatFilterPreferences> loadChatFilters() async {
     final names = (await _load('chatBlockedTypes', '')).split(',');
