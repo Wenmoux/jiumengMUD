@@ -1,5 +1,5 @@
 # [INPUT]: pubspec、版本标签、工作流序号及 Android 原签名。
-# [OUTPUT]: Windows ZIP、已签名 APK 和各渠道更新清单。
+# [OUTPUT]: Windows 包、Android 签名或待签名产物和渠道清单。
 # [POS]: GitHub Releases 的客户端版本与下载入口。
 # [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 name: 旧梦泥巴
@@ -264,12 +264,11 @@ jobs:
             gh release download preview -p "mud-$BUILD.apk" --output 旧梦泥巴.apk
             echo 'available=true' >> "$GITHUB_OUTPUT"
           else
-            echo '::warning::本次未签发 Android APK，发布清单仅包含 Windows。'
-            echo "### Android · 构建 $BUILD 缺少原签名配置或同构建签名包，已跳过 APK 上传。" >> "$GITHUB_STEP_SUMMARY"
+            echo '::warning::本次 Android 构建需要本机签名，签名校验通过后才能上传到 Release。'
           fi
 
       - name: Install Flutter
-        if: steps.signing.outputs.configured == 'true'
+        if: steps.local_apk.outputs.available != 'true'
         uses: subosito/flutter-action@v2
         with:
           channel: ${{ env.FLUTTER_CHANNEL }}
@@ -284,18 +283,41 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$signing_directory/release.jks"
           echo "ANDROID_KEYSTORE_PATH=$signing_directory/release.jks" >> "$GITHUB_ENV"
 
-      - name: Resolve dependencies
-        if: steps.signing.outputs.configured == 'true'
-        run: flutter pub get
+      - name: Resolve Android dependencies
+        if: steps.local_apk.outputs.available != 'true'
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp android/native-build.init.gradle ~/.gradle/init.d/
+          flutter pub get
 
-      - name: Build signed Android Release
-        if: steps.signing.outputs.configured == 'true'
+      - name: Build Android Release
+        if: steps.local_apk.outputs.available != 'true'
         run: >-
           flutter build apk --release
           --build-name=${{ needs.analyze.outputs.version }}
           --build-number=${{ needs.analyze.outputs.build }}
           --dart-define=JIUMENG_UPDATE_CHANNEL=${{ needs.analyze.outputs.channel }}
           --dart-define=JIUMENG_REPOSITORY=${{ github.repository }}
+
+      - name: Check APK for local signing
+        if: steps.signing.outputs.configured != 'true' && steps.local_apk.outputs.available != 'true'
+        env:
+          BUILD: ${{ needs.analyze.outputs.build }}
+        run: |
+          set -euo pipefail
+          cp build/app/outputs/flutter-apk/app-release.apk "unsigned-$BUILD.apk"
+          python3 .github/verify_package.py "unsigned-$BUILD.apk"
+          sha256sum "unsigned-$BUILD.apk" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Store unsigned APK outside Release
+        if: steps.signing.outputs.configured != 'true' && steps.local_apk.outputs.available != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-android-${{ needs.analyze.outputs.build }}
+          path: unsigned-${{ needs.analyze.outputs.build }}.apk
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
 
       - name: Prepare Android artifact
         if: steps.signing.outputs.configured == 'true' || steps.local_apk.outputs.available == 'true'
@@ -349,6 +371,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: release-assets
+          pattern: 旧梦泥巴-*
           merge-multiple: true
 
       - name: Publish packages before advertising the new build

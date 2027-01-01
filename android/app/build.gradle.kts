@@ -1,3 +1,7 @@
+// [INPUT]: Flutter 版本、Android SDK 和发布签名配置。
+// [OUTPUT]: 客户端 APK，支持云端编译后在本机签名。
+// [POS]: Android 应用的构建与签名入口。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -54,12 +58,10 @@ android {
     buildTypes {
 
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = if (hasStableReleaseSigning) {
-                signingConfigs.getByName("stableRelease")
-            } else {
-                signingConfigs.getByName("debug")
+            signingConfig = when {
+                hasStableReleaseSigning -> signingConfigs.getByName("stableRelease")
+                System.getenv("GITHUB_ACTIONS") == "true" -> null
+                else -> signingConfigs.getByName("debug")
             }
         }
     }
