@@ -23,12 +23,14 @@
 | --- | --- |
 | `connection` | 填写 `name`、`host`、`port`、`protocol`、`encoding`、`lineEnding` 和 `autoLogin`。文字包使用 `ansi`，编码可选 `auto`、`utf8`、`gbk`、`latin1`。 |
 | `scope.profiles` | 通用文字服使用 `["generic"]`。随包规则优先按主机和端口匹配。可用 `scope.preferredProfile` 指定导入时的档案，值必须在列表中。 |
+| `gmcpProjection` | 声明适配包使用的 GMCP 投影实现，例如北侠包使用 `pkuxkx`。没有该字段时不会启用区服专用 GMCP 投影。 |
 | `login`、`connectCommands` | `accountPrompt` 和 `passwordPrompt` 匹配完整提示行。确认入境后依次执行单行指令，例如 `["hp"]`。账号口令在登录页填写。 |
 | `menus` 或 `commandGroups` | 二者任选其一。每组配置 `id`、`name`、`commands`。子列表设 `listOnly: true`，父按钮用 `_ansi_group 子列表ID` 打开。 |
 | `channels`、`chatChannels` | 频道标签映射到 `player`、`system`、`rumor`、`activity` 或 `log`。自定义行可用 `{"pattern":"^密语：.+$","category":"player"}`。 |
 | `room` | `headingPattern` 和 `exitPattern` 的第一组分别捕获房名与出口正文。`refreshAfterMove` 控制移动后是否补发观察。 |
 | `roomEntities` | 数组项指定 `kind` 为 `person` 或 `object`。`pattern` 前两组捕获名称和目标 ID，如 `^人：([^/]+)/([a-z ]+)$`。 |
 | `person`、`object` | 动作数组，例如 `[{"name":"查看","commandTemplate":"look {target}"}]`。 |
+| `equipmentActions` | 按装备类别声明 `equip` 和 `unequip` 模板。支持 `{id}` 与 `{slot}`，配置存在时覆盖通用装备命令。 |
 | `serverCommands` | 每项用 `pattern` 捕获按钮名和目标 ID，再用 `commandTemplate` 生成点击命令。 |
 | `statusFields` | 第一项是昵称旁的属性，其后六项填左侧属性名。对应 `family: status` 查询中的字段名。 |
 | `parsers` | `fields` 提取属性，`rows` 提取背包、装备或商店列表。`regions` 支持 `startPattern`、`endPattern` 和 `contentGroup`。字段通过 `group` 取值，`transforms` 支持 `trim`、`collapseSpaces`、`lowerAscii` 和 `positiveInt`。 |
