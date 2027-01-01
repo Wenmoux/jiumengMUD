@@ -49,14 +49,29 @@ class AnsiLineRules {
           'name',
           'commandTemplate',
           'confirm',
+          'confirmationPrompt',
         }, kind);
         if (action['confirm'] != null && action['confirm'] is! bool) {
           throw FormatException('$kind confirm 须为布尔值');
+        }
+        if (action['confirmationPrompt'] != null) {
+          if (action['confirm'] != true) {
+            throw FormatException('$kind confirmationPrompt 只能用于确认动作');
+          }
+          final prompt = adapterString(
+            action['confirmationPrompt'],
+            '$kind confirmationPrompt',
+            limit: 256,
+          );
+          if (RegExp(r'\{(?!target\})[^}]+\}').hasMatch(prompt)) {
+            throw FormatException('$kind confirmationPrompt 只支持 {target}');
+          }
         }
         _actions[kind == 'person']!.add((
           adapterString(action['name'], kind, limit: 40),
           _template(action),
           action['confirm'] == true,
+          action['confirmationPrompt'] as String?,
         ));
       }
     }
@@ -93,8 +108,8 @@ class AnsiLineRules {
   final _channels = <(RegExp, ChatCategory)>[];
   final _buttons = <(RegExp, String)>[];
   final _actions = {
-    true: <(String, String, bool)>[],
-    false: <(String, String, bool)>[],
+    true: <(String, String, bool, String?)>[],
+    false: <(String, String, bool, String?)>[],
   };
   static final _target = RegExp(
     r'^[a-zA-Z0-9_\u3400-\u9fff][a-zA-Z0-9_ .\u3400-\u9fff-]{0,100}$',
@@ -171,7 +186,7 @@ class AnsiLineRules {
   }
 
   List<GameAction> actions(String target, bool person) => [
-    for (final (label, template, confirm) in _actions[person]!)
+    for (final (label, template, confirm, prompt) in _actions[person]!)
       GameAction(
         key: template,
         label: label,
@@ -181,6 +196,7 @@ class AnsiLineRules {
                 label: label,
                 commandTemplate: template.replaceFirst('{target}', target),
                 confirm: true,
+                confirmationPrompt: prompt?.replaceAll('{target}', target),
               )
             : null,
       ),
