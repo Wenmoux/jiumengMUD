@@ -138,6 +138,10 @@ class AnsiLineRules {
 
   bool loginPrompt(String line, bool askingId) =>
       _match(askingId ? _account : _password, line) != null;
+  bool loginPromptInText(String text, bool askingId) =>
+      text.split('\n').any((line) => loginPrompt(line.trim(), askingId));
+  bool get hasAccountPrompt => _account != null;
+  bool get hasPasswordPrompt => _password != null;
   bool entered(String text) =>
       _entered.any((pattern) => pattern.hasMatch(text));
   String? heading(String line) => _match(_heading, line)?[1]?.trim();

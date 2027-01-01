@@ -416,6 +416,8 @@ extension _SessionConnection on GameSession {
     final loginRules = _effectiveAnsiAdapter?.lines;
     final encodingPrompt = loginRules?.encodingPrompt ?? 'Select GB or BIG5';
     final encodingCommand = loginRules?.encodingCommand ?? 'gb';
+    final accountPrompt = loginRules?.loginPromptInText(plain, true) == true;
+    final passwordPrompt = loginRules?.loginPromptInText(plain, false) == true;
     final overlap = encodingPrompt.length - 1;
     // 只有已声明 AMP 能力的端点才把普通行囊转换为 jsoninv。
     final ampCommand = ansiCommand('ampInventory');
@@ -430,11 +432,16 @@ extension _SessionConnection on GameSession {
       _ansiEncoding = AnsiEncoding.gbk;
       decoder.setEncoding(AnsiEncoding.gbk);
     } else if (!_ansiSentAccount &&
-        (plain.contains('英文名字') || plain.contains('English name'))) {
+        (accountPrompt ||
+            loginRules?.hasAccountPrompt != true &&
+                (plain.contains('英文名字') || plain.contains('English name')))) {
       _ansiSentAccount = true;
       _writeAnsiCommand(connection.account);
     } else if (!_ansiSentPassword &&
-        (plain.contains('密码') || plain.toLowerCase().contains('password'))) {
+        (passwordPrompt ||
+            loginRules?.hasPasswordPrompt != true &&
+                (plain.contains('密码') ||
+                    plain.toLowerCase().contains('password')))) {
       _ansiSentPassword = true;
       _writeAnsiCommand(connection.password);
     } else {
