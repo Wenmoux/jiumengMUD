@@ -91,9 +91,7 @@ class MultiAccountAvatar extends StatelessWidget {
                 width: snapshot.selected || snapshot.isAlert ? 1.4 : 1.0,
               ),
             ),
-            child: ClipOval(
-              child: _buildPortraitImage(context, initial),
-            ),
+            child: ClipOval(child: _buildPortraitImage(context, initial)),
           ),
           if (showStatusDot)
             Positioned(

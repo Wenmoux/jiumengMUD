@@ -393,17 +393,10 @@ class MultiAccountController extends ChangeNotifier {
     final mode = s.isAnsi ? s.ansiProfile.scope : 'zj';
     if (addr.isNotEmpty) {
       final acct = s.connectionAccount.trim().toLowerCase();
-      for (final entry in _realmLabelByHost.entries) {
-        if (entry.key.startsWith('$mode|$addr:') &&
-            (acct.isEmpty || entry.key.endsWith('|$acct'))) {
-          return entry.value;
-        }
-      }
-      for (final entry in _realmLabelByHost.entries) {
-        if (entry.key.startsWith('$mode|$addr:')) {
-          return entry.value;
-        }
-      }
+      final endpoint = '$mode|$addr:${s.connectionPort}';
+      final name =
+          _realmLabelByHost['$endpoint|$acct'] ?? _realmLabelByHost[endpoint];
+      if (name != null) return name;
     }
     if (s.isAnsi) {
       final adapterName = s.activeAnsiAdapter?.name.trim() ?? '';
