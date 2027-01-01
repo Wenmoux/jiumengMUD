@@ -13,7 +13,7 @@ class _AccountState extends _AccountSignal {
   _AccountState(this.session, this.onChanged)
     : _lastCombat = session.combatRevision,
       _lastMessage = session.chat.lastOrNull {
-    session.addListener(_onSessionChanged);
+    session.logChanges.addListener(_onSessionChanged);
   }
 
   final GameSession session;
@@ -261,7 +261,7 @@ class _AccountState extends _AccountSignal {
 
   @override
   void dispose() {
-    session.removeListener(_onSessionChanged);
+    session.logChanges.removeListener(_onSessionChanged);
     _automation?.removeListener(_onAutomationChanged);
     _combatExpiry?.cancel();
     super.dispose();

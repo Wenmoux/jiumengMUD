@@ -216,7 +216,7 @@ class RemoteAccessService {
     _listChanged = false;
     if (server != null) sessions.removeListener(_syncSessions);
     for (final entry in _listeners.entries) {
-      entry.key.removeListener(entry.value);
+      entry.key.logChanges.removeListener(entry.value);
     }
     _listeners.clear();
     _byId.clear();
@@ -263,7 +263,7 @@ class RemoteAccessService {
     final live = Set<GameSession>.identity()..addAll(current);
     _byId.removeWhere((id, session) {
       if (live.contains(session)) return false;
-      session.removeListener(_listeners.remove(session)!);
+      session.logChanges.removeListener(_listeners.remove(session)!);
       return true;
     });
     for (final session in current) {
@@ -284,7 +284,7 @@ class RemoteAccessService {
       }
 
       _listeners[session] = changed;
-      session.addListener(changed);
+      session.logChanges.addListener(changed);
     }
     if (_clients.isNotEmpty) {
       _listChanged = true;

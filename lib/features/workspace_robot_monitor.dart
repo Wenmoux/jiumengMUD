@@ -265,7 +265,7 @@ extension _WorkspaceRobotMonitor on _WorkspaceState {
     final accent = Jianghu.cinnabar(context);
     final muted = Jianghu.muted(context);
     return _watchAutomation(
-      layout.canStop ? runtime : session,
+      layout.canStop ? runtime : session.logChanges,
       () {
         // 脚本结束后运行器保留最后回执，插件浮窗只展示当前插件状态。
         if (!layout.canStop) {
@@ -346,7 +346,7 @@ extension _WorkspaceRobotMonitor on _WorkspaceState {
         final remaining = capacity - task.length;
         if (remaining <= 0) return _monitorLogView(task.sublist(0, capacity));
         return _watchAutomation<List<String>>(
-          session,
+          session.logChanges,
           () => session.hasLuaLog
               ? session.luaPluginLogLines.reversed
                     .take(remaining)

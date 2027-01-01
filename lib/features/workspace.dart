@@ -817,7 +817,7 @@ class _WorkspaceState extends State<Workspace> {
                     if (!miniMode && !widget.terminalMode)
                       ListenableBuilder(
                         listenable: Listenable.merge([
-                          session,
+                          session.logChanges,
                           session.automation,
                         ]),
                         builder: (context, _) =>

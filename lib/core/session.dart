@@ -167,11 +167,11 @@ class GameSession extends _SessionPanelStore {
       final line = '[$plugin] $message';
       _append(_luaLog, visibleText(line), 200);
       _appendLog(GameEvent(EventKind.text, '\x1b[33m$line\x1b[0m'));
-      _notify();
+      _schedulePluginLogUpdate();
     },
     notice: (message) {
       notice = message;
-      _notify();
+      _schedulePluginLogUpdate();
     },
   );
 
@@ -219,6 +219,21 @@ class GameSession extends _SessionPanelStore {
       (!canSend || isAnsi && !_ansiRefresh.entered);
 
   final _luaLog = <String>[];
+  final _pluginLogRevision = ValueNotifier<int>(0);
+  late final Listenable logChanges = Listenable.merge([
+    this,
+    _pluginLogRevision,
+  ]);
+  Timer? _pluginLogUpdate;
+
+  void _schedulePluginLogUpdate() {
+    if (_disposed) return;
+    _pluginLogUpdate ??= Timer(const Duration(milliseconds: 16), () {
+      _pluginLogUpdate = null;
+      if (!_disposed) _pluginLogRevision.value++;
+    });
+  }
+
   bool get hasLuaLog => _luaLog.isNotEmpty;
   List<String> get luaPluginLogLines => List.unmodifiable(_luaLog);
 
@@ -1003,6 +1018,8 @@ class GameSession extends _SessionPanelStore {
 
   void disconnect() {
     _automation?.stopRobot('已离开角色，机器人已停止');
+    _pluginLogUpdate?.cancel();
+    _pluginLogUpdate = null;
     _luaLibrary = null;
     _luaPluginHost?.close();
     _luaPluginHost = null;
@@ -1023,6 +1040,7 @@ class GameSession extends _SessionPanelStore {
     _disposed = true;
     _disposeAnsiTasks();
     disconnect();
+    _pluginLogRevision.dispose();
     _luaPluginFiles.close();
     for (final runtime in _automationScopes.values) {
       runtime.dispose();

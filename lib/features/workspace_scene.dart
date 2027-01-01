@@ -441,7 +441,7 @@ extension _WorkspaceScene on _WorkspaceState {
     bool portrait = false,
     bool terminal = false,
   }) => ListenableBuilder(
-    listenable: widget.session,
+    listenable: widget.session.logChanges,
     builder: (context, _) {
       final events = terminal
           ? widget.session.terminalLog
