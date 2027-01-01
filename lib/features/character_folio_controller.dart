@@ -348,6 +348,7 @@ class CharacterFolioController extends ChangeNotifier {
     List<GameAction> actions = const [],
   }) {
     final lower = command.trim().toLowerCase();
+    final configuredEquipment = session.ansiCommand('equipment')?.toLowerCase();
     CharacterFolioTab? target;
     if (lower.startsWith('hp')) {
       target = visibleTabs.where((t) => t.id == 'hp').firstOrNull;
@@ -358,8 +359,7 @@ class CharacterFolioController extends ChangeNotifier {
     } else if (lower.startsWith('equip') ||
         lower.startsWith('wear') ||
         lower.startsWith('arm') ||
-        lower.startsWith('i2') ||
-        lower.startsWith('jsoninv')) {
+        configuredEquipment != null && lower.startsWith(configuredEquipment)) {
       target = visibleTabs.where((t) => t.id == 'equip').firstOrNull;
     }
     target ??= visibleTabs.first;

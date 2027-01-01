@@ -93,9 +93,7 @@ class CharacterFolioTab {
     String? equipmentCommand,
   }) {
     final equipCommand = !isAnsi ? 'wear' : equipmentCommand ?? 'equip';
-    final equipSubtitle = equipCommand == 'jsoninv full'
-        ? 'equip'
-        : equipCommand;
+    final equipSubtitle = equipCommand.split(RegExp(r'\s+')).first;
     return [
       CharacterFolioTab(
         id: 'hp',

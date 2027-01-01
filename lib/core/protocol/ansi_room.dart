@@ -25,39 +25,24 @@ class AnsiRoomObserver {
   static final _regionHeading = RegExp(
     r'^([\u3400-\u9fffA-Za-z0-9·]{1,40})\s+-\s*[(（]([\u3400-\u9fffA-Za-z0-9·]{1,40})[)）]$',
   );
-  static final _pkuxkxHeading = RegExp(
-    r'^[★☆∞㊣\s]*([^\[\]\r\n]{1,80}?)\s+-\s*'
-    r'(?:\[[^\[\]\r\n]{1,36}\]\s*)+[★☆∞㊣\s]*$',
-  );
   static final _exits = RegExp(r'^这里(?:明显|唯一)的出口是\s*(.+?)\s*[。.]$');
-  static final _pkuxkxExits = RegExp(
-    r'^这里(?:明显|唯一)的(?:出口|方向)(?:是|有)\s*(.+?)\s*[。.]$',
-  );
   static final _labeledExits = RegExp(
     r'^(?:(?:唯一|明显)的\s*)?[〖【\[「『]\s*出口\s*[〗】\]」』]\s*[:：]\s*(.+?)\s*[。.]?$',
   );
-  static String? _exitText(String line, {bool pkuxkx = false}) =>
+  static String? _exitText(String line) =>
       _labeledExits.firstMatch(line)?.group(1) ??
-      (pkuxkx ? _pkuxkxExits : _exits).firstMatch(line)?.group(1);
+      _exits.firstMatch(line)?.group(1);
   static bool _noExits(String line) =>
-      line == '这里没有任何明显的出路。' || line == '这里没有任何明显的出口。';
-  static bool exitLine(String line, {bool pkuxkx = false}) =>
-      _noExits(line) ||
-      _exitText(line, pkuxkx: pkuxkx) != null ||
-      pkuxkx && line == '这里没有明显的出口。';
+      line == '这里没有任何明显的出路。' || line == '这里没有任何明显的出口。' || line == '这里没有明显的出口。';
+  static bool exitLine(String line) =>
+      _noExits(line) || _exitText(line) != null;
 
-  static final _pkuxkxRegion = RegExp(r'^=[^=]{1,20}=\s*');
-  static String? headingName(String line, {bool pkuxkx = false}) {
+  static String? headingName(String line) {
     final name = heading.firstMatch(line)?.group(1)?.trim();
     if (name == '输入时暂存讯息') return null;
     if (name != null) return name;
     final regionRoom = _regionHeading.firstMatch(line)?.group(1);
-    if (!pkuxkx || regionRoom != null) return regionRoom;
-    return _pkuxkxHeading
-        .firstMatch(line)
-        ?.group(1)
-        ?.replaceFirst(_pkuxkxRegion, '')
-        .trim();
+    return regionRoom;
   }
 
   static final _token = RegExp(
@@ -98,15 +83,10 @@ class AnsiRoomObserver {
     String? description,
     List<GameAction>? objects,
   })
-  observe(
-    String input, {
-    String? visible,
-    bool pkuxkx = false,
-    AnsiLineRules? rules,
-  }) {
+  observe(String input, {String? visible, AnsiLineRules? rules}) {
     final plain = visible ?? input.replaceAll(_sgr, '');
     final line = plain.replaceFirst(RegExp(r'^>\s*'), '').trim();
-    final name = rules?.heading(line) ?? headingName(line, pkuxkx: pkuxkx);
+    final name = rules?.heading(line) ?? headingName(line);
     if (name != null && name.isNotEmpty) {
       area = _regionHeading.firstMatch(line)?[2] ?? '';
       actors.clear();
@@ -123,7 +103,7 @@ class AnsiRoomObserver {
         objects: <GameAction>[],
       );
     }
-    if (_noExits(line) || pkuxkx && line == '这里没有明显的出口。') {
+    if (_noExits(line)) {
       exitsKnown = true;
       return (
         room: null,
@@ -132,7 +112,7 @@ class AnsiRoomObserver {
         objects: null,
       );
     }
-    final description = rules?.exits(line) ?? _exitText(line, pkuxkx: pkuxkx);
+    final description = rules?.exits(line) ?? _exitText(line);
     if (description == null) {
       if (plain.trim() == '>') {
         _collecting = false;
@@ -185,7 +165,7 @@ class AnsiRoomObserver {
       room: null,
       description: _collecting ? _description.join('\n').trim() : null,
       objects: null,
-      exits: exitActions(tokens, named: pkuxkx),
+      exits: exitActions(tokens),
     );
   }
 
