@@ -89,19 +89,10 @@ extension _WorkspaceActions on _WorkspaceState {
       return _openEntry(visibleText(serverAction.label), line);
     }
     final entry = switch (line) {
-      'who -l' => ('道友', 'who -l'),
-      'email' => ('信笺', 'email'),
-      'maphere -m' => ('舆图', 'maphere -m'),
-      'help anews' => ('邸报', 'help anews'),
-      'wence' => ('听风', 'wence'),
       'inventory' => ('行囊', 'inventory'),
       'skills' => ('武学', 'skills'),
       'score' => ('人物', 'score'),
-      'keju' => ('科举', 'keju'),
-      'meridian' => ('经脉', 'meridian'),
       'equipment' => ('装备', 'equipment'),
-      'querytitles' => ('称号', 'querytitles'),
-      'jinjie ch' => ('头衔', 'jinjie ch'),
       '_settings' => ('机枢', '_settings'),
       '_mini' => ('状态', '_mini'),
       _ => null,
