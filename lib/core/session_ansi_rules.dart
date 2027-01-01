@@ -121,8 +121,21 @@ extension GameSessionAnsiRules on GameSession {
     return merged.values.toList();
   }
 
-  String? ansiActorTarget(String? order) =>
-      order == null ? null : _effectiveAnsiAdapter?.personTarget(order);
+  String? ansiActorTarget(String? order) {
+    if (order == null) return null;
+    final configured = _effectiveAnsiAdapter?.personTarget(order);
+    if (configured != null) return configured;
+    return AnsiActor.targetOf(order, {
+      'look',
+      'hp',
+      'score',
+      'kill',
+      'fight',
+      'skills',
+      'list',
+      'apprentice',
+    });
+  }
 
   Future<_AnsiAdapterSelection> _selectAnsiAdapter([
     AnsiAdapterPackage? imported,
