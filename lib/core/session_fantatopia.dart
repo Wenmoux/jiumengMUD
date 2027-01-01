@@ -6,20 +6,21 @@
 part of 'session.dart';
 
 class _FantatopiaReply {
-  _FantatopiaReply(this.order, this.npc);
+  _FantatopiaReply(this.order, this.npc, this.target);
+  final String? target;
 
   final String order;
   final ({String ref, GameAction action})? npc;
   final body = StringBuffer();
   GameEvent? owner;
   Timer? timeout;
-  bool get roster => order.toLowerCase() == 'who';
+  bool get roster => target == null;
 
   void present(GameSession session, String text) {
     final events = roster
         ? FantatopiaPanels.roster(text)
         : FantatopiaPanels.inspection(
-            npc?.action.label ?? order.substring(5),
+            npc?.action.label ?? target!,
             text,
             npc?.action,
           );
@@ -52,10 +53,7 @@ class _FantatopiaState extends FantatopiaProjection with _EvenniaState {
   }
 
   _FantatopiaReply? reply;
-  static final _look = RegExp(
-    r'^look [A-Za-z0-9_#\-\u3400-\u9fff ]{1,256}$',
-    caseSensitive: false,
-  );
+  static final _target = RegExp(r'^[a-zA-Z0-9_#\u3400-\u9fff -]{1,256}$');
 
   @override
   void dispose() {
@@ -64,17 +62,27 @@ class _FantatopiaState extends FantatopiaProjection with _EvenniaState {
   }
 
   @override
-  void onTextOrder(GameSession session, String order) {
+  void onTextOrder(GameSession session, String order, AnsiAdapterMatch? route) {
     final previous = reply;
     previous?.timeout?.cancel();
     reply = null;
-    if (order.toLowerCase() != 'who' && !_look.hasMatch(order)) {
+    final target = route?.captures['target'];
+    final roster = route?.rule.family == 'players';
+    final inspection =
+        route?.rule.family == 'person' &&
+        target != null &&
+        _target.hasMatch(target);
+    if (route?.rule.builtin != true || !roster && !inspection) {
       if (previous != null && identical(previous.owner, session.panel)) {
         session.closePanel();
       }
       return;
     }
-    final query = reply = _FantatopiaReply(order, npcFor(order));
+    final query = reply = _FantatopiaReply(
+      order,
+      npcFor(order),
+      roster ? null : target,
+    );
     query.present(session, '正在读取…');
     query.timeout = Timer(session.connectTimeout, () => finishReply(session));
   }
@@ -130,28 +138,8 @@ class _FantatopiaState extends FantatopiaProjection with _EvenniaState {
   }
 
   @override
-  Set<String> get panelTopics => const {
-    'char_inventory',
-    'char_stats',
-    'char_skills',
-  };
-
-  @override
-  String? topicFor(String order) => FantatopiaPanels.topicFor(order);
-
-  @override
-  bool refreshOnOpen(String topic) => false;
-
-  @override
-  String wireOrder(String order) => switch (topicFor(order)) {
-    'char_inventory' => 'inventory',
-    'char_stats' => 'score',
-    _ => order,
-  };
-
-  @override
-  List<GameEvent> project(String topic, Map<String, dynamic> data) =>
-      FantatopiaPanels.project(topic, data);
+  List<GameEvent> project(String family, Map<String, dynamic> data) =>
+      FantatopiaPanels.project(family, data);
 
   @override
   void receive(GameSession session, EvenniaFrame frame) =>
@@ -212,7 +200,7 @@ extension _FantatopiaSession on GameSession {
     final previousRoom = scene.roomId;
     final fighting = scene.fighting;
     if (!scene.apply(topic, frame.args, data) &&
-        !scene.panelTopics.contains(topic)) {
+        !scene.panelFamilies.containsKey(topic)) {
       return;
     }
     if (topic == 'room_info') {
@@ -236,7 +224,8 @@ extension _FantatopiaSession on GameSession {
       if (previousRoom.isEmpty) {
         scene.initialLook = Timer(const Duration(milliseconds: 700), () {
           if (identical(_evennia, scene) && canSend && !scene.quitting) {
-            _write('look');
+            final look = ansiCommand('look');
+            if (look != null) _write(look);
           }
         });
       }
@@ -272,6 +261,6 @@ extension _FantatopiaSession on GameSession {
     final fields = GmcpMessage.scalarFields(data);
     _gmcpState.remember(topic, fields, snapshotValues: fields);
     automation.receiveStructured(topic, fields);
-    if (!scene.panelTopics.contains(topic)) _notify();
+    if (!scene.panelFamilies.containsKey(topic)) _notify();
   }
 }

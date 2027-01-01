@@ -31,9 +31,11 @@ extension _CustomRealmSelection on _EntryState {
       _refresh(() {
         _applyCustomConnectionData({
           'name': preset?.name ?? adapter.name,
-          'host': preset?.host ?? '',
+          'host': preset?.protocol == 'evennia'
+              ? preset?.url
+              : preset?.host ?? '',
           'port': preset?.port,
-          'mode': preset?.protocol ?? GameConnectionMode.ansi.name,
+          'mode': GameConnectionMode.ansi.name,
           'encoding': preset?.encoding ?? AnsiEncoding.auto.name,
           'lineEnding': preset?.lineEnding,
           'autoLogin': preset?.autoLogin ?? true,

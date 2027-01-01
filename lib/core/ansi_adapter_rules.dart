@@ -147,6 +147,8 @@ class AnsiAdapterRule {
     return AnsiLineRules._match(_endPattern, line) != null;
   }
 
+  String? get snapshotTopic => spec['snapshotTopic'] as String?;
+  bool get refreshOnOpen => spec['refreshOnOpen'] == true;
   bool get fallbackToText => spec['onFailure'] == 'text';
   int? get timeoutMs => spec['timeoutMs'] as int?;
   final Map<String, dynamic> spec;
@@ -431,10 +433,9 @@ class AnsiAdapterPackage {
 
   bool declaresEndpoint(String host, int port) {
     final preset = connection;
-    final uri = Uri.tryParse(host.trim());
-    final addressHost = uri?.host ?? host.trim();
     return preset != null &&
-        preset.host.toLowerCase() == addressHost.toLowerCase() &&
+        preset.host.toLowerCase() == AnsiProfile.endpointHost(host) &&
+        (!host.contains('://') || host.trim() == preset.url) &&
         preset.port == port;
   }
 
@@ -571,6 +572,9 @@ class AnsiAdapterPackage {
     final storage = _storageDefinitions(p['storage']);
     final clientActions = _clientActions(p['clientActions']);
     final equipmentActions = _equipmentActions(p['equipmentActions']);
+    if (p.containsKey('projection')) {
+      _id(p['projection'], 'projection');
+    }
     if (p.containsKey('gmcpProjection')) {
       final projection = adapterString(
         p['gmcpProjection'],
@@ -727,6 +731,17 @@ class AnsiAdapterPackage {
     if (rules.isEmpty ||
         rules.map((r) => r.id).toSet().length != rules.length) {
       throw const FormatException('rules 须非空且 id 唯一');
+    }
+    final topicFamilies = <String, String>{};
+    for (final rule in rules) {
+      final topic = rule.snapshotTopic;
+      if (topic == null) continue;
+      if (connection?.protocol != 'evennia' || p['projection'] == null) {
+        throw const FormatException('snapshotTopic 需要 Evennia 线路和 projection');
+      }
+      if (topicFamilies.putIfAbsent(topic, () => rule.family) != rule.family) {
+        throw FormatException('同一快照主题 $topic 只能使用一个解析器');
+      }
     }
     final refresh = <String>{},
         attachments = <String>{},

@@ -2,7 +2,7 @@
   "format": "jiumeng-ansi-adapter",
   "schemaVersion": 1,
   "id": "builtin-fantatopia",
-  "version": 1,
+  "version": 2,
   "name": "幻想國度结构化线路",
   "engineVersion": 1,
   "scope": {
@@ -23,6 +23,9 @@
   "projection": "fantatopia",
   "commands": {
     "status": "score",
+    "profile": "score",
+    "attributes": "score",
+    "look": "look",
     "inventory": "inventory",
     "equipment": "score"
   },
@@ -102,6 +105,42 @@
     {"family": "activation", "id": "prepare", "name": "查看准备", "command": "prepare"},
     {"family": "activation", "id": "skills", "name": "返回技能列表", "command": "skills"}
   ],  "rules": [
+    {
+      "id": "bag",
+      "family": "inventory",
+      "mode": "builtin",
+      "snapshotTopic": "char_inventory",
+      "match": {"exact": ["inventory", "inv", "i", "i2"]},
+      "wireCommand": "inventory"
+    },
+    {
+      "id": "profile",
+      "family": "status",
+      "mode": "builtin",
+      "snapshotTopic": "char_stats",
+      "match": {"exact": ["score", "hp"]},
+      "wireCommand": "score"
+    },
+    {
+      "id": "skills",
+      "family": "skills",
+      "mode": "builtin",
+      "snapshotTopic": "char_skills",
+      "match": {"exact": ["skills"]},
+      "wireCommand": "skills"
+    },
+    {
+      "id": "roster",
+      "family": "players",
+      "mode": "builtin",
+      "match": {"exact": ["who"]}
+    },
+    {
+      "id": "inspect",
+      "family": "person",
+      "mode": "builtin",
+      "match": {"template": "look {target}", "parameters": [{"name": "target", "kind": "text"}]}
+    },
     {
       "id": "structured-command",
       "family": "structured",

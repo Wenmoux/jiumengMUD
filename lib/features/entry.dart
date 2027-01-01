@@ -84,6 +84,7 @@ class _EntryState extends State<Entry> {
   bool readingCustomForm = false;
   bool customProfilesReady = false;
   Map<String, AnsiAdapterConnection> builtInAnsiConnections = const {};
+  List<AnsiProfile> builtInAnsiProfiles = const [];
 
   GameSession get session => widget.session;
   bool get waiting =>
@@ -158,6 +159,7 @@ class _EntryState extends State<Entry> {
     try {
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final connections = <String, AnsiAdapterConnection>{};
+      final profiles = <AnsiProfile>{};
       for (final path in manifest.listAssets()) {
         if (!path.startsWith('assets/ansi-adapters/') ||
             !path.endsWith('.json')) {
@@ -168,15 +170,23 @@ class _EntryState extends State<Entry> {
             await rootBundle.loadString(path),
           );
           final connection = adapter.connection;
-          if (connection == null) continue;
-          for (final profile in adapter.profiles) {
+          final profile = adapter.preferredProfile;
+          if (profile == AnsiProfile.generic.name) continue;
+          profiles.add(
+            AnsiProfile(profile, connection?.name ?? adapter.name, profile),
+          );
+          if (connection != null)
             connections.putIfAbsent(profile, () => connection);
-          }
         } on FormatException {
           // 单个内置包损坏时不阻塞其他区服入口。
         }
       }
-      if (mounted) setState(() => builtInAnsiConnections = connections);
+      if (mounted) {
+        setState(() {
+          builtInAnsiConnections = connections;
+          builtInAnsiProfiles = profiles.toList();
+        });
+      }
     } on Object {
       // 入口仍可使用用户自定义区服表单。
     }

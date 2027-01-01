@@ -1,5 +1,5 @@
 // [INPUT]: ANSI 端点的用户选择。
-// [OUTPUT]: 档案线路、端点校验、存储作用域与缺省查询指令。
+// [OUTPUT]: 档案线路、主机规范化、结构化端点校验及存储作用域。
 // [POS]: 连接偏好、适配包与会话共用的 ANSI 档案表。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -10,8 +10,8 @@ class EvenniaEndpoint {
   final int port;
 
   bool accepts(String address, int number, String encoding, bool autoLogin) =>
-      (Uri.tryParse(address.trim())?.host ?? address.trim().toLowerCase()) ==
-          host &&
+      AnsiProfile.endpointHost(address) == host.toLowerCase() &&
+      (!address.contains('://') || address.trim() == url) &&
       number == port &&
       encoding == 'utf8' &&
       autoLogin;
@@ -29,6 +29,12 @@ class AnsiProfile {
   static const values = <AnsiProfile>[generic];
 
   static final _validId = RegExp(r'^[A-Za-z][A-Za-z0-9_.-]{0,63}$');
+
+  static String endpointHost(String address) {
+    final value = address.trim();
+    final uri = Uri.tryParse(value);
+    return (uri != null && uri.hasAuthority ? uri.host : value).toLowerCase();
+  }
 
   static bool isValidId(Object? id) => id is String && _validId.hasMatch(id);
 

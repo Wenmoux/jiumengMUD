@@ -42,6 +42,24 @@ ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最
 
 人物页的兵甲分栏读取 `family: equipment` 规则中的 `refreshCommand`。该指令须列在这条规则的 `match.exact` 中。手动保存的分栏优先，恢复默认分栏后重新读取规则。
 
+### 结构化 WebSocket 查询
+
+[幻想國度配置](assets/ansi-adapters/fantatopia.json) 使用 `connection.protocol` 的 `evennia` 选项。`url` 的主机和端口须与连接预设一致。`projection` 选择帧格式，`rules` 描述命令与快照。下面的规则将两个本地别名送到同一个查询入口。
+
+```json
+{
+  "id": "bag",
+  "family": "inventory",
+  "mode": "builtin",
+  "match": {"exact": ["bag", "pack"]},
+  "wireCommand": "inventory",
+  "snapshotTopic": "char_inventory",
+  "refreshOnOpen": true
+}
+```
+
+`family` 选 `inventory`、`status` 或 `skills`。`snapshotTopic` 绑定入站帧主题。已有快照时默认直接展示，开启 `refreshOnOpen` 后补发查询。在线列表使用 `players`，人物查看使用 `person` 和 `{target}` 模板，两者接收文字回包。
+
 ### 按登录提示切换状态
 
 `login.transitions` 的键表示上一步已经提交的输入，数组列出接下来允许响应的提示。账号和口令按连接各自动提交一次。客户端只为本次连接已提交的同一账号填写口令。断开后清除进度和尾行定时器。关闭自动登录时可手动输入。

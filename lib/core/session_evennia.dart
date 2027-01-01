@@ -13,14 +13,23 @@ mixin _EvenniaState {
   String get area;
   Set<String> get itemKeys;
   void receive(GameSession session, EvenniaFrame frame);
-  void onTextOrder(GameSession session, String order);
+  void onTextOrder(GameSession session, String order, AnsiAdapterMatch? route);
   void dispose();
-  String? topicFor(String order);
-  String wireOrder(String order);
-  List<GameEvent> project(String topic, Map<String, dynamic> data);
-  Set<String> get panelTopics;
-  bool refreshOnOpen(String topic) => false;
+  List<GameEvent> project(String family, Map<String, dynamic> data);
+  final panelFamilies = <String, String>{};
   final snapshots = <String, Map<String, dynamic>>{};
+
+  void bindPanels(AnsiAdapterPackage? adapter) {
+    pending = null;
+    snapshots.clear();
+    panelFamilies.clear();
+    for (final rule in adapter?.rules ?? const <AnsiAdapterRule>[]) {
+      if (rule.snapshotTopic case final topic?) {
+        panelFamilies[topic] = rule.family;
+      }
+    }
+  }
+
   ({String order, String topic, int room, DateTime expires})? pending;
   bool quitting = false;
   static final credentialCommand = RegExp(
@@ -44,10 +53,15 @@ extension _EvenniaSession on GameSession {
       _failed('请在$label入境表单填写有效账号和口令。');
       return;
     }
-    _ansiRefresh.reset();
+    _ansiRefresh.reset(keepAdapter: true);
     _ansiRefresh.capturePublicChat = false;
-    await loadAnsiAdapter();
-    if (_disposed || generation != _generation) return;
+    final adapter = activeAnsiAdapter!;
+    final projection = adapter.json['projection'];
+    final _EvenniaState state = _evennia = switch (projection) {
+      'fantatopia' => _FantatopiaState(),
+      _ => throw StateError('适配包未声明可用的结构化投影'),
+    };
+    state.bindPanels(adapter);
     final socket = await _openWebSocket(
       route.url,
       generation,
@@ -55,11 +69,6 @@ extension _EvenniaSession on GameSession {
     );
     if (socket == null || generation != _generation) return;
     socket.pingInterval = const Duration(seconds: 30);
-    final projection = activeAnsiAdapter?.json['projection'];
-    final _EvenniaState state = _evennia = switch (projection) {
-      'fantatopia' => _FantatopiaState(),
-      _ => throw StateError('适配包未声明可用的结构化投影'),
-    };
     _gmcpState.diagnostics.clear();
     _ansiEncoding = AnsiEncoding.utf8;
     ansiColumns = 0;
@@ -106,7 +115,7 @@ extension _EvenniaSession on GameSession {
               return;
             }
             state.receive(this, frame);
-            if (state.panelTopics.contains(frame.topic) &&
+            if (state.panelFamilies.containsKey(frame.topic) &&
                 generation == _generation) {
               _storeEvenniaSnapshot(state, frame);
             }
@@ -133,7 +142,7 @@ extension _EvenniaSession on GameSession {
     } else if (order != null &&
         panel != null &&
         identical(panel, _ansiRefresh.anchor) &&
-        state.topicFor(order) == frame.topic) {
+        matchAnsiAdapter(order)?.rule.snapshotTopic == frame.topic) {
       if (!_openEvenniaPanel(order, frame.topic, frame.data)) closePanel();
     }
     _notify();
@@ -177,15 +186,23 @@ extension _EvenniaSession on GameSession {
     final order = input.trim();
     final state = _evennia;
     if (state == null || state.quitting) return false;
-    final topic = state.topicFor(order);
+    final AnsiAdapterMatch? route;
+    try {
+      route = _ansiRefresh.manualRaw ? null : matchAnsiAdapter(order);
+    } on FormatException catch (error) {
+      notice = error.message;
+      _notify();
+      return false;
+    }
+    final topic = route?.rule.snapshotTopic;
     final snapshot = state.snapshots[topic];
     final local =
         topic != null &&
         snapshot != null &&
         !_ansiRefresh.manualRaw &&
         _openEvenniaPanel(order, topic, snapshot);
-    if ((!local || state.refreshOnOpen(topic)) &&
-        !_writeEvennia([state.wireOrder(order)])) {
+    if ((!local || route?.rule.refreshOnOpen == true) &&
+        !_writeEvennia([route?.wireCommand ?? order])) {
       return false;
     }
     state.pending =
@@ -198,7 +215,7 @@ extension _EvenniaSession on GameSession {
           )
         : null;
     if (!local && topic == null && !_ansiRefresh.manualRaw) {
-      state.onTextOrder(this, order);
+      state.onTextOrder(this, order, route);
     }
     if (history) {
       commandHistory.remove(order);
@@ -214,7 +231,9 @@ extension _EvenniaSession on GameSession {
     String topic,
     Map<String, dynamic> data,
   ) {
-    return _presentEvenniaPanel(order, _evennia!.project(topic, data));
+    final family = _evennia!.panelFamilies[topic];
+    if (family == null) return false;
+    return _presentEvenniaPanel(order, _evennia!.project(family, data));
   }
 
   bool _presentEvenniaPanel(String order, List<GameEvent> events) {

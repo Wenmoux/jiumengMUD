@@ -62,17 +62,20 @@ extension _SessionConnection on GameSession {
     final generation = _generation;
     phase = SessionPhase.connecting;
     _notify();
-    if (isAnsi && !usesStructuredTransport) await loadAnsiAdapter();
+    if (isAnsi) await loadAnsiAdapter();
     if (_disposed || generation != _generation) return;
     if (restoring) notice = '正在恢复原角色…';
     _notify();
     try {
       if (usesStructuredTransport) {
-        final route = EvenniaEndpoint(
-          Uri.tryParse(endpoint.address)?.host ?? endpoint.address,
-          endpoint.port,
-          endpoint.address,
-        );
+        final preset = activeAnsiAdapter?.connection;
+        if (preset == null ||
+            preset.protocol != 'evennia' ||
+            preset.url == null) {
+          _failed('当前 WebSocket 地址缺少对应的结构化适配包。');
+          return;
+        }
+        final route = EvenniaEndpoint(preset.host, preset.port, preset.url!);
         if (!route.accepts(
           endpoint.address,
           endpoint.port,
@@ -86,11 +89,6 @@ extension _SessionConnection on GameSession {
         return;
       }
       final uri = Uri.tryParse(endpoint.address);
-      if (connection.mode == GameConnectionMode.ansi &&
-          uri != null &&
-          {'ws', 'wss'}.contains(uri.scheme)) {
-        throw const FormatException('ANSI 首版使用 TCP');
-      }
       final Stream<List<int>> bytes;
       if (uri != null && {'ws', 'wss'}.contains(uri.scheme)) {
         final ws = await _openWebSocket(endpoint.address, generation);

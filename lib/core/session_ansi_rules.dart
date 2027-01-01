@@ -170,7 +170,35 @@ extension GameSessionAnsiRules on GameSession {
                         a.preferredProfile == profile.name,
               )
               .singleOrNull;
-      final effective = imported ?? preset ?? generic;
+      var effective = imported ?? preset ?? generic;
+      // 已保存的结构化包可能仅声明投影，沿用同源随包查询，保留用户的独立规则。
+      if (imported != null &&
+          preset != null &&
+          imported.connection?.protocol == 'evennia' &&
+          imported.json['projection'] == preset.json['projection'] &&
+          imported.rules.every((r) => r.snapshotTopic == null)) {
+        final ids = imported.rules.map((r) => r.id).toSet();
+        final routes = (preset.json['rules'] as List).where(
+          (r) =>
+              !ids.contains(r['id']) &&
+              !(r['match']['exact'] as List? ?? const []).any(
+                (cmd) => imported.match(cmd) != null,
+              ) &&
+              !imported.rules.any(
+                (other) =>
+                    other.template != null &&
+                    other.spec['match']['template'] == r['match']['template'],
+              ),
+        );
+        effective = AnsiAdapterPackage.parse({
+          ...imported.json,
+          'rules': [...imported.json['rules'] as List, ...routes],
+          'commands': {
+            ...?preset.json['commands'] as Map?,
+            ...?imported.json['commands'] as Map?,
+          },
+        });
+      }
       return (
         package: effective,
         imported: imported != null,
@@ -458,6 +486,7 @@ extension GameSessionAnsiRules on GameSession {
       if (!_ansiRefresh.adapterActivationPending) return;
     }
     _ansiRefresh.activatePendingAdapter();
+    _evennia?.bindPanels(activeAnsiAdapter);
     shortcuts = [];
     _cancelAnsiPanel();
     if (panel != null) {

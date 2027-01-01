@@ -517,6 +517,7 @@ extension _EntryConnection on _EntryState {
     final profileOptions =
         <AnsiProfile>{
           ...AnsiProfile.values,
+          ...builtInAnsiProfiles,
           ansiProfile,
           if (pending != null)
             for (final id in pending.profiles) AnsiProfile.fromId(id),
@@ -596,7 +597,7 @@ extension _EntryConnection on _EntryState {
       onChanged: (_) => _customIdentityChanged(),
       validator: (value) {
         final input = value?.trim() ?? '';
-        if (webSocket) {
+        if (webSocket || _structuredEntry) {
           final uri = Uri.tryParse(input);
           if (uri == null ||
               !{'ws', 'wss'}.contains(uri.scheme) ||
@@ -650,7 +651,10 @@ extension _EntryConnection on _EntryState {
     );
 
     final trailingCol = _structuredEntry
-        ? _labeledControl('加密线路', const Text('WSS · UTF-8'))
+        ? _labeledControl(
+            '连接线路',
+            Text('${Uri.parse(host.text.trim()).scheme.toUpperCase()} · UTF-8'),
+          )
         : connectionMode == GameConnectionMode.zj
         ? _compactTextField(
             'ZJ 校验串',

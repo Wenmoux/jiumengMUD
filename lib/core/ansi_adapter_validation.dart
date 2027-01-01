@@ -52,8 +52,25 @@ AnsiAdapterConnection _connection(dynamic raw) {
       throw const FormatException('connection url 须为 ws 或 wss 地址');
     }
   }
-  if (c['protocol'] == 'evennia' && c['url'] == null) {
-    throw const FormatException('evennia 连接必须声明 url');
+  if (c['protocol'] == 'evennia') {
+    final uri = Uri.tryParse(c['url'] as String? ?? '');
+    if (uri == null ||
+        uri.host.isEmpty ||
+        uri.host != host.toLowerCase() ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasFragment ||
+        (uri.hasPort
+                ? uri.port
+                : uri.scheme == 'wss'
+                ? 443
+                : 80) !=
+            port ||
+        c['encoding'] != 'utf8' ||
+        c['autoLogin'] == false) {
+      throw const FormatException(
+        'Evennia 需要同主机、同端口的 WebSocket 地址、UTF-8 和自动登录',
+      );
+    }
   }
   return (
     name: (c['name'] as String?)?.trim(),
@@ -388,6 +405,8 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
     'match',
     'mode',
     'wireCommand',
+    'snapshotTopic',
+    'refreshOnOpen',
     'completion',
     'timeoutMs',
     'onFailure',
@@ -404,8 +423,20 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
   for (final effect in adapterList(r['effects'] ?? [], 'rule effects', 8)) {
     _choice(effect, {'equipment-change', 'inventory-operation'}, 'rule effect');
   }
+  if (r.containsKey('snapshotTopic')) {
+    final topic = adapterString(r['snapshotTopic'], 'snapshotTopic', limit: 96);
+    if (r['mode'] != 'builtin' ||
+        !RegExp(r'^[A-Za-z][A-Za-z0-9_.-]*$').hasMatch(topic)) {
+      throw const FormatException('snapshotTopic 需要 builtin 和合法主题名');
+    }
+    _choice(r['family'], {'inventory', 'status', 'skills'}, '快照解析器');
+  }
+  if (r.containsKey('refreshOnOpen') &&
+      (r['refreshOnOpen'] is! bool || r['snapshotTopic'] == null)) {
+    throw const FormatException('refreshOnOpen 需要快照主题和布尔值');
+  }
   if (r['mode'] == 'builtin' &&
-      (r['wireCommand'] != null ||
+      (r['wireCommand'] != null && r['snapshotTopic'] == null ||
           r['attachment'] != null ||
           r['actions'] != null)) {
     throw const FormatException('内置面板由命令选择解析器和动作');
@@ -451,6 +482,9 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
     }
     pattern += RegExp.escape(t.substring(cursor));
     template = RegExp('^$pattern\$');
+  }
+  if (r['snapshotTopic'] != null && exact.isEmpty) {
+    throw const FormatException('结构化快照须使用 exact 查询，避免不同目标共用快照');
   }
   if (r['wireCommand'] != null) {
     CatalogOperation(

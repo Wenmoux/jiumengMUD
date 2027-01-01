@@ -1,5 +1,5 @@
 // [INPUT]: 幻想國度结构化快照、场景动作和查看、在线名册文字回包。
-// [OUTPUT]: FantatopiaPanels 将本服查询映射为共享信笺、目录和行囊。
+// [OUTPUT]: 按适配包选择的解析器将快照映射为共享信笺、目录和行囊。
 // [POS]: 旧梦协议层的本地查询投影，目录代次与发令由会话绑定。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -11,19 +11,12 @@ import 'fantatopia_projection.dart'
 import 'gmcp_protocol.dart';
 
 abstract final class FantatopiaPanels {
-  static String? topicFor(String order) => switch (order.trim().toLowerCase()) {
-    'inventory' || 'inv' || 'i' || 'i2' => 'char_inventory',
-    'skills' => 'char_skills',
-    'score' || 'hp' => 'char_stats',
-    _ => null,
-  };
-
-  static List<GameEvent> project(String topic, Map<String, dynamic> data) {
+  static List<GameEvent> project(String family, Map<String, dynamic> data) {
     try {
-      return switch (topic) {
-        'char_inventory' => _inventory(data),
-        'char_skills' => _skills(data),
-        'char_stats' => _stats(data),
+      return switch (family) {
+        'inventory' => _inventory(data),
+        'skills' => _skills(data),
+        'status' => _stats(data),
         _ => const [],
       };
     } on FormatException {
