@@ -648,7 +648,7 @@ extension GameSessionCatalog on GameSession {
             entry: subject,
           ),
       if (pickup)
-        const GameAction(key: 'back', label: '返回行囊', command: 'inventory')
+        GameAction(key: 'back', label: '返回行囊', command: ansiInventoryCommand())
       else if (!operation.opensCatalog &&
           _ansiRefresh.catalogRootRequest != null)
         GameAction(

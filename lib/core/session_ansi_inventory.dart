@@ -20,7 +20,7 @@ extension GameSessionAnsiInventory on GameSession {
     state.waitingEquipmentChange = equipmentChange;
     if (!equipmentChange) return false;
     state.ampInventoryQuery = true;
-    state.inventoryFallback = 'inventory';
+    state.inventoryFallback = ansiInventoryCommand();
     state.ampDrain = false;
     state.inventory.begin();
     return true;
@@ -42,7 +42,11 @@ extension GameSessionAnsiInventory on GameSession {
     state.inventory.clear();
     state.equipmentReceiptTimer?.cancel();
     state.equipmentReceiptTimer = null;
-    return requestAnsiPanel('inventory', title: '行囊', textInventory: true);
+    return requestAnsiPanel(
+      ansiInventoryCommand(),
+      title: '行囊',
+      textInventory: true,
+    );
   }
 
   bool _completeAnsiEquipmentUpdate(List<GameEvent>? events) {
@@ -59,7 +63,7 @@ extension GameSessionAnsiInventory on GameSession {
     state.ampDrain = false;
     state.inventory.waiting = false;
     ansiPanels.title = '行囊';
-    ansiPanels.command = 'inventory';
+    ansiPanels.command = ansiInventoryCommand();
     ansiPanels.literal = false;
     state.ruleMatch = null;
     state.ruleParseRevision = -1;
@@ -121,7 +125,11 @@ extension GameSessionAnsiInventory on GameSession {
         if (ansiEquipmentInventory ||
             matchAnsiAdapter(order)?.rule.hasEffect('inventory-operation') ==
                 true)
-          const GameAction(key: 'back', label: '返回行囊', command: 'inventory'),
+          GameAction(
+            key: 'back',
+            label: '返回行囊',
+            command: ansiInventoryCommand(),
+          ),
       ],
     );
   }

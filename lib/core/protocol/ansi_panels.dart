@@ -35,6 +35,7 @@ class AnsiPanels {
   ChatCategory? Function(String) channelOf = ansiChatCategory;
   List<GameAction> Function(String target, bool vendor)? actorActions;
   String? Function(String? order)? targetOfCommand;
+  String inventoryCommand = 'inventory';
   AnsiPanelType? Function(String order)? classifyCommand;
   String Function(String order)? catalogKeyForCommand;
   List<AnsiStorageDefinition> storageDefinitions = const [];
@@ -485,7 +486,7 @@ class AnsiPanels {
         (action) => action.key == 'back' || action.label == '返回行囊',
       )) {
         actions.add(
-          const GameAction(key: 'back', label: '返回行囊', command: 'inventory'),
+          GameAction(key: 'back', label: '返回行囊', command: inventoryCommand),
         );
       }
     }

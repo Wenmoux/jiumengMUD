@@ -656,8 +656,12 @@ extension GameSessionAnsi on GameSession {
         manual: manual,
         title: repeat ? ansiPanels.title : null,
         relatedActions: inspectInventoryItem
-            ? const [
-                GameAction(key: 'back', label: '返回行囊', command: 'inventory'),
+            ? [
+                GameAction(
+                  key: 'back',
+                  label: '返回行囊',
+                  command: ansiInventoryCommand(),
+                ),
               ]
             : repeat
             ? ansiPanels.relatedActions

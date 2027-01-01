@@ -29,6 +29,8 @@ Future<List<Map<String, dynamic>>> _readAdapterAssets(
 }
 
 extension GameSessionAnsiRules on GameSession {
+  String ansiInventoryCommand() => ansiCommand('inventory') ?? 'inventory';
+
   bool ansiStatusCommand(String order) {
     final family = matchAnsiAdapter(order)?.rule.family;
     if (family == 'status' || family == 'character') return true;
