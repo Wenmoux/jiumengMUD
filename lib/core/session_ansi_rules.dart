@@ -616,7 +616,7 @@ extension GameSessionAnsiRules on GameSession {
             operation: operation,
           ),
       for (final spec in (match.rule.spec['actions'] as List).cast<Map>())
-        if (spec['placement'] != 'entry')
+        if (spec['placement'] != 'entry' && spec['placement'] != 'primary')
           ..._ansiRuleAction(
             match,
             parsed,
@@ -624,6 +624,16 @@ extension GameSessionAnsiRules on GameSession {
             requestContext: requestContext,
           ),
       ...ansiPanels.relatedActions,
+    ];
+    final declaredPrimaryActions = [
+      for (final spec in (match.rule.spec['actions'] as List).cast<Map>())
+        if (spec['placement'] == 'primary')
+          ..._ansiRuleAction(
+            match,
+            parsed,
+            spec,
+            requestContext: requestContext,
+          ),
     ];
     final seenActions = <(String, bool)>{};
     final panelActions = [
@@ -763,6 +773,14 @@ extension GameSessionAnsiRules on GameSession {
           ),
           panelPart: PanelPart.primaryActions,
         ),
+      if (declaredPrimaryActions.isNotEmpty)
+        GameEvent(
+          EventKind.panel,
+          '',
+          actions: declaredPrimaryActions,
+          columns: presentation['columns'] as int?,
+          panelPart: PanelPart.primaryActions,
+        ),
       if (!inventory &&
           panelActions.isNotEmpty &&
           (tabs == null || !tabs.any((t) => t['source'] == 'actions')))
@@ -770,6 +788,7 @@ extension GameSessionAnsiRules on GameSession {
           EventKind.panel,
           '',
           actions: panelActions,
+          columns: presentation['columns'] as int?,
           panelPart: PanelPart.secondaryActions,
         ),
     ];

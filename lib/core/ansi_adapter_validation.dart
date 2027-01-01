@@ -612,7 +612,12 @@ Map<String, dynamic> _action(dynamic raw) {
   final kind = a['kind'];
   _choice(kind, {'query', 'send', 'refresh', 'back', 'close'}, 'action kind');
   if (a.containsKey('placement'))
-    _choice(a['placement'], {'panel', 'entry'}, 'placement');
+    _choice(a['placement'], {
+      'panel',
+      'primary',
+      'secondary',
+      'entry',
+    }, 'placement');
   for (final c in adapterList(a['when'] ?? [], 'when', 16)) {
     final condition = adapterObject(c, {
       'field',

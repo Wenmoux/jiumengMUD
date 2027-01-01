@@ -424,7 +424,11 @@ extension _WorkspaceInteraction on _WorkspaceState {
       spacing: 8,
       children: [
         for (final event in primaryEvents)
-          section(event, columns: 1, title: topics ? '问答话题' : null),
+          section(
+            event,
+            columns: event.columns ?? 1,
+            title: topics ? '问答话题' : null,
+          ),
       ],
     );
     final main = Column(
