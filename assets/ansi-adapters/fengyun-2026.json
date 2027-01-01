@@ -40,6 +40,13 @@
       "^重新连线进入这个世界$"
     ]
   },
+  "person": [
+    {"name": "查看描述", "commandTemplate": "look {target}"},
+    {"name": "人物状态", "commandTemplate": "hp {target}"},
+    {"name": "综合属性", "commandTemplate": "score {target}"},
+    {"name": "查看技能", "commandTemplate": "skills {target}"},
+    {"name": "拜师", "commandTemplate": "apprentice {target}"}
+  ],
   "panels": {"unmatched": "text"},
   "menus": [
     {

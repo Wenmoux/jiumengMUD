@@ -260,8 +260,7 @@ extension GameSessionAnsi on GameSession {
       if (documentLine && !_ansiRefresh.queryRoom) {
         final candidate = _ansiRefresh.roomCandidate;
         if (lines?.heading(trimmed) != null ||
-            AnsiRoomObserver.headingName(trimmed, pkuxkx: _pkuxkx != null) !=
-                null) {
+            AnsiRoomObserver.headingName(trimmed) != null) {
           candidate
             ..clear()
             ..add(line);
@@ -270,7 +269,7 @@ extension GameSessionAnsi on GameSession {
         }
         if (candidate.isNotEmpty &&
             (lines?.exits(trimmed) != null ||
-                AnsiRoomObserver.exitLine(trimmed, pkuxkx: _pkuxkx != null))) {
+                AnsiRoomObserver.exitLine(trimmed))) {
           for (final roomLine in candidate) {
             _observeAnsiScene(roomLine);
           }
@@ -706,7 +705,6 @@ extension GameSessionAnsi on GameSession {
     final observed = _ansiRoom.observe(
       line,
       visible: plain,
-      pkuxkx: _pkuxkx != null,
       rules: _effectiveAnsiAdapter?.lines,
     );
     var confirmedMove = false;

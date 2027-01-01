@@ -250,7 +250,7 @@ extension GameSessionGmcp on GameSession {
     state.tailReply?.cancel();
     if (state.passwordSent && PkuxkxProtocol.loggedIn(plain) ||
         state.passwordSent &&
-            AnsiRoomObserver.headingName(plain.trim(), pkuxkx: true) != null) {
+            AnsiRoomObserver.headingName(plain.trim()) != null) {
       _finishPkuxkxLogin();
       return;
     }

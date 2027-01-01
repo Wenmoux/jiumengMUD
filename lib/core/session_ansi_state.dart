@@ -46,6 +46,14 @@ class _AnsiRefresh {
   void refreshChannels() {
     channels = {...?selection.package?.channels, ...channelOverrides};
     panels.channelOf = channelOf;
+    panels.actorActions = (target, vendor) {
+      final configured =
+          selection.package?.lines.actions(target, true) ??
+          const <GameAction>[];
+      return configured.isNotEmpty
+          ? configured
+          : AnsiActor.actions(target, 0, vendor: vendor);
+    };
   }
 
   String recordSuffix = '';

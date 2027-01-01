@@ -32,6 +32,7 @@ enum AnsiPanelType {
 
 class AnsiPanels {
   ChatCategory? Function(String) channelOf = ansiChatCategory;
+  List<GameAction> Function(String target, bool vendor)? actorActions;
   static bool isSection(GameAction action) => action.key.startsWith('section-');
 
   static const _notifications = AnsiFilterOptions(
@@ -519,11 +520,12 @@ class AnsiPanels {
     }
     if (person != null && characterInspection) {
       actions.addAll(
-        AnsiActor.actions(
-          person,
-          sourceRoomRevision,
-          vendor: vendors.contains(person),
-        ),
+        actorActions?.call(person, vendors.contains(person)) ??
+            AnsiActor.actions(
+              person,
+              sourceRoomRevision,
+              vendor: vendors.contains(person),
+            ),
       );
     }
     final learn = RegExp(

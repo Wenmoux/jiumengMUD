@@ -29,6 +29,15 @@ Future<List<Map<String, dynamic>>> _readAdapterAssets(
 }
 
 extension GameSessionAnsiRules on GameSession {
+  List<GameAction> ansiActorActions(String target, {bool vendor = false}) {
+    final configured =
+        _effectiveAnsiAdapter?.lines.actions(target, true) ??
+        const <GameAction>[];
+    return configured.isNotEmpty
+        ? configured
+        : AnsiActor.actions(target, 0, vendor: vendor);
+  }
+
   Future<_AnsiAdapterSelection> _selectAnsiAdapter([
     AnsiAdapterPackage? imported,
   ]) async {
