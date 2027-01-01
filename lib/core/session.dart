@@ -448,7 +448,7 @@ class GameSession extends _SessionPanelStore {
   final _ansiRoom = AnsiRoomObserver();
   final _ansiRefresh = _AnsiRefresh();
   final _gmcpState = _GmcpSessionState();
-  final _pkuxkxLogin = _PkuxkxLogin();
+  final _ansiLogin = _AnsiLoginState();
   PkuxkxProtocol? _pkuxkx;
   final ansiDirections = <String, String>{};
   int ansiColumns = 0;

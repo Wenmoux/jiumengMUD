@@ -179,12 +179,12 @@ extension GameSessionAnsi on GameSession {
           : original;
       final plain = AnsiRendition.text(line);
       final trimmed = plain.trim();
-      if (!_ansiRefresh.entered && _pkuxkxLogin.includesEcho(plain)) {
+      if (!_ansiRefresh.entered && _ansiLogin.includesEcho(plain)) {
         _replaceAnsiTail(null);
         continue;
       }
       if (ansiLoginPending) {
-        _inspectPkuxkxLogin(plain, tail: false);
+        _inspectStructuredAnsiLogin(plain, tail: false);
         if (ansiLoginPending) {
           _commitAnsiLine(row.display);
           continue;
@@ -292,8 +292,7 @@ extension GameSessionAnsi on GameSession {
     final tail = extended ? '' : terminal.current;
     final plainTail = AnsiRendition.text(tail);
     final loginEcho =
-        !_ansiRefresh.entered &&
-        _pkuxkxLogin.includesEcho(plainTail, tail: true);
+        !_ansiRefresh.entered && _ansiLogin.includesEcho(plainTail, tail: true);
     final actorTail =
         !ansiLoginPending && _readAnsiActorProbe(tail, tail: true) ||
         (actorResponse && !regularResponse);
@@ -307,7 +306,7 @@ extension GameSessionAnsi on GameSession {
     }
     if (ansiLoginPending) {
       if (!loginEcho && !extended) {
-        _inspectPkuxkxLogin(plainTail, tail: true);
+        _inspectStructuredAnsiLogin(plainTail, tail: true);
       }
       if (ansiLoginPending) {
         ansiColumns = mathMax(ansiColumns, terminal.widestColumn);

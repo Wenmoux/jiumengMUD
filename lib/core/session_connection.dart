@@ -359,10 +359,10 @@ extension _SessionConnection on GameSession {
         !isAnsi ||
         usesEvennia ||
         !_connection!.autoLogin ||
-        _pkuxkxLogin.passwordSent) {
+        _ansiLogin.passwordSent) {
       return;
     }
-    final state = _pkuxkxLogin;
+    final state = _ansiLogin;
     state.tailReply?.cancel();
     final login = _connection!.login;
     final account = login.account.trim();
@@ -389,8 +389,8 @@ extension _SessionConnection on GameSession {
         return;
       }
       state.prompt = askingId
-          ? PkuxkxLoginPrompt.account
-          : PkuxkxLoginPrompt.password;
+          ? _AnsiLoginPrompt.account
+          : _AnsiLoginPrompt.password;
       _submitAnsiLogin(input, finishPrompt: tail);
     }
 
@@ -454,8 +454,7 @@ extension _SessionConnection on GameSession {
     } else {
       if (loginRules?.entered(plain) == true ||
           !hasAdapterLogin &&
-              RegExp(r'重新连线进入|连线进入这个世界|欢迎进入游戏|欢迎回到游戏')
-                  .hasMatch(plain)) {
+              RegExp(r'重新连线进入|连线进入这个世界|欢迎进入游戏|欢迎回到游戏').hasMatch(plain)) {
         login.entered = true;
         login.loginSuffix = '';
         _scheduleAnsiLook();

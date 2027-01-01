@@ -10,6 +10,7 @@ class AnsiLineRules {
     final login = adapterObject(package['login'] ?? {}, {
       'accountPrompt',
       'passwordPrompt',
+      'enterPrompt',
       'encodingPrompt',
       'encodingCommand',
       'enteredPatterns',
@@ -21,6 +22,7 @@ class AnsiLineRules {
     }, 'room');
     _account = _optional(login, 'accountPrompt');
     _password = _optional(login, 'passwordPrompt');
+    _enter = _optional(login, 'enterPrompt');
     encodingPrompt = login['encodingPrompt'] as String?;
     encodingCommand = login['encodingCommand'] as String?;
     _entered = [
@@ -102,7 +104,7 @@ class AnsiLineRules {
 
   late final bool? refreshAfterMove;
   late final String? encodingPrompt, encodingCommand;
-  late final RegExp? _account, _password, _heading, _exit;
+  late final RegExp? _account, _password, _enter, _heading, _exit;
   late final List<RegExp> _entered;
   final _entities = <(RegExp, bool)>[];
   final _channels = <(RegExp, ChatCategory)>[];
@@ -153,6 +155,7 @@ class AnsiLineRules {
 
   bool loginPrompt(String line, bool askingId) =>
       _match(askingId ? _account : _password, line) != null;
+  bool enterPrompt(String line) => _match(_enter, line) != null;
   bool loginPromptInText(String text, bool askingId) =>
       text.split('\n').any((line) => loginPrompt(line.trim(), askingId));
   bool get hasAccountPrompt => _account != null;

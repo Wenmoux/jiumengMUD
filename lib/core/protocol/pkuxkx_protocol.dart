@@ -7,8 +7,6 @@ import '../models.dart';
 import 'ansi_room.dart';
 import 'gmcp_protocol.dart';
 
-enum PkuxkxLoginPrompt { account, password, enter }
-
 typedef PkuxkxMove = ({String room, List<GameAction>? exits});
 typedef PkuxkxUpdate = ({
   GmcpFields fields,
@@ -86,26 +84,6 @@ class PkuxkxProtocol {
     _statusActor = '';
     _status.clear();
   }
-
-  static PkuxkxLoginPrompt? loginPrompt(String plain) => switch (plain.trim()) {
-    '您的英文名字（要注册新人物请输入new。）：' ||
-    '您的英文名字（要注册新人物请输入new）：' => PkuxkxLoginPrompt.account,
-    '您的密码：' ||
-    '请输入密码：' ||
-    '请输入密码:' ||
-    '此ID档案已存在，请输入密码：' => PkuxkxLoginPrompt.password,
-    '请按回车进入普通模式' || '请按回车进入普通模式。' => PkuxkxLoginPrompt.enter,
-    _ => null,
-  };
-
-  static bool loggedIn(String plain) => switch (plain.trim()) {
-    '重新连线完毕' ||
-    '重新连线完毕。' ||
-    '欢迎来到北大侠客行' ||
-    '欢迎来到北大侠客行。' ||
-    '欢迎来到北大侠客行！' => true,
-    _ => false,
-  };
 
   PkuxkxUpdate project(String topic, GmcpFields raw) {
     final fields = GmcpMessage.scalarFields(raw);

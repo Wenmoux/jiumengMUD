@@ -279,7 +279,7 @@ extension _SessionTransportLifecycle on GameSession {
     _evennia?.dispose();
     _evennia = null;
     _pkuxkx = null;
-    _pkuxkxLogin.reset();
+    _ansiLogin.reset();
     _discardAnsiPartial();
     phase = SessionPhase.closed;
     panel = null;

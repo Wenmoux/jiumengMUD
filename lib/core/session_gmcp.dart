@@ -70,8 +70,10 @@ class _GmcpSessionState {
   }
 }
 
-class _PkuxkxLogin {
-  PkuxkxLoginPrompt? prompt;
+enum _AnsiLoginPrompt { account, password, enter }
+
+class _AnsiLoginState {
+  _AnsiLoginPrompt? prompt;
   Timer? tailReply;
   String submittedAccount = '';
   String? pendingEcho;
@@ -105,9 +107,9 @@ extension GameSessionGmcp on GameSession {
 
   bool get ansiLoginPending => _pkuxkx != null && !_ansiRefresh.entered;
   bool get ansiLoginSensitive =>
-      ansiLoginPending && _pkuxkxLogin.prompt == PkuxkxLoginPrompt.password;
+      ansiLoginPending && _ansiLogin.prompt == _AnsiLoginPrompt.password;
   bool get ansiLoginAwaitingEnter =>
-      ansiLoginPending && _pkuxkxLogin.prompt == PkuxkxLoginPrompt.enter;
+      ansiLoginPending && _ansiLogin.prompt == _AnsiLoginPrompt.enter;
 
   List<CharacterValue> get _ansiStatusValues => {
     for (final value in _ansiRefresh.status.values) value.name: value,
@@ -166,7 +168,7 @@ extension GameSessionGmcp on GameSession {
       final ownStatus = _pkuxkx != null && topic == PkuxkxProtocol.statusTopic;
       final verified = ownStatus && fields['is_self'] == true;
       if (verified) {
-        _finishPkuxkxLogin();
+        _finishAnsiLogin();
       }
       _gmcpState.remember(
         topic,
@@ -176,9 +178,9 @@ extension GameSessionGmcp on GameSession {
             : fields,
       );
       if (projection?.move case final PkuxkxMove move) {
-        if (_pkuxkxLogin.passwordSent ||
+        if (_ansiLogin.passwordSent ||
             _pkuxkx?.playerStatus.isNotEmpty == true) {
-          _finishPkuxkxLogin();
+          _finishAnsiLogin();
         }
         _applyPkuxkxMove(move);
       }
@@ -229,32 +231,49 @@ extension GameSessionGmcp on GameSession {
     }
   }
 
-  void _finishPkuxkxLogin() {
+  void _finishAnsiLogin() {
     if (!ansiLoginPending) {
       return;
     }
-    _pkuxkxLogin.tailReply?.cancel();
+    _ansiLogin.tailReply?.cancel();
     _ansiRefresh.entered = true;
-    _pkuxkxLogin.prompt = null;
-    _pkuxkxLogin.pendingEcho = null;
+    _ansiLogin.prompt = null;
+    _ansiLogin.pendingEcho = null;
     _enteredConnection = true;
     _currentConnectionEntered = true;
     _lastEnteredAt = DateTime.now();
   }
 
-  void _inspectPkuxkxLogin(String plain, {required bool tail}) {
+  _AnsiLoginPrompt? _ansiLoginPrompt(String plain) {
+    final rules =
+        _effectiveAnsiAdapter?.lines ?? _ansiRefresh.selection.loginDefaults;
+    if (rules?.loginPrompt(plain, true) == true) {
+      return _AnsiLoginPrompt.account;
+    }
+    if (rules?.loginPrompt(plain, false) == true) {
+      return _AnsiLoginPrompt.password;
+    }
+    if (rules?.enterPrompt(plain) == true) {
+      return _AnsiLoginPrompt.enter;
+    }
+    return null;
+  }
+
+  void _inspectStructuredAnsiLogin(String plain, {required bool tail}) {
     if (!ansiLoginPending) {
       return;
     }
-    final state = _pkuxkxLogin;
+    final state = _ansiLogin;
     state.tailReply?.cancel();
-    if (state.passwordSent && PkuxkxProtocol.loggedIn(plain) ||
-        state.passwordSent &&
-            AnsiRoomObserver.headingName(plain.trim()) != null) {
-      _finishPkuxkxLogin();
+    final rules =
+        _effectiveAnsiAdapter?.lines ?? _ansiRefresh.selection.loginDefaults;
+    if (state.passwordSent &&
+        (rules?.entered(plain) == true ||
+            AnsiRoomObserver.headingName(plain.trim()) != null)) {
+      _finishAnsiLogin();
       return;
     }
-    final prompt = PkuxkxProtocol.loginPrompt(plain);
+    final prompt = _ansiLoginPrompt(plain);
     if (prompt == null) {
       return;
     }
@@ -264,42 +283,40 @@ extension GameSessionGmcp on GameSession {
       return;
     }
     if (!tail) {
-      _answerPkuxkxPrompt(prompt, connection.login, finishPrompt: false);
+      _answerAnsiLoginPrompt(prompt, connection.login, finishPrompt: false);
       return;
     }
     final generation = _generation;
     state.tailReply = Timer(const Duration(milliseconds: 50), () {
       if (generation == _generation &&
           ansiLoginPending &&
-          PkuxkxProtocol.loginPrompt(
-                AnsiRendition.text(_ansiTerminal!.current),
-              ) ==
+          _ansiLoginPrompt(AnsiRendition.text(_ansiTerminal!.current)) ==
               prompt) {
-        _answerPkuxkxPrompt(prompt, connection.login, finishPrompt: true);
+        _answerAnsiLoginPrompt(prompt, connection.login, finishPrompt: true);
       }
     });
   }
 
-  void _answerPkuxkxPrompt(
-    PkuxkxLoginPrompt prompt,
+  void _answerAnsiLoginPrompt(
+    _AnsiLoginPrompt prompt,
     Login login, {
     required bool finishPrompt,
   }) {
-    final state = _pkuxkxLogin;
+    final state = _ansiLogin;
     final id = PkuxkxProtocol.playerId(login.account);
     switch (prompt) {
-      case PkuxkxLoginPrompt.account:
+      case _AnsiLoginPrompt.account:
         if (!state.accountSent && id.isNotEmpty && id != 'new') {
           _submitAnsiLogin(id, finishPrompt: finishPrompt);
         }
-      case PkuxkxLoginPrompt.password:
+      case _AnsiLoginPrompt.password:
         if (state.accountSent &&
             !state.passwordSent &&
             state.submittedAccount == id &&
             login.password.isNotEmpty) {
           _submitAnsiLogin(login.password, finishPrompt: finishPrompt);
         }
-      case PkuxkxLoginPrompt.enter:
+      case _AnsiLoginPrompt.enter:
         if (state.passwordSent && !state.enteredMode) {
           _submitAnsiLogin('', finishPrompt: finishPrompt);
         }
@@ -323,15 +340,15 @@ extension GameSessionGmcp on GameSession {
       _notify();
       return false;
     }
-    final state = _pkuxkxLogin;
+    final state = _ansiLogin;
     state.tailReply?.cancel();
     final id = PkuxkxProtocol.playerId(input);
-    if (state.prompt == PkuxkxLoginPrompt.account ||
+    if (state.prompt == _AnsiLoginPrompt.account ||
         state.prompt == null && !state.accountSent && id.isNotEmpty) {
       state.accountSent = true;
       state.submittedAccount = id;
       _pkuxkx?.selectPlayer(id);
-    } else if (state.prompt == PkuxkxLoginPrompt.password ||
+    } else if (state.prompt == _AnsiLoginPrompt.password ||
         state.prompt == null &&
             state.accountSent &&
             !state.passwordSent &&
@@ -339,7 +356,7 @@ extension GameSessionGmcp on GameSession {
       state.passwordSent = true;
       final secret = input.trim();
       state.pendingEcho = secret.isEmpty ? null : secret;
-    } else if (state.prompt == PkuxkxLoginPrompt.enter) {
+    } else if (state.prompt == _AnsiLoginPrompt.enter) {
       state.enteredMode = true;
     }
     state.prompt = null;
