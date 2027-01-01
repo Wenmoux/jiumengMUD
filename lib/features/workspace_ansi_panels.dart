@@ -66,7 +66,7 @@ extension _WorkspaceAnsiPanels on _WorkspaceState {
         : rawCopy;
     final ownCharacter =
         session.ansiPanels.type == AnsiPanelType.character &&
-        AnsiActor.targetOf(session.ansiPanels.command, {'hp', 'score'}) == null;
+        session.ansiActorTarget(session.ansiPanels.command) == null;
     final character = ownCharacter ? _CharacterSheet(copy) : null;
     final actions = [for (final e in events) ...e.actions];
     final sections = events
@@ -78,14 +78,7 @@ extension _WorkspaceAnsiPanels on _WorkspaceState {
         )
         .firstOrNull
         ?.actions;
-    final players =
-        session.ansiPanels.type == AnsiPanelType.players &&
-        session.ansiPanels.command
-                ?.trim()
-                .split(RegExp(r'\s+'))
-                .first
-                .toLowerCase() ==
-            'who';
+    final players = session.ansiPanels.type == AnsiPanelType.players;
     final topics = events.any(
       (e) =>
           e.panelPart == PanelPart.primaryActions &&
