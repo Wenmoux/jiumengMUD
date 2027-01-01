@@ -594,7 +594,7 @@ class _MultiAccountSquadDialogState extends State<_MultiAccountSquadDialog> {
                                     TextField(
                                       controller: _squadName,
                                       decoration: const InputDecoration(
-                                        hintText: '编队名称，如：争锋三开副本队',
+                                        hintText: '编队名称，如：三开副本队',
                                         contentPadding: EdgeInsets.symmetric(
                                           horizontal: 10,
                                           vertical: 8,

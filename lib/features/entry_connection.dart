@@ -576,7 +576,7 @@ extension _EntryConnection on _EntryState {
       '区服名称（备注，选填）',
       realmName,
       fieldKey: '区服名称',
-      hint: '例如 争锋修仙 / 北大侠客行',
+      hint: '例如 我的区服 / server.example.com',
       optional: true,
     );
 

@@ -102,7 +102,7 @@ extension _WorkspaceCommand on _WorkspaceState {
               hintText: terminal && _terminalPrompt != null
                   ? _terminalHint
                   : widget.session.ansiLoginSensitive
-                  ? '输入北侠口令'
+                  ? '输入登录口令'
                   : widget.session.ansiLoginAwaitingEnter
                   ? '按回车进入'
                   : widget.session.canSend
