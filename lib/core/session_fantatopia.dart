@@ -134,14 +134,13 @@ class _FantatopiaState extends FantatopiaProjection with _EvenniaState {
     'char_inventory',
     'char_stats',
     'char_skills',
-    'char_missions',
   };
 
   @override
   String? topicFor(String order) => FantatopiaPanels.topicFor(order);
 
   @override
-  bool refreshOnOpen(String topic) => topic == 'char_missions';
+  bool refreshOnOpen(String topic) => false;
 
   @override
   String wireOrder(String order) => switch (topicFor(order)) {

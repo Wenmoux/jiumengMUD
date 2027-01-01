@@ -14,7 +14,6 @@ extension _WorkspaceChat on _WorkspaceState {
     final entries = [
       if (_isStructuredTransport) ...const [
         ('在线', 'who', JianghuUtility.friends),
-        ('差事', 'mission', JianghuUtility.mail),
         ('环顾', 'look', JianghuUtility.map),
         ('看板', 'bbs', JianghuUtility.news),
         ('帮助', 'help', JianghuUtility.winds),

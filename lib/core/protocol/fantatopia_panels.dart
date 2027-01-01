@@ -15,7 +15,6 @@ abstract final class FantatopiaPanels {
     'inventory' || 'inv' || 'i' || 'i2' => 'char_inventory',
     'skills' => 'char_skills',
     'score' || 'hp' => 'char_stats',
-    'mission' => 'char_missions',
     _ => null,
   };
 
@@ -25,7 +24,6 @@ abstract final class FantatopiaPanels {
         'char_inventory' => _inventory(data),
         'char_skills' => _skills(data),
         'char_stats' => _stats(data),
-        'char_missions' => _missions(data),
         _ => const [],
       };
     } on FormatException {
@@ -335,19 +333,4 @@ abstract final class FantatopiaPanels {
     );
   }
 
-  static List<GameEvent> _missions(Map<String, dynamic> data) {
-    if (data['active'] == false) return _panel('差事', '当前没有进行中的差事');
-    final text = data['text'];
-    if (data['active'] != true || text is! String || text.trim().isEmpty) {
-      return const [];
-    }
-    final source = _text(data['source']);
-    return _panel(
-      '差事',
-      [
-        if (source.isNotEmpty) '委托人：$source',
-        ...text.split('\n').map(GmcpMessage.cleanText),
-      ].join('\n'),
-    );
-  }
 }
