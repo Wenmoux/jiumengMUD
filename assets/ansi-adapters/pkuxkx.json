@@ -2,7 +2,7 @@
   "format": "jiumeng-ansi-adapter",
   "schemaVersion": 1,
   "id": "builtin-pkuxkx",
-  "version": 1,
+  "version": 2,
   "name": "北侠文字目录",
   "engineVersion": 1,
   "scope": {
@@ -11,7 +11,31 @@
       "pkuxkx"
     ]
   },
-  "gmcpProjection": "pkuxkx",
+  "gmcpProjection": {
+    "id": "pkuxkx",
+    "stripLiteralAnsi": true,
+    "topics": {
+      "status": "GMCP.Status",
+      "move": "GMCP.Move",
+      "combat": "GMCP.Combat",
+      "buff": "GMCP.Buff",
+      "message": "GMCP.Message"
+    },
+    "aliases": {
+      "ＩＤ": "id",
+      "family/family_name": "family_name",
+      "vigour/qi": "vigour_qi",
+      "vigour/yuan": "vigour_yuan"
+    },
+    "vitals": [
+      {"name": "气血", "current": "qi", "maximum": "max_qi", "limit": "eff_qi"},
+      {"name": "内力", "current": "neili", "maximum": "max_neili"},
+      {"name": "精神", "current": "jing", "maximum": "max_jing", "limit": "eff_jing"},
+      {"name": "精力", "current": "jingli", "maximum": "max_jingli"}
+    ],
+    "numbers": ["combat_exp", "potential", "food", "water", "level", "per", "int", "dex", "con", "str", "fighter_spirit", "vigour_qi", "vigour_yuan"],
+    "labels": {"name": "姓名", "title": "头衔", "family_name": "门派", "combat_exp": "经验", "potential": "潜能", "food": "食物", "water": "饮水"}
+  },
   "commands": {
     "status": "score",
     "profile": "score",
@@ -49,7 +73,8 @@
     "encodingCommand": "gb",
     "enteredPatterns": [
       "^欢迎进入游戏$",
-      "^欢迎回到游戏$"
+      "^欢迎回到游戏$",
+      "^重新连线完毕[。.]?$"
     ]
   },
   "room": {

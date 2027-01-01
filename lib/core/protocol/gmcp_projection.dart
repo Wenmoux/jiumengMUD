@@ -1,64 +1,25 @@
-// [INPUT]: 北侠 GMCP 模块及当前连接的角色代号。
+// [INPUT]: GMCP 字段、适配包主题及当前连接的角色代号。
 // [OUTPUT]: 本人状态、移动回执、战斗属性和自动化标量。
-// [POS]: 北侠配置专属适配器，与通用 Telnet/GMCP 解码分离。
+// [POS]: 会话级 GMCP 投影。按角色区分连续增量，按配置映射字段。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
+import '../ansi_adapter_rules.dart' show GmcpMapping;
 import '../models.dart';
 import 'ansi_room.dart';
 import 'gmcp_protocol.dart';
 
-typedef PkuxkxMove = ({String room, List<GameAction>? exits});
-typedef PkuxkxUpdate = ({
+typedef GmcpMove = ({String room, List<GameAction>? exits});
+typedef GmcpUpdate = ({
   GmcpFields fields,
-  PkuxkxMove? move,
+  GmcpMove? move,
   GameEvent? event,
   bool? fighting,
 });
 
-class PkuxkxProtocol {
-  PkuxkxProtocol(String account) : _selfId = playerId(account);
-
-  static const statusTopic = 'GMCP.Status';
-  static const _vitals = [
-    ('气血', 'qi', 'max_qi', 'eff_qi'),
-    ('内力', 'neili', 'max_neili', ''),
-    ('精神', 'jing', 'max_jing', 'eff_jing'),
-    ('精力', 'jingli', 'max_jingli', ''),
-  ];
-  static const _numbers = {
-    'qi',
-    'max_qi',
-    'eff_qi',
-    'jing',
-    'max_jing',
-    'eff_jing',
-    'neili',
-    'max_neili',
-    'jingli',
-    'max_jingli',
-    'combat_exp',
-    'potential',
-    'food',
-    'water',
-    'level',
-    'per',
-    'int',
-    'dex',
-    'con',
-    'str',
-    'fighter_spirit',
-    'vigour_qi',
-    'vigour_yuan',
-  };
-  static const _labels = {
-    'name': '姓名',
-    'title': '头衔',
-    'family_name': '门派',
-    'combat_exp': '经验',
-    'potential': '潜能',
-    'food': '食物',
-    'water': '饮水',
-  };
+class GmcpProjection {
+  GmcpProjection(this.mapping, String account) : _selfId = playerId(account);
+  final GmcpMapping mapping;
+  String? get statusTopic => mapping.topics['status'];
   static final _id = RegExp(r'^[a-z][a-z0-9_-]{0,39}$');
 
   String _selfId;
@@ -85,15 +46,28 @@ class PkuxkxProtocol {
     _status.clear();
   }
 
-  PkuxkxUpdate project(String topic, GmcpFields raw) {
+  GmcpUpdate project(String topic, GmcpFields payload) {
+    final kind = mapping.topics.entries
+        .where((entry) => entry.value == topic)
+        .firstOrNull
+        ?.key;
+    final raw = kind == null || mapping.aliases.isEmpty
+        ? payload
+        : <String, Object?>{
+            ...payload,
+            for (final alias in mapping.aliases.entries)
+              if (!payload.containsKey(alias.value) &&
+                  payload.containsKey(alias.key))
+                alias.value: payload[alias.key],
+          };
     final fields = GmcpMessage.scalarFields(raw);
     GameEvent? event;
-    PkuxkxMove? move;
+    GmcpMove? move;
     bool? fighting;
-    switch (topic) {
-      case statusTopic:
-        if (raw.containsKey('id') || raw.containsKey('ＩＤ')) {
-          _statusActor = playerId(raw['id'] ?? raw['ＩＤ']);
+    switch (kind) {
+      case 'status':
+        if (raw.containsKey('id')) {
+          _statusActor = playerId(raw['id']);
         }
         final own = _statusActor.isNotEmpty && _statusActor == _selfId;
         fields['is_self'] = own;
@@ -101,26 +75,17 @@ class PkuxkxProtocol {
           event = _opponentVitals(_statusActor, raw);
           break;
         }
-        for (final (source, target) in const [
-          ('family/family_name', 'family_name'),
-          ('vigour/qi', 'vigour_qi'),
-          ('vigour/yuan', 'vigour_yuan'),
-        ]) {
-          if (raw[source] case final Object value) {
-            fields[target] = value;
-          }
-        }
         var changed = false;
         for (final key in {
-          ..._numbers,
-          ..._labels.keys,
+          ...mapping.numbers,
+          ...mapping.labels.keys,
           'is_busy',
           'is_fighting',
         }) {
           final rawValue = fields[key];
           final value = switch (key) {
             'is_busy' || 'is_fighting' => _bool(rawValue),
-            _ when _numbers.contains(key) => _number(rawValue),
+            _ when mapping.numbers.contains(key) => _number(rawValue),
             _ => _shortText(rawValue, 80),
           };
           if (value == null) {
@@ -145,7 +110,7 @@ class PkuxkxProtocol {
                 .join('\n'),
           );
         }
-      case 'GMCP.Move':
+      case 'move':
         final result = _bool(raw['result']);
         if (result == null) {
           break;
@@ -172,16 +137,16 @@ class PkuxkxProtocol {
               ? actions
               : null,
         );
-      case 'GMCP.Combat':
+      case 'combat':
         final id = playerId(raw['id']);
         event =
             _opponentVitals(id == _selfId ? '' : id, raw) ??
             const GameEvent(EventKind.combat, '');
-      case 'GMCP.Buff':
+      case 'buff':
         if (_bool(raw['is_end']) case final bool ended) {
           fields['is_end'] = ended;
         }
-      case 'GMCP.Message':
+      case 'message':
         // Line text remains the single source for the chat pane.
         fields.remove('url');
     }
@@ -211,12 +176,13 @@ class PkuxkxProtocol {
     return text.isEmpty || text.length > limit ? null : text;
   }
 
-  static GameEvent? _opponentVitals(String id, GmcpFields raw) {
-    if (id.isEmpty) {
+  GameEvent? _opponentVitals(String id, GmcpFields raw) {
+    if (id.isEmpty || mapping.vitals.isEmpty) {
       return null;
     }
-    final current = _number(raw['qi']);
-    final maximum = _number(raw['max_qi']);
+    final (_, currentField, maximumField, limitField) = mapping.vitals.first;
+    final current = _number(raw[currentField]);
+    final maximum = _number(raw[maximumField]);
     if (current == null || maximum == null || maximum <= 0) {
       return null;
     }
@@ -227,13 +193,13 @@ class PkuxkxProtocol {
         id,
         current,
         maximum,
-        _number(raw['eff_qi']) ?? maximum,
+        limitField.isEmpty ? maximum : _number(raw[limitField]) ?? maximum,
       ),
     );
   }
 
   List<CharacterValue> get playerValues => [
-    for (final (label, key, maximum, limit) in _vitals)
+    for (final (label, key, maximum, limit) in mapping.vitals)
       if (_status[key] case final num current)
         CharacterValue(
           label,
@@ -246,7 +212,7 @@ class PkuxkxProtocol {
           maximum: _status[maximum] as num?,
           limit: _status[limit] as num?,
         ),
-    for (final entry in _labels.entries)
+    for (final entry in mapping.labels.entries)
       if (_status[entry.key] case final Object value)
         CharacterValue(entry.value, '$value', '', null),
   ];

@@ -25,7 +25,7 @@ ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最
 | --- | --- |
 | `connection` | 填写 `name`、`host`、`port`、`protocol`、`encoding`、`lineEnding` 和 `autoLogin`。文字包使用 `ansi`，编码可选 `auto`、`utf8`、`gbk`、`latin1`。 |
 | `scope.profiles` | 通用文字服使用 `["generic"]`。随包规则优先按主机和端口匹配。可用 `scope.preferredProfile` 指定导入时的档案，值必须在列表中。 |
-| `gmcpProjection` | 声明适配包使用的 GMCP 投影实现，例如北侠包使用 `pkuxkx`。没有该字段时不会启用区服专用 GMCP 投影。 |
+| `gmcpProjection` | 声明 `id`、主题和字段映射。已保存的字符串标识读取同名随包声明。[北侠示例](assets/ansi-adapters/pkuxkx.json) |
 | `login`、`connectCommands` | `accountPrompt` 和 `passwordPrompt` 匹配完整提示行。确认入境后依次执行单行指令，例如 `["hp"]`。账号口令在登录页填写。 |
 | `menus` 或 `commandGroups` | 二者任选其一。每组配置 `id`、`name`、`commands`。子列表设 `listOnly: true`，父按钮用 `_ansi_group 子列表ID` 打开。 |
 | `channels`、`chatChannels` | 频道标签映射到 `player`、`system`、`rumor`、`activity` 或 `log`。自定义行可用 `{"pattern":"^密语：.+$","category":"player"}`。 |
@@ -41,6 +41,25 @@ ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最
 | `gpsWorldKey`、`metadata` | 世界编号须与导入地图一致。元数据对象可存放作者和适用范围。 |
 
 人物页的兵甲分栏读取 `family: equipment` 规则中的 `refreshCommand`。该指令须列在这条规则的 `match.exact` 中。手动保存的分栏优先，恢复默认分栏后重新读取规则。
+
+### GMCP 主题和属性
+
+`topics` 将 `status`、`move`、`combat`、`buff`、`message` 映射到服务器主题。`aliases` 的键为服务端原字段，值为客户端字段。目标字段已存在时优先使用目标字段。状态帧用 `id` 区分本人和对手，移动帧读取 `result`、`short` 和 `dir`。以下示例使用自定义主题和气血字段。
+
+```json
+{
+  "gmcpProjection": {
+    "id": "example",
+    "topics": {"status": "Hero.Update", "move": "Place.Enter"},
+    "aliases": {"actor": "id", "room": "short", "ways": "dir"},
+    "vitals": [{"name": "气血", "current": "life", "maximum": "cap"}],
+    "numbers": ["xp"],
+    "labels": {"xp": "修为"}
+  }
+}
+```
+
+`vitals` 的第一组同时用于对手血条，可设 `limit` 表示有效上限。`numbers` 声明额外数字字段，`labels` 设置显示名。含未转义 ANSI 颜色的载荷可启用 `stripLiteralAnsi`。
 
 ### 结构化 WebSocket 查询
 

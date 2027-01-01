@@ -276,7 +276,7 @@ extension _SessionTransportLifecycle on GameSession {
     _gmcpState.clearActive();
     _evennia?.dispose();
     _evennia = null;
-    _pkuxkx = null;
+    _gmcpProjection = null;
     _ansiLogin.reset();
     _discardAnsiPartial();
     phase = SessionPhase.closed;

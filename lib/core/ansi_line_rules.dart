@@ -5,6 +5,117 @@
 
 part of 'ansi_adapter_rules.dart';
 
+class GmcpMapping {
+  GmcpMapping._(
+    this.topics,
+    this.aliases,
+    this.vitals,
+    this.numbers,
+    this.labels,
+    this.stripLiteralAnsi,
+  );
+
+  final Map<String, String> topics;
+  final Map<String, String> aliases;
+  final List<(String, String, String, String)> vitals;
+  final Set<String> numbers;
+  final Map<String, String> labels;
+  final bool stripLiteralAnsi;
+
+  static GmcpMapping parse(dynamic raw) {
+    final spec = adapterObject(raw, {
+      'id',
+      'topics',
+      'aliases',
+      'vitals',
+      'numbers',
+      'labels',
+      'stripLiteralAnsi',
+    }, 'gmcpProjection');
+    _id(spec['id'], 'gmcpProjection.id');
+    final sources = adapterObject(spec['topics'], {
+      'status',
+      'move',
+      'combat',
+      'buff',
+      'message',
+    }, 'gmcpProjection.topics');
+    final topics = <String, String>{};
+    for (final entry in sources.entries) {
+      final topic = adapterString(entry.value, 'GMCP topic', limit: 96);
+      if (!RegExp(r'^[A-Za-z][A-Za-z0-9_.-]*$').hasMatch(topic) ||
+          topics.containsValue(topic)) {
+        throw FormatException('GMCP 主题名重复或无效 $topic');
+      }
+      topics[entry.key] = topic;
+    }
+    if (topics.isEmpty) throw const FormatException('GMCP 至少需要一个主题');
+    String key(dynamic input) {
+      final name = adapterString(input, 'GMCP 字段', limit: 32);
+      if (!RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$').hasMatch(name) ||
+          name == 'is_self' ||
+          GmcpMessage.privateField(name)) {
+        throw FormatException('GMCP 字段无效 $name');
+      }
+      return name;
+    }
+
+    Map<String, String> mapping(String field) {
+      final table = spec[field] ?? const {};
+      if (table is! Map || table.length > 64)
+        throw FormatException('$field 最多 64 项');
+      final result = <String, String>{};
+      for (final entry in table.entries) {
+        final source = adapterString(entry.key, field, limit: 96);
+        if (GmcpMessage.privateField(source))
+          throw FormatException('$field 字段无效');
+        if (field == 'aliases') {
+          result[source] = key(entry.value);
+        } else {
+          result[key(source)] = adapterString(entry.value, field, limit: 24);
+        }
+      }
+      return Map.unmodifiable(result);
+    }
+
+    final numbers = adapterList(
+      spec['numbers'] ?? [],
+      'gmcpProjection.numbers',
+      64,
+    ).map(key).toSet();
+    final vitals = <(String, String, String, String)>[];
+    for (final value in adapterList(
+      spec['vitals'] ?? [],
+      'gmcpProjection.vitals',
+      16,
+    )) {
+      final vital = adapterObject(value, {
+        'name',
+        'current',
+        'maximum',
+        'limit',
+      }, 'GMCP 数值');
+      final name = adapterString(vital['name'], 'GMCP 数值名称', limit: 24);
+      final current = key(vital['current']);
+      final maximum = key(vital['maximum']);
+      final limit = vital['limit'] == null ? '' : key(vital['limit']);
+      numbers.addAll([current, maximum, if (limit.isNotEmpty) limit]);
+      vitals.add((name, current, maximum, limit));
+    }
+    if (numbers.contains('is_busy') || numbers.contains('is_fighting')) {
+      throw const FormatException('GMCP 布尔状态不能作为数值');
+    }
+    return GmcpMapping._(
+      Map.unmodifiable(topics),
+      mapping('aliases'),
+      List.unmodifiable(vitals),
+      Set.unmodifiable(numbers),
+      mapping('labels'),
+      spec['stripLiteralAnsi'] as bool? ?? false,
+    );
+  }
+}
+
 enum AnsiLoginStep {
   start,
   encoding,

@@ -43,7 +43,7 @@ import 'protocol/ansi_amp_inventory.dart';
 import 'protocol/ansi_commerce.dart';
 import 'protocol/ansi_skills.dart';
 import 'protocol/gmcp_protocol.dart';
-import 'protocol/pkuxkx_protocol.dart';
+import 'protocol/gmcp_projection.dart';
 import '../preferences/automation_storage.dart';
 import '../preferences/map_storage.dart';
 import '../preferences/preferences.dart';
@@ -472,7 +472,7 @@ class GameSession extends _SessionPanelStore {
   final _ansiRefresh = _AnsiRefresh();
   final _gmcpState = _GmcpSessionState();
   final _ansiLogin = _AnsiLoginState();
-  PkuxkxProtocol? _pkuxkx;
+  GmcpProjection? _gmcpProjection;
   final ansiDirections = <String, String>{};
   int ansiColumns = 0;
   int terminalRevision = 0;

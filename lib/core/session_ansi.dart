@@ -700,7 +700,7 @@ extension GameSessionAnsi on GameSession {
       _finishAnsiLogin();
       confirmedMove = _gmcpState.pendingRoom == name;
       _gmcpState.pendingRoom = null;
-      _gmcpState.pendingTextRoom = _pkuxkx != null && !confirmedMove
+      _gmcpState.pendingTextRoom = _gmcpProjection != null && !confirmedMove
           ? name
           : null;
       if (!confirmedMove) {

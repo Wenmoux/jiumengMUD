@@ -31,17 +31,14 @@ class _GmcpSessionState {
     'enemy_in',
     'enemy_out',
   };
-  static final _privateField = RegExp(
-    r'password|passwd|(?:^|_)pass(?:_|$)|secret|token|credential|cookie|verification',
-    caseSensitive: false,
-  );
+  String? statusTopic;
 
   void remember(String topic, GmcpFields fields, {GmcpFields? snapshotValues}) {
-    fields.removeWhere((key, _) => _privateField.hasMatch(key));
+    fields.removeWhere((key, _) => GmcpMessage.privateField(key));
     if (snapshotValues != null) {
       if (!snapshot.containsKey(topic) && snapshot.length >= 64) {
         final oldTopic = snapshot.keys.firstWhere(
-          (item) => item != PkuxkxProtocol.statusTopic,
+          (item) => item != statusTopic,
         );
         snapshot.remove(oldTopic);
       }
@@ -64,6 +61,7 @@ class _GmcpSessionState {
 
   void clearActive() {
     snapshot.clear();
+    statusTopic = null;
     pendingRoom = null;
     pendingTextRoom = null;
     exitsKnown = false;
@@ -120,7 +118,8 @@ extension GameSessionGmcp on GameSession {
 
   List<CharacterValue> get _ansiStatusValues => {
     for (final value in _ansiRefresh.status.values) value.name: value,
-    for (final value in _pkuxkx?.playerValues ?? const <CharacterValue>[])
+    for (final value
+        in _gmcpProjection?.playerValues ?? const <CharacterValue>[])
       value.name: value,
   }.values.toList();
 
@@ -130,32 +129,31 @@ extension GameSessionGmcp on GameSession {
       final values = {for (final value in _ansiStatusValues) value.name: value};
       return [for (final name in fields.skip(1)) ?values[name]];
     }
-    if (_pkuxkx == null) {
-      return _ansiRefresh.status.primaryValues;
-    }
+    final mapping = _gmcpProjection?.mapping;
+    if (mapping == null) return _ansiRefresh.status.primaryValues;
     final values = {for (final value in _ansiStatusValues) value.name: value};
-    return [
-      for (final name in const [
-        '气血',
-        '内力',
-        '精神',
-        '精力',
-        '经验',
-        '潜能',
-        '法力',
-        '道行',
-        '修为',
-        '体力',
-        '修炼',
-      ])
-        ?values[name],
-    ].take(6).toList();
+    final names = {
+      for (final vital in mapping.vitals) vital.$1,
+      for (final label in mapping.labels.entries)
+        if (mapping.numbers.contains(label.key)) label.value,
+      for (final value in _ansiRefresh.status.primaryValues) value.name,
+    };
+    return [for (final name in names) ?values[name]].take(6).toList();
+  }
+
+  void _bindGmcpProjection() {
+    final mapping = _ansiRefresh.selection.gmcp;
+    _gmcpState.clearActive();
+    _gmcpProjection = mapping == null
+        ? null
+        : GmcpProjection(mapping, connectionAccount);
+    _gmcpState.statusTopic = _gmcpProjection?.statusTopic;
   }
 
   void _receiveGmcp(List<int> bytes) {
     final message = GmcpMessage.decode(
       bytes,
-      stripLiteralAnsi: _pkuxkx != null,
+      stripLiteralAnsi: _gmcpProjection?.mapping.stripLiteralAnsi ?? false,
     );
     if (message == null) {
       _append(_gmcpState.diagnostics, const <String, Object?>{
@@ -170,9 +168,9 @@ extension GameSessionGmcp on GameSession {
       rows.add(<String, Object?>{});
     }
     for (final row in rows) {
-      final projection = _pkuxkx?.project(topic, row);
+      final projection = _gmcpProjection?.project(topic, row);
       final fields = projection?.fields ?? GmcpMessage.scalarFields(row);
-      final ownStatus = _pkuxkx != null && topic == PkuxkxProtocol.statusTopic;
+      final ownStatus = topic == _gmcpProjection?.statusTopic;
       final verified = ownStatus && fields['is_self'] == true;
       if (verified) {
         _finishAnsiLogin();
@@ -181,15 +179,15 @@ extension GameSessionGmcp on GameSession {
         topic,
         fields,
         snapshotValues: ownStatus
-            ? (verified ? _pkuxkx!.playerStatus : null)
+            ? (verified ? _gmcpProjection!.playerStatus : null)
             : fields,
       );
-      if (projection?.move case final PkuxkxMove move) {
+      if (projection?.move case final GmcpMove move) {
         if (_ansiLogin.passwordSent ||
-            _pkuxkx?.playerStatus.isNotEmpty == true) {
+            _gmcpProjection?.playerStatus.isNotEmpty == true) {
           _finishAnsiLogin();
         }
-        _applyPkuxkxMove(move);
+        _applyGmcpMove(move);
       }
       if (projection?.event case final GameEvent event) {
         _publishGmcpEvent(event);
@@ -211,7 +209,7 @@ extension GameSessionGmcp on GameSession {
     }
   }
 
-  void _applyPkuxkxMove(PkuxkxMove move) {
+  void _applyGmcpMove(GmcpMove move) {
     if (ansiLoginPending) {
       return;
     }
@@ -390,7 +388,7 @@ extension GameSessionGmcp on GameSession {
       }
     } else if (step == AnsiLoginStep.account) {
       state.submittedAccount = input.trim();
-      _pkuxkx?.selectPlayer(state.submittedAccount);
+      _gmcpProjection?.selectPlayer(state.submittedAccount);
     } else if (step == AnsiLoginStep.password) {
       final secret = input.trim();
       state.pendingEcho = secret.isEmpty ? null : secret;

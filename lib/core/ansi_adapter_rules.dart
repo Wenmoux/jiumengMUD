@@ -11,6 +11,7 @@ import 'message_regex.dart';
 import 'models.dart' show ChatCategory, GameAction;
 import 'protocol/ansi_chat.dart';
 import 'protocol/ansi_profile.dart';
+import 'protocol/gmcp_protocol.dart';
 
 part 'ansi_adapter_validation.dart';
 part 'ansi_line_rules.dart';
@@ -363,6 +364,7 @@ class AnsiAdapterPackage {
     this.storage,
     this.clientActions,
     this.equipmentActions,
+    this.gmcpMapping,
   ) : lines = AnsiLineRules(json) {
     for (final rule in rules) {
       if (rule.refreshCommand != null)
@@ -403,7 +405,10 @@ class AnsiAdapterPackage {
   int get version => json['version'] as int;
   String? get recordEnd => json['recordEnd'] as String?;
   String? get recordEndText => recordEnd?.replaceAll(_recordEndSgr, '');
-  String? get gmcpProjection => json['gmcpProjection'] as String?;
+  final GmcpMapping? gmcpMapping;
+  String? get gmcpProjection => gmcpMapping == null
+      ? json['gmcpProjection'] as String?
+      : json['gmcpProjection']['id'] as String;
   List<String> get profiles => List<String>.from(json['scope']['profiles']);
   String get preferredProfile =>
       json['scope']['preferredProfile'] as String? ??
@@ -575,7 +580,9 @@ class AnsiAdapterPackage {
     if (p.containsKey('projection')) {
       _id(p['projection'], 'projection');
     }
-    if (p.containsKey('gmcpProjection')) {
+    final gmcp = p['gmcpProjection'];
+    final mapping = gmcp is Map ? GmcpMapping.parse(gmcp) : null;
+    if (mapping == null && p.containsKey('gmcpProjection')) {
       final projection = adapterString(
         p['gmcpProjection'],
         'gmcpProjection',
@@ -778,6 +785,7 @@ class AnsiAdapterPackage {
       List.unmodifiable(storage),
       Map.unmodifiable(clientActions),
       equipmentActions,
+      mapping,
     );
   }
 }

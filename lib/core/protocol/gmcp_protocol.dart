@@ -18,6 +18,12 @@ class GmcpMessage {
   static final _csi = RegExp(r'\x1b\[[0-?]*[ -/]*[@-~]');
   static final _controls = RegExp(r'[\x00-\x1f\x7f-\x9f]');
 
+  static final _privateField = RegExp(
+    r'password|passwd|(?:^|_)pass(?:_|$)|secret|token|credential|cookie|verification',
+    caseSensitive: false,
+  );
+  static bool privateField(String key) => _privateField.hasMatch(key);
+
   final String topic;
   final Object? content;
 
@@ -59,7 +65,7 @@ class GmcpMessage {
       if (result.length >= 64) {
         break;
       }
-      if (!_key.hasMatch(entry.key)) {
+      if (!_key.hasMatch(entry.key) || privateField(entry.key)) {
         continue;
       }
       final value = entry.value;

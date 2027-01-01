@@ -250,11 +250,10 @@ extension _SessionConnection on GameSession {
         : encoding;
     final terminal = _ansiTerminal = AnsiTerminalBuffer();
     _gmcpState.diagnostics.clear();
-    _pkuxkx = activeAnsiAdapter?.gmcpProjection == 'pkuxkx'
-        ? PkuxkxProtocol(_connection!.login.account)
-        : null;
+
     _ansiRoom.clear();
     _ansiRefresh.reset(keepAdapter: true);
+    _bindGmcpProjection();
     _ansiRefresh.capturePublicChat = ansiCapability('capturePublicChat');
     _ansiTail = null;
     ansiColumns = 0;

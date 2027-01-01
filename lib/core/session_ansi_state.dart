@@ -10,12 +10,14 @@ typedef _AnsiAdapterSelection = ({
   bool imported,
   AnsiAdapterPackage? generic,
   AnsiLineRules? loginDefaults,
+  GmcpMapping? gmcp,
 });
 const _noAnsiAdapter = (
   package: null,
   imported: false,
   generic: null,
   loginDefaults: null,
+  gmcp: null,
 );
 
 class _AnsiRefresh {

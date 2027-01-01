@@ -170,7 +170,12 @@ extension GameSessionAnsiRules on GameSession {
                         a.preferredProfile == profile.name,
               )
               .singleOrNull;
-      var effective = imported ?? preset ?? generic;
+      final namedPreset =
+          profile != AnsiProfile.generic &&
+              defaults?.connection?.protocol == 'ansi'
+          ? defaults
+          : null;
+      var effective = imported ?? preset ?? namedPreset ?? generic;
       // 已保存的结构化包可能仅声明投影，沿用同源随包查询，保留用户的独立规则。
       if (imported != null &&
           preset != null &&
@@ -199,7 +204,18 @@ extension GameSessionAnsiRules on GameSession {
           },
         });
       }
+      var gmcp = effective.gmcpMapping;
+      final projectionId = effective.gmcpProjection;
+      if (gmcp == null && projectionId != null) {
+        final known = bundled
+            .map((a) => a['gmcpProjection'])
+            .whereType<Map>()
+            .where((spec) => spec['id'] == projectionId)
+            .singleOrNull;
+        if (known != null) gmcp = GmcpMapping.parse(known);
+      }
       return (
+        gmcp: gmcp,
         package: effective,
         imported: imported != null,
         generic: generic,
@@ -209,6 +225,7 @@ extension GameSessionAnsiRules on GameSession {
       _bundledAdapters.remove(rootBundle);
       return (
         package: imported,
+        gmcp: imported?.gmcpMapping,
         imported: imported != null,
         generic: null,
         loginDefaults: null,
@@ -485,7 +502,12 @@ extension GameSessionAnsiRules on GameSession {
       _receiveAnsiChunk([], decoder, terminal, decodedText: suffix);
       if (!_ansiRefresh.adapterActivationPending) return;
     }
+    final previousMapping = _ansiRefresh.selection.gmcp;
     _ansiRefresh.activatePendingAdapter();
+    if (_ansiTerminal != null &&
+        !identical(previousMapping, _ansiRefresh.selection.gmcp)) {
+      _bindGmcpProjection();
+    }
     _evennia?.bindPanels(activeAnsiAdapter);
     shortcuts = [];
     _cancelAnsiPanel();
