@@ -498,9 +498,9 @@ class MultiAccountController extends ChangeNotifier {
       }
     }
     if (s.isAnsi) {
-      return s.ansiProfile == AnsiProfile.generic && addr.isEmpty
-          ? '自定义 ANSI'
-          : s.ansiProfile.label;
+      final adapterName = s.activeAnsiAdapter?.name.trim() ?? '';
+      if (adapterName.isNotEmpty) return adapterName;
+      return addr.isNotEmpty ? addr : 'ANSI 区服';
     }
     return addr.isNotEmpty ? addr : '江湖区服';
   }
@@ -508,10 +508,6 @@ class MultiAccountController extends ChangeNotifier {
   String _shortenRealm(String full) {
     final text = full.trim();
     if (text.isEmpty) return '江湖';
-    if (text.contains('北大') || text.contains('北侠')) return '北侠';
-    if (text.contains('争锋')) return '争锋';
-    if (text.contains('仙侣')) return '仙侣';
-    if (text.contains('东方')) return '东方';
     if (text.contains('离线')) return '离线';
     final chars = text.characters;
     return chars.length <= 2 ? text : chars.take(2).toString();

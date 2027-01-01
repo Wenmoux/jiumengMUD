@@ -36,7 +36,7 @@ extension _EvenniaSession on GameSession {
     int generation,
   ) async {
     final id = login.account.trim();
-    final label = activeAnsiAdapter?.name ?? ansiProfile.label;
+    final label = activeAnsiAdapter?.name ?? connectionAddress.trim();
     if (id.isEmpty ||
         login.password.isEmpty ||
         RegExp(r'["\x00-\x1f\x7f]').hasMatch(id) ||
