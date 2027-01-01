@@ -332,5 +332,4 @@ abstract final class FantatopiaPanels {
       ),
     );
   }
-
 }
