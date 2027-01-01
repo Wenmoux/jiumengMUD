@@ -10,7 +10,9 @@ extension GameSessionAnsiSkills on GameSession {
       isAnsi && automation.auxiliary.hasActiveTrigger('ansi-auto-moves');
 
   bool handleAnsiSkillAction(String order) {
-    if (!allowsXianlvTools || !canSend || !order.startsWith('_ansi_skill_')) {
+    if (!ansiCapability('advancedAnsiTools') ||
+        !canSend ||
+        !order.startsWith('_ansi_skill_')) {
       return false;
     }
     switch (order) {

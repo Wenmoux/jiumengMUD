@@ -12,7 +12,7 @@
     ]
   },
   "capabilities": {
-    "xianlvTools": true,
+    "advancedAnsiTools": true,
     "capturePublicChat": true,
     "refreshAfterMove": true
   },

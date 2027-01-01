@@ -287,7 +287,7 @@ extension _RobotLibrary on _AutomationSettingsState {
         open: itemOpen,
       ));
     }
-    if (widget.session.allowsXianlvTools) {
+    if (widget.session.ansiCapability('advancedAnsiTools')) {
       items.add((
         id: 'builtin:shooter',
         name: '自动小游戏',

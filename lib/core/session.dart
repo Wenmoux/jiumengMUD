@@ -372,9 +372,6 @@ class GameSession extends _SessionPanelStore {
       _connection?.mode ?? GameConnectionMode.zj;
   bool get isAnsi => connectionMode == GameConnectionMode.ansi;
   AnsiProfile get ansiProfile => _connection?.profile ?? AnsiProfile.generic;
-  bool get allowsXianlvTools =>
-      isAnsi && (_effectiveAnsiAdapter?.hasCapability('xianlvTools') ?? false);
-
   bool ansiCapability(String name) =>
       isAnsi && (_effectiveAnsiAdapter?.hasCapability(name) ?? false);
 

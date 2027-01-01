@@ -202,10 +202,7 @@ extension _StatusGrid on _WorkspaceState {
     if (_isStructuredTransport) {
       return const ['等级', '气血', '内力', '法力', '精神', '体力', '潜能'];
     }
-    final magic =
-        widget.session.allowsXianlvTools ||
-        values.containsKey('道行') ||
-        values.containsKey('法力');
+    final magic = values.containsKey('道行') || values.containsKey('法力');
     return [
       subtitle,
       '气血',

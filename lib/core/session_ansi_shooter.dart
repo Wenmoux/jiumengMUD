@@ -90,7 +90,11 @@ extension GameSessionAnsiShooter on GameSession {
   }
 
   bool handleAnsiShooterAction(String order) {
-    if (!allowsXianlvTools || !canSend || automationScope == null) return false;
+    if (!ansiCapability('advancedAnsiTools') ||
+        !canSend ||
+        automationScope == null) {
+      return false;
+    }
     switch (order) {
       case '_ansi_shooter':
         _shooterBinding();

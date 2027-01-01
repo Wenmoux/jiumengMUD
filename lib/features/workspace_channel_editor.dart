@@ -149,7 +149,7 @@ class _ChannelEditorState extends State<_ChannelEditor> {
                   ? '内置分类'
                   : '新增频道';
               final label = key == '*' && !own && !adapter.containsKey(key)
-                  ? widget.session.allowsXianlvTools
+                  ? widget.session.ansiCapability('capturePublicChat')
                         ? '默认归谣'
                         : '未启用'
                   : tags.contains(key)

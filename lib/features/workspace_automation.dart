@@ -971,7 +971,8 @@ class _AutomationSettingsState extends State<_AutomationSettings>
                   onPressed: writable ? _newFlow : null,
                   child: const Text('新建方案'),
                 ),
-                if (!widget.session.isAnsi || widget.session.allowsXianlvTools)
+                if (!widget.session.isAnsi ||
+                    widget.session.ansiCapability('advancedAnsiTools'))
                   TextButton(
                     onPressed: writable
                         ? () => _action(() async {
