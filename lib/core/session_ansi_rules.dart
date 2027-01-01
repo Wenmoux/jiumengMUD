@@ -324,7 +324,7 @@ extension GameSessionAnsiRules on GameSession {
     AnsiRuleParseResult parsed,
   ) {
     if (!parsed.readOnly &&
-        match.rule.family == 'status' &&
+        (match.rule.family == 'status' || match.rule.family == 'character') &&
         match.captures.isEmpty) {
       _ansiRefresh.status.updateFields(parsed.fields);
     }
@@ -511,6 +511,8 @@ extension GameSessionAnsiRules on GameSession {
     }
     final previousMapping = _ansiRefresh.selection.gmcp;
     _ansiRefresh.activatePendingAdapter();
+    _ansiRefresh.capturePublicChat = ansiCapability('capturePublicChat');
+    _ansiRefresh.status.clear();
     if (_ansiTerminal != null &&
         !identical(previousMapping, _ansiRefresh.selection.gmcp)) {
       _bindGmcpProjection();

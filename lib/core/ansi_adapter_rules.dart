@@ -173,6 +173,12 @@ class AnsiAdapterRule {
       normalizeAdapterCommand(spec['match']['template'] as String)
           .split(' ')
           .first;
+  int get priority => spec['priority'] as int? ?? 0;
+  int compareRank(AnsiAdapterRule other) {
+    final rank = other.priority.compareTo(priority);
+    return rank != 0 ? rank : other.specificity.compareTo(specificity);
+  }
+
   int get specificity =>
       (spec['match']['template'] as String).replaceAll(_slots, '').length;
 
@@ -343,7 +349,7 @@ class AnsiAdapterPackage {
       }
     }
     for (final bucket in _templates.values) {
-      bucket.sort((a, b) => b.specificity.compareTo(a.specificity));
+      bucket.sort((a, b) => a.compareRank(b));
     }
   }
   final Map<String, dynamic> json;
@@ -460,7 +466,7 @@ class AnsiAdapterPackage {
     for (final rule
         in _templates[normalized.split(RegExp(r'\s+')).first] ??
             const <AnsiAdapterRule>[]) {
-      if (winner != null && rule.specificity < winner.rule.specificity) break;
+      if (winner != null && rule.compareRank(winner.rule) > 0) break;
       evaluations++;
       final values = rule.captures(normalized);
       if (values == null) continue;
@@ -713,7 +719,7 @@ class AnsiAdapterPackage {
     }
     final refresh = <String>{},
         attachments = <String>{},
-        templates = <String>{};
+        templates = <(String, int)>{};
     for (final rule in rules) {
       if (rule.refreshCommand != null && !refresh.add(rule.family)) {
         throw FormatException('查询族 ${rule.family} 重复声明刷新入口');
@@ -723,7 +729,7 @@ class AnsiAdapterPackage {
       }
       if (!rule.attachment &&
           rule.template != null &&
-          !templates.add(rule.template!.pattern)) {
+          !templates.add((rule.template!.pattern, rule.priority))) {
         throw const FormatException('模板路由重复');
       }
     }

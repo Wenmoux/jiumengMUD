@@ -38,9 +38,6 @@ final builtinAnsiChannels = Map<String, ChatCategory>.unmodifiable({
   for (final label in const {
     '世界',
     '闲聊',
-    '北侠QQ群',
-    '仙侣奇缘',
-    '仙侣情缘',
     '江湖',
     '同门',
     '门派',

@@ -404,6 +404,7 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
     'family',
     'match',
     'mode',
+    'priority',
     'wireCommand',
     'snapshotTopic',
     'refreshOnOpen',
@@ -446,6 +447,15 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
     'template',
     'parameters',
   }, 'match');
+  if (r.containsKey('priority')) {
+    final priority = r['priority'];
+    if (m['template'] == null ||
+        priority is! int ||
+        priority < -10000 ||
+        priority > 10000) {
+      throw const FormatException('priority 仅用于模板，取 -10000 至 10000 的整数');
+    }
+  }
   final exact = <String>[];
   final parameters = <CatalogParameter>[];
   RegExp? template;

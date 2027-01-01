@@ -16,6 +16,7 @@
     "capturePublicChat": true,
     "refreshAfterMove": true
   },
+  "channels": {"仙侣奇缘": "player", "仙侣情缘": "player"},
   "commands": {
     "status": "score",
     "profile": "score",

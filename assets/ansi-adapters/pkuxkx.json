@@ -36,6 +36,7 @@
     "numbers": ["combat_exp", "potential", "food", "water", "level", "per", "int", "dex", "con", "str", "fighter_spirit", "vigour_qi", "vigour_yuan"],
     "labels": {"name": "姓名", "title": "头衔", "family_name": "门派", "combat_exp": "经验", "potential": "潜能", "food": "食物", "water": "饮水"}
   },
+  "channels": {"北侠QQ群": "player"},
   "commands": {
     "status": "score",
     "profile": "score",

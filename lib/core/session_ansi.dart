@@ -511,7 +511,17 @@ extension GameSessionAnsi on GameSession {
         }
         _endAnsiFallback();
       }
-      _ansiRefresh.status.begin(input, statusQuery: ansiStatusCommand(input));
+      // 声明式查询只在解析完整且成功后更新状态，失败和半包不污染侧栏。
+      final query =
+          _ansiRefresh.automationQuery?.match ?? _ansiRefresh.ruleMatch;
+      final declared =
+          _ansiRefresh.queryDispatch &&
+          query != null &&
+          query.package.parsers[query.rule.spec['parserRef']]?['kind'] != 'raw';
+      _ansiRefresh.status.begin(
+        input,
+        statusQuery: !declared && ansiStatusCommand(input),
+      );
       return true;
     } on FormatException {
       notice = '当前字符集不能发送这些文字，请改用 UTF-8 或检查输入';
