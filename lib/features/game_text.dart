@@ -85,7 +85,13 @@ TextSpan gameTextSpan(
         recognizer: action,
         style: TextStyle(
           color: color,
-          decoration: action == null ? null : TextDecoration.underline,
+          backgroundColor: rendition == null
+              ? null
+              : _ansiBackground(rendition, brightness),
+          fontWeight: rendition?.bold == true ? FontWeight.w700 : null,
+          decoration: rendition?.underline == true || action != null
+              ? TextDecoration.underline
+              : null,
         ),
       ),
     );
@@ -259,6 +265,17 @@ Color _ansiColor(
     return (brightness == Brightness.dark ? _darkAnsi : _lightAnsi)[index];
   }
   return _ensureContrast(_extendedColor(index), surface, fallback);
+}
+
+Color? _ansiBackground(AnsiRendition style, Brightness brightness) {
+  final rgb = style.backgroundRgb;
+  if (rgb != null) return Color(0xff000000 | rgb);
+  final index = style.backgroundPaletteIndex;
+  if (index == null) return null;
+  if (index < 16) {
+    return (brightness == Brightness.dark ? _darkAnsi : _lightAnsi)[index];
+  }
+  return _extendedColor(index);
 }
 
 Color _extendedColor(int code) {

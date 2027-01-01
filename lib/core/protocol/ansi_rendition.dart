@@ -8,8 +8,9 @@ class AnsiRendition {
   static String text(String source) =>
       source.contains('\x1b') ? source.replaceAll(marker, '') : source;
 
-  String _background = '', _blink = '';
+  String _blink = '';
   int? _basic, _index, _rgb;
+  int? _backgroundBasic, _backgroundIndex, _backgroundRgb;
   bool _bright = false, _bold = false, _underline = false;
   bool _reset = false;
   bool get reset => _reset;
@@ -22,6 +23,18 @@ class AnsiRendition {
   }
 
   int? get rgb => _rgb;
+
+  int? get backgroundPaletteIndex {
+    final basic = _backgroundBasic;
+    if (basic == null) return _backgroundIndex;
+    if (basic >= 100) return basic - 100 + 8;
+    return basic - 40;
+  }
+
+  int? get backgroundRgb => _backgroundRgb;
+  bool get bold => _bold;
+  bool get underline => _underline;
+  bool get blink => _blink.isNotEmpty;
 
   String get _foreground {
     final rgb = _rgb;
@@ -39,7 +52,11 @@ class AnsiRendition {
     return foreground.isEmpty ? '\x1b[0m' : '\x1b[${foreground}m';
   }
 
-  bool get marked => _background.isNotEmpty || _blink.isNotEmpty;
+  bool get marked =>
+      _backgroundBasic != null ||
+      _backgroundIndex != null ||
+      _backgroundRgb != null ||
+      _blink.isNotEmpty;
   bool get yellow => paletteIndex == 3 || paletteIndex == 11;
 
   void apply(String input) {
@@ -55,7 +72,8 @@ class AnsiRendition {
         _reset = true;
         _bright = _bold = _underline = false;
         _basic = _index = _rgb = null;
-        _background = _blink = '';
+        _backgroundBasic = _backgroundIndex = _backgroundRgb = null;
+        _blink = '';
       } else if (code == 1) {
         _bright = _bold = true;
       } else if (code == 2) {
@@ -76,7 +94,8 @@ class AnsiRendition {
       } else if (code == 49 ||
           code >= 40 && code <= 47 ||
           code >= 100 && code <= 107) {
-        _background = code == 49 ? '' : '$code';
+        _backgroundBasic = code == 49 ? null : code;
+        _backgroundIndex = _backgroundRgb = null;
       } else if (code == 38 || code == 48) {
         if (++i >= codes.length) break;
         final mode = codes[i];
@@ -96,7 +115,11 @@ class AnsiRendition {
               ? values.reduce((rgb, value) => (rgb << 8) | value)
               : null;
         } else {
-          _background = '48;$mode;${values.join(';')}';
+          _backgroundBasic = null;
+          _backgroundIndex = mode == 5 ? values.single : null;
+          _backgroundRgb = mode == 2
+              ? values.reduce((rgb, value) => (rgb << 8) | value)
+              : null;
         }
         i += count;
       }
@@ -110,8 +133,18 @@ class AnsiRendition {
       if (_underline) '4',
       if (_blink.isNotEmpty) _blink,
       if (foreground.isNotEmpty) foreground,
-      if (_background.isNotEmpty) _background,
+      if (backgroundEscape.isNotEmpty) backgroundEscape,
     ];
     return active.isEmpty ? '' : '\x1b[${active.join(';')}m';
+  }
+
+  String get backgroundEscape {
+    final rgb = _backgroundRgb;
+    if (rgb != null) {
+      return '48;2;${rgb >> 16};${rgb >> 8 & 255};${rgb & 255}';
+    }
+    final index = _backgroundIndex;
+    if (index != null) return '48;5;$index';
+    return _backgroundBasic?.toString() ?? '';
   }
 }
