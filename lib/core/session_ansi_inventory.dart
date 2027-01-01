@@ -164,7 +164,8 @@ extension GameSessionAnsiInventory on GameSession {
     state.ampInventoryQuery =
         equipmentChange ||
         !textOnly && (order == ampCommand || requestAmpInventory);
-    state.inventoryFallback = ordinary && state.ampInventoryQuery
+    // 仅替换过文字命令时才回退，直接请求 AMP 可能只返回武器门类。
+    state.inventoryFallback = requestAmpInventory && order != ampCommand
         ? order
         : null;
     if (!state.ampInventoryQuery) return order;

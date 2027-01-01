@@ -1,12 +1,16 @@
-// [INPUT]: 本人的武学回包和 AMP 快照中的主副武器门类。
+// [INPUT]: 武学命令、自动招式策略、武学回包和 AMP 武器门类。
 // [OUTPUT]: 武学卡片、带服务器参数候选的激发目录、备招与绝招代号。
 // [POS]: ANSI 武学事实缓存；门类取服务端候选，未激发仍可选择。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import '../models.dart';
+import '../ansi_adapter_rules.dart';
 import 'ansi_actor.dart';
 
 class AnsiSkills {
+  AnsiSkills({this.commands, this.strategy});
+  final AnsiSkillCommands? commands;
+  final AnsiAutoMoves? strategy;
   final learned = <String, ({String name, String details})>{};
   final types = <String, String>{};
   final current = <String, ({String name, String level})>{};
@@ -34,8 +38,10 @@ class AnsiSkills {
   }
 
   void observe(String order, String source) {
+    final orders = commands;
+    if (orders == null) return;
     final rows = source.split('\n').map(plain).toList();
-    if (order == 'skills') {
+    if (order == orders.list) {
       final found = [
         for (final line in AnsiActor.skillLines(source)) ?AnsiActor.skill(line),
       ];
@@ -49,7 +55,7 @@ class AnsiSkills {
       )) {
         clear();
       }
-    } else if (order == 'enable' && isCurrentReply(source)) {
+    } else if (order == orders.current && isCurrentReply(source)) {
       current.clear();
       for (final line in rows) {
         final m = RegExp(
@@ -59,7 +65,7 @@ class AnsiSkills {
         types[m[2]!] = m[1]!.trim();
         current[m[2]!] = (name: m[3]!.trim(), level: m[4]!);
       }
-    } else if (order == 'enable ?') {
+    } else if (order == orders.choices) {
       available.clear();
       final start = rows.indexWhere(_availableHeader.hasMatch);
       if (start < 0) return;
@@ -92,8 +98,8 @@ class AnsiSkills {
           type = null;
         }
       }
-    } else if (order.startsWith('chskill ')) {
-      final id = AnsiActor.targetOf(order, {'chskill'});
+    } else if (order.startsWith('${orders.inspect} ')) {
+      final id = AnsiActor.targetOf(order, {orders.inspect});
       if (id == null || !AnsiActor.validSkill(id)) return;
       final start = rows.indexWhere((s) => RegExp(r'^┌【.+功能表】').hasMatch(s));
       final end = rows.indexWhere((s) => RegExp(r'^└[─━-]+').hasMatch(s));
@@ -102,7 +108,7 @@ class AnsiSkills {
       List<String> verbs = [];
       for (final row in rows.sublist(start + 1, end)) {
         final section = RegExp(
-          r'^│?\s*[^│()：:]{1,16}方面\(\s*((?:perform|cast|conjure|exert)(?:\s*/\s*(?:perform|cast|conjure|exert))*)\s*\+\s*\)\s*[：:]?\s*│?$',
+          r'^│?\s*[^│()：:]{1,16}方面\(\s*([A-Za-z][A-Za-z0-9_-]{0,63}(?:\s*/\s*[A-Za-z][A-Za-z0-9_-]{0,63})*)\s*\+\s*\)\s*[：:]?\s*│?$',
         ).firstMatch(row);
         if (section != null) {
           verbs = section[1]!.split(RegExp(r'\s*/\s*'));
@@ -159,38 +165,42 @@ class AnsiSkills {
   }
 
   List<({String label, String command})> get autoMoves {
+    final config = strategy;
+    if (config == null) return const [];
     final moves = <({String label, String command})>[];
     final categories = weaponTypes.isEmpty
         ? current.keys
-        : {...weaponTypes, 'dodge', 'iron-cloth', 'parry'};
+        : {...weaponTypes, ...config.extraTypes};
     for (final type in categories) {
       final id = currentId(type);
       if (id == null) continue;
       final perform = abilities[id]
-          ?.where((a) => a.verb == 'perform')
+          ?.where((a) => a.verb == config.action)
           .firstOrNull;
       if (perform == null) continue;
       moves.add((
         label: '${types[type] ?? type} · ${perform.name}',
-        command: 'perform $type.${perform.id}',
+        command: '${config.action} $type.${perform.id}',
       ));
     }
-    return moves.take(5).toList();
+    return moves.take(config.maxMoves).toList();
   }
 
   List<GameEvent>? enableEvents(String order, String source) {
-    if (order == 'enable ?') {
+    final orders = commands;
+    if (orders == null) return null;
+    if (order == orders.choices) {
       if (available.isEmpty ||
           !source.split('\n').map(plain).any(_availableHeader.hasMatch)) {
         return null;
       }
-    } else if (order != 'enable' || !isCurrentReply(source)) {
+    } else if (order != orders.current || !isCurrentReply(source)) {
       return null;
     }
     final entries = <CatalogEntry>[];
     final actions = <GameAction>[];
     for (final type
-        in order == 'enable ?'
+        in order == orders.choices
             ? available.keys
             : {...available.keys, ...current.keys}) {
       final active = current[type];
@@ -212,7 +222,7 @@ class AnsiSkills {
             command: '',
             operation: CatalogOperation(
               label: label,
-              commandTemplate: 'enable $type ${skill.key}',
+              commandTemplate: '${orders.activate} $type ${skill.key}',
             ),
           ),
         );
@@ -228,7 +238,7 @@ class AnsiSkills {
             if (choices.isNotEmpty)
               CatalogOperation(
                 label: '激发',
-                commandTemplate: 'enable $type {skill}',
+                commandTemplate: '${orders.activate} $type {skill}',
                 parameters: [
                   CatalogParameter(
                     name: 'skill',
@@ -248,10 +258,10 @@ class AnsiSkills {
           subtitle: active == null ? '点击选择激发技能' : '有效等级：${active.level}',
           command: '',
           menu: candidates,
-          operation: candidates.isEmpty && order == 'enable'
+          operation: candidates.isEmpty && order == orders.current
               ? CatalogOperation(
                   label: '读取激发候选',
-                  commandTemplate: 'enable ?',
+                  commandTemplate: orders.choices,
                   opensCatalog: true,
                 )
               : null,
@@ -262,20 +272,20 @@ class AnsiSkills {
       GameAction(
         key: 'all',
         label: '返回全部',
-        command: 'enable ?',
+        command: orders.choices,
         operation: CatalogOperation(
           label: '返回全部',
-          commandTemplate: 'enable ?',
+          commandTemplate: orders.choices,
           opensCatalog: true,
         ),
       ),
       GameAction(
         key: 'skills',
         label: '返回技能列表',
-        command: 'skills',
+        command: orders.list,
         operation: CatalogOperation(
           label: '返回技能列表',
-          commandTemplate: 'skills',
+          commandTemplate: orders.list,
           opensCatalog: true,
         ),
       ),

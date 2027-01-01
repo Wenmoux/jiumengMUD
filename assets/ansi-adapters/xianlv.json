@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "engineVersion": 1,
   "id": "builtin-xianlv",
-  "version": 1,
+  "version": 2,
   "name": "仙侣文字目录",
   "scope": {
     "mode": "ansi",
@@ -23,6 +23,13 @@
     "inventory": "inventory",
     "equipment": "jsoninv full",
     "ampInventory": "jsoninv full"
+  },
+  "autoMoves": {
+    "intervalMs": 5000, "maxMoves": 5,
+    "prepare": "bei", "action": "perform", "extraTypes": ["dodge", "iron-cloth", "parry"],
+    "query": "hp", "field": "气血", "thresholdPercent": 50, "maxRounds": 2,
+    "recovery": ["exert recover1", "exert recover1", "exert refresh", "exert recover"],
+    "pollMs": 12000, "cooldownMs": 6000, "recheckMs": 3000
   },
   "equipmentActions": {
     "yihuo": {
@@ -54,8 +61,8 @@
     "takeoverPrompt": "^.{0,120}另一个连线中的相同人物.{0,120}取而代之.{0,24}[(]y/n[)][:：]?$",
     "takeoverCommand": "y",
     "enteredPatterns": [
-      "^欢迎进入游戏$",
-      "^欢迎回到游戏$"
+      "^欢迎进入游戏[。！! ]?$",
+      "^欢迎回到游戏[。！! ]?$"
     ]
   },
   "menus": [

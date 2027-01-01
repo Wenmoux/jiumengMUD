@@ -35,6 +35,7 @@ class AnsiPanels {
   ChatCategory? Function(String) channelOf = ansiChatCategory;
   List<GameAction> Function(String target, bool vendor)? actorActions;
   String? Function(String? order)? targetOfCommand;
+  AnsiSkillCommands? skillCommands;
   String inventoryCommand = 'inventory';
   AnsiPanelType? Function(String order)? classifyCommand;
   String Function(String order)? catalogKeyForCommand;
@@ -118,7 +119,11 @@ class AnsiPanels {
           AnsiPanelType.players => order.startsWith('look ') ? '查看' : '江湖道友',
           AnsiPanelType.map => '舆图',
           AnsiPanelType.activation =>
-            order.startsWith('enable') ? '当前激发' : '当前备招',
+            order == skillCommands?.current ||
+                    order == skillCommands?.choices ||
+                    skillCommands?.changesActivation(order) == true
+                ? '当前激发'
+                : '当前备招',
           AnsiPanelType.commerce =>
             order.startsWith('list')
                 ? '商人物品'
@@ -575,7 +580,10 @@ class AnsiPanels {
       entries.addAll(bag.items.map((item) => item.entry!));
       copyLines.addAll(bag.copy);
     } else if (type == AnsiPanelType.skills || type == AnsiPanelType.players) {
-      final teacher = AnsiActor.skillTeacher(command, source);
+      final orders = skillCommands;
+      final teacher = orders == null
+          ? ''
+          : AnsiActor.skillTeacher(command, source, orders.list);
       final rows = type == AnsiPanelType.skills
           ? [
               for (final line in AnsiActor.skillLines(source))
@@ -590,11 +598,13 @@ class AnsiPanels {
       }
       for (final (line, row) in rows) {
         if (type == AnsiPanelType.skills) {
-          if (row == null || duplicate.contains(row.id.toLowerCase())) {
+          if (orders == null ||
+              row == null ||
+              duplicate.contains(row.id.toLowerCase())) {
             final copy = AnsiActor.skillCopy(line);
             if (copy.isNotEmpty) copyLines.add(copy);
           } else {
-            final action = AnsiActor.skillAction(row, teacher);
+            final action = AnsiActor.skillAction(row, teacher, orders);
             entries.add(action.entry!);
             actions.add(action);
           }

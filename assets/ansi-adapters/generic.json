@@ -7,6 +7,10 @@
   "name": "通用 ANSI 文字规则",
   "scope": {"mode": "ansi", "profiles": ["generic"], "preferredProfile": "generic"},
   "commands": {"status": "hp", "profile": "score", "inventory": "inventory", "equipment": "equip", "ampInventory": "jsoninv full"},
+  "skillCommands": {
+    "list": "skills", "current": "enable", "choices": "enable ?",
+    "inspect": "chskill", "activate": "enable", "abandon": "abandon", "practice": "practice"
+  },
   "person": [
     {"name": "查看描述", "commandTemplate": "look {target}"},
     {"name": "人物状态", "commandTemplate": "hp {target}"},

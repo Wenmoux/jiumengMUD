@@ -65,6 +65,15 @@ extension GameSessionAnsiRules on GameSession {
       _ => null,
     };
     if (configured != null) return configured;
+    final skills = _ansiRefresh.skills.commands;
+    if (skills != null && rule == null) {
+      if (order == skills.list) return AnsiPanelType.skills;
+      if (order == skills.current ||
+          order == skills.choices ||
+          skills.changesActivation(order)) {
+        return AnsiPanelType.activation;
+      }
+    }
     if (rule?.panel == true) return AnsiPanelType.text;
     final command = normalizeAdapterCommand(order);
     final configuredStatus = ansiCommand('status');
@@ -212,6 +221,18 @@ extension GameSessionAnsiRules on GameSession {
             ...?preset.json['commands'] as Map?,
             ...?imported.json['commands'] as Map?,
           },
+        });
+      }
+      if (imported != null &&
+          defaults != null &&
+          imported.id == defaults.id &&
+          imported.version < defaults.version &&
+          imported.hasCapability('advancedAnsiTools') &&
+          imported.autoMoves == null &&
+          defaults.autoMoves != null) {
+        effective = AnsiAdapterPackage.parse({
+          ...effective.json,
+          'autoMoves': defaults.json['autoMoves'],
         });
       }
       var gmcp = effective.gmcpMapping;
@@ -418,7 +439,10 @@ extension GameSessionAnsiRules on GameSession {
       state.selection = _noAnsiAdapter;
       notice = 'ANSI 适配包读取失败：${error.message}';
     } finally {
-      if (current()) state.refreshChannels();
+      if (current()) {
+        state.bindSkills();
+        state.refreshChannels();
+      }
     }
   }
 
@@ -510,6 +534,7 @@ extension GameSessionAnsiRules on GameSession {
       if (!_ansiRefresh.adapterActivationPending) return;
     }
     final previousMapping = _ansiRefresh.selection.gmcp;
+    _stopAnsiAutoMoves();
     _ansiRefresh.activatePendingAdapter();
     _ansiRefresh.capturePublicChat = ansiCapability('capturePublicChat');
     _ansiRefresh.status.clear();

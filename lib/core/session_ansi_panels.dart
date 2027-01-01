@@ -261,9 +261,8 @@ extension GameSessionAnsiPanels on GameSession {
       return requestAnsiEnvironment(manual: manual);
     }
     final source = page ? ansiPanels.command ?? order : order;
-    if (RegExp(r'^(?:enable\s+(?!\?)|abandon\s+)').hasMatch(order) &&
-        ansiAutoMovesRunning) {
-      automation.auxiliary.pauseTriggers();
+    if (_ansiRefresh.skills.commands?.changesActivation(order) == true) {
+      _stopAnsiAutoMoves();
     }
     final sourceRevision = page ? ansiPanels.sourceRoomRevision : roomRevision;
     var related = page ? ansiPanels.relatedActions : relatedActions;
@@ -475,24 +474,31 @@ extension GameSessionAnsiPanels on GameSession {
     _updateAnsiRepeat();
     final source = AnsiSkills.plain(ansiPanels.source);
     final book = _ansiRefresh.skills;
+    final orders = book.commands;
     String? followUp;
     if (!ansiPanels.waiting &&
-        ansiPanels.command == 'enable' &&
-        !book.probing &&
-        AnsiSkills.isCurrentReply(source)) {
-      followUp = 'enable ?';
-    } else if (!ansiPanels.waiting &&
-        RegExp(r'^enable [A-Za-z][A-Za-z0-9_-]* [A-Za-z][A-Za-z0-9_-]*$')
-            .hasMatch(ansiPanels.command ?? '') &&
-        source.startsWith('Ok.')) {
-      book.lastEnableReply = source;
-      followUp = 'enable';
+        orders != null &&
+        ansiPanels.failure == null &&
+        !book.probing) {
+      if (ansiPanels.command == orders.current &&
+          AnsiSkills.isCurrentReply(source)) {
+        followUp = orders.choices;
+      } else if (orders.changesActivation(ansiPanels.command ?? '') &&
+          ansiPanels.command!.startsWith('${orders.activate} ') &&
+          source.startsWith('Ok.')) {
+        book.lastEnableReply = source;
+        followUp = orders.current;
+      }
     }
     if (followUp != null) {
       final order = followUp;
       final expected = panel;
       scheduleMicrotask(() {
-        if (!_disposed && isAnsi && canSend && identical(panel, expected)) {
+        if (!_disposed &&
+            isAnsi &&
+            canSend &&
+            identical(panel, expected) &&
+            identical(book, _ansiRefresh.skills)) {
           requestAnsiPanel(order, title: '当前激发');
         }
       });

@@ -1,4 +1,4 @@
-// [INPUT]: ANSI 端点适配包、个人频道、目录、查询、登录和房间采集状态。
+// [INPUT]: ANSI 适配包、个人频道、武学策略、目录、查询、登录和房间状态。
 // [OUTPUT]: 当前及待切换适配包、通用规则、频道归属与查询状态。
 // [POS]: 与 ANSI 收包、目录、人物和面板 part 共用的生命周期状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -31,10 +31,7 @@ class _AnsiRefresh {
   Map<String, ChatCategory?> channels = const {};
   ChatCategory? channelOf(String line) {
     final querying =
-        panels.waiting ||
-        automationQuery != null ||
-        actorProbe != null ||
-        autoHealth.waiting;
+        panels.waiting || automationQuery != null || actorProbe != null;
     final visible = AnsiRendition.text(line);
     final numericReply =
         querying &&
@@ -63,6 +60,7 @@ class _AnsiRefresh {
   }
 
   void configureCollector(AnsiPanels panels) {
+    panels.skillCommands = skills.commands;
     panels.channelOf = channelOf;
     panels.classifyCommand = classifyCommand;
     panels.catalogKeyForCommand = catalogKeyForCommand;
@@ -82,12 +80,14 @@ class _AnsiRefresh {
 
   void activatePendingAdapter() {
     selection = pendingAdapter!;
+    bindSkills();
     pendingAdapter = null;
     refreshChannels();
   }
 
   void clearAdapter() {
     selection = _noAnsiAdapter;
+    bindSkills();
     pendingAdapter = null;
     channelOverrides = const {};
     ruleEvaluations = 0;
@@ -133,7 +133,15 @@ class _AnsiRefresh {
       ampAdvertised = false;
   String? inventoryFallback;
   final autoHealth = _AnsiAutoHealth();
-  final skills = AnsiSkills();
+  var skills = AnsiSkills();
+  void bindSkills() {
+    skills = AnsiSkills(
+      commands:
+          selection.package?.skillCommands ?? selection.generic?.skillCommands,
+      strategy: selection.package?.autoMoves,
+    );
+  }
+
   final status = AnsiStatusObserver();
   bool initialStatus = false;
   bool connectCommandsStarted = false;

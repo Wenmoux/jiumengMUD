@@ -1,5 +1,5 @@
-// [INPUT]: 本人武学、武器 AMP 快照、气血事实与独立内置运行器。
-// [OUTPUT]: 激发选择、备招、遗忘确认与串行后台查询。
+// [INPUT]: 武学命令、自动招式策略、武器快照与本人查询结果。
+// [OUTPUT]: 依照武学规则探测招式并串行巡检属性。
 // [POS]: 仅用于 ANSI；招式独立启停，和普通触发器共用限速出口。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -7,10 +7,16 @@ part of 'session.dart';
 
 extension GameSessionAnsiSkills on GameSession {
   bool get ansiAutoMovesRunning =>
-      isAnsi && automation.auxiliary.hasActiveTrigger('ansi-auto-moves');
+      isAnsi &&
+      _automation?.auxiliaryEnabled == true &&
+      automation.auxiliary.hasActiveTrigger('ansi-auto-moves');
 
   bool handleAnsiSkillAction(String order) {
-    if (!ansiCapability('advancedAnsiTools') ||
+    final strategy = _ansiRefresh.skills.strategy;
+    if (!isAnsi ||
+        usesStructuredTransport ||
+        strategy == null ||
+        _ansiRefresh.skills.commands == null ||
         !canSend ||
         !order.startsWith('_ansi_skill_')) {
       return false;
@@ -49,21 +55,31 @@ extension GameSessionAnsiSkills on GameSession {
               name: '自动招式',
               pattern: '',
               script: moves.map((m) => m.command).join('\n'),
-              intervalMs: 5000,
+              intervalMs: strategy.intervalMs,
             ),
             health(
               'ansi-auto-health-start',
               [
-                if (weapons.isNotEmpty) 'bei ${weapons.join(' ')}',
-                'hp',
+                if (weapons.isNotEmpty)
+                  '${strategy.prepare} ${weapons.join(' ')}',
+                strategy.query,
               ].join('\n'),
             ),
-            health('ansi-auto-health-poll', '#wait 12000\nhp'),
-            health('ansi-auto-health-cooldown', '#wait 6000\nhp'),
+            health(
+              'ansi-auto-health-poll',
+              '#wait ${strategy.pollMs}\n${strategy.query}',
+            ),
+            health(
+              'ansi-auto-health-cooldown',
+              '#wait ${strategy.cooldownMs}\n${strategy.query}',
+            ),
             health(
               'ansi-auto-health-recover',
-              'exert recover1\nexert recover1\nexert refresh\n'
-                  'exert recover\n#wait 3000\nhp',
+              [
+                ...strategy.recovery,
+                '#wait ${strategy.recheckMs}',
+                strategy.query,
+              ].join('\n'),
             ),
           ]);
           automation.auxiliary.invokeTrigger('ansi-auto-health-start');
@@ -75,15 +91,24 @@ extension GameSessionAnsiSkills on GameSession {
         _showAnsiAutoMoves();
         return true;
       case '_ansi_skill_stop':
-        if (ansiAutoMovesRunning) automation.auxiliary.pauseTriggers();
-        _ansiRefresh.autoHealth.reset();
+        _stopAnsiAutoMoves();
         _showAnsiAutoMoves();
         return true;
     }
     return false;
   }
 
+  void _stopAnsiAutoMoves() {
+    if (ansiAutoMovesRunning) automation.auxiliary.pauseTriggers();
+    _ansiRefresh.autoHealth.reset();
+  }
+
   void _showAnsiAutoMoves() {
+    final strategy = _ansiRefresh.skills.strategy;
+    final commands = _ansiRefresh.skills.commands;
+    if (strategy == null || commands == null) return;
+    String seconds(int ms) =>
+        (ms / 1000).toString().replaceFirst(RegExp(r'\.0$'), '');
     final moves = _ansiRefresh.skills.autoMoves;
     showAnsiPanel(
       '自动招式',
@@ -105,13 +130,14 @@ extension GameSessionAnsiSkills on GameSession {
           label: '探测武学与绝招',
           command: '_ansi_skill_probe',
         ),
-        const GameAction(key: 'skills', label: '返回技能列表', command: 'skills'),
+        GameAction(key: 'skills', label: '返回技能列表', command: commands.list),
       ],
       copy:
-          '${ansiAutoMovesRunning ? '运行中，每5秒一轮。' : '已停止，手动启动后才出招。'}\n'
+          '${ansiAutoMovesRunning ? '运行中，每${seconds(strategy.intervalMs)}秒一轮。' : '已停止，手动启动后才出招。'}\n'
           '${moves.isEmpty ? '尚未取得可执行绝招。' : moves.map((m) => '${m.label}：${m.command}').join('\n')}\n'
           '武器门类：${_ansiRefresh.skills.weaponTypes.isEmpty ? '未取得，使用已核验激发' : _ansiRefresh.skills.weaponTypes.join('、')}。\n'
-          '每12秒巡检气血；低于50%时最多连续回气两轮，仍不足则等6秒再查。'
+          '每${seconds(strategy.pollMs)}秒检查${strategy.field}，低于${strategy.thresholdPercent}%时最多连续回气${strategy.maxRounds}轮。'
+          '仍不足时等${seconds(strategy.cooldownMs)}秒再查。'
           '与普通触发器并行运行；断线和 stop 只停止自动招式，不关闭普通触发器。',
     );
   }
@@ -164,28 +190,33 @@ extension GameSessionAnsiSkills on GameSession {
   }
 
   Future<void> _probeAnsiAutoMoves() async {
-    if (ansiAutoMovesRunning) automation.auxiliary.pauseTriggers();
+    _stopAnsiAutoMoves();
     final book = _ansiRefresh.skills;
+    final orders = book.commands;
+    if (orders == null) return;
+    Future<bool> query(String order) async =>
+        identical(book, _ansiRefresh.skills) &&
+        await _readAnsiQuery(order) &&
+        identical(book, _ansiRefresh.skills);
     book.clear();
     book.probing = true;
     try {
-      _ansiRefresh.inventory.begin();
       final inventoryCommand = ansiCommand('ampInventory');
-      if (inventoryCommand == null || !await _readAnsiQuery(inventoryCommand)) {
-        return;
+      if (inventoryCommand != null) {
+        if (!await query(inventoryCommand)) return;
+        book.weaponTypes = _ansiRefresh.inventory.weaponTypes;
+        _ansiRefresh.inventory.waiting = false;
       }
-      book.weaponTypes = _ansiRefresh.inventory.weaponTypes;
-      _ansiRefresh.inventory.waiting = false;
-      if (!await _readAnsiQuery('skills') || !await _readAnsiQuery('enable')) {
+      if (!await query(orders.list) || !await query(orders.current)) {
         return;
       }
       if (book.current.isNotEmpty) {
-        if (!await _readAnsiQuery('enable ?')) return;
+        if (!await query(orders.choices)) return;
         final ids = {
           for (final type in book.current.keys) ?book.currentId(type),
         };
         for (final id in ids.take(20)) {
-          if (!await _readAnsiQuery('chskill $id')) return;
+          if (!await query('${orders.inspect} $id')) return;
         }
       }
       if (!canSend || _disposed) return;
@@ -195,38 +226,57 @@ extension GameSessionAnsiSkills on GameSession {
     }
   }
 
-  void _onAnsiAutoHealth() {
-    final health = _ansiRefresh.autoHealth;
-    if (!health.waiting) return;
-    health.waiting = false;
-    if (!ansiAutoMovesRunning) return;
-    final status = _ansiRefresh.status;
-    final hp = status.values.where((v) => v.name == '气血').firstOrNull;
-    if (health.revision == status.hpRevision ||
-        hp?.current == null ||
-        hp?.maximum == null ||
-        hp!.maximum! <= 0) {
-      automation.auxiliary.invokeTrigger('ansi-auto-health-poll');
-      return;
+  bool _transmitAnsiSkill(String order) {
+    final strategy = _ansiRefresh.skills.strategy;
+    if (strategy == null || !ansiAutoMovesRunning) return false;
+    if (order != strategy.query) return _write(order);
+    final prior = _ansiRefresh.status.field(strategy.field);
+    final turn = ++_ansiRefresh.autoHealth.turn;
+    final query = _beginAnsiAutomationQuery(order, 6000);
+    unawaited(_finishAnsiHealth(query, strategy, prior, turn));
+    return true;
+  }
+
+  Future<void> _finishAnsiHealth(
+    AutomationQuery query,
+    AnsiAutoMoves strategy,
+    CharacterValue? prior,
+    int turn,
+  ) async {
+    CharacterValue? value;
+    try {
+      await query.reply;
+      value = _ansiRefresh.status.field(strategy.field);
+    } on FormatException {
+      // 超时和格式错误均延后巡检，仅对本次完整回包执行恢复命令。
     }
-    if (hp.current! / hp.maximum! >= 0.5) {
+    final health = _ansiRefresh.autoHealth;
+    if (_disposed || health.turn != turn || !ansiAutoMovesRunning) return;
+    final current = value?.current;
+    final maximum = value?.maximum;
+    final runtime = automation.auxiliary;
+    if (identical(value, prior) ||
+        current == null ||
+        maximum == null ||
+        maximum <= 0) {
+      runtime.invokeTrigger('ansi-auto-health-poll');
+    } else if (current * 100 >= maximum * strategy.thresholdPercent) {
       health.rounds = 0;
-      automation.auxiliary.invokeTrigger('ansi-auto-health-poll');
-    } else if (health.rounds < 2) {
+      runtime.invokeTrigger('ansi-auto-health-poll');
+    } else if (health.rounds < strategy.maxRounds) {
       health.rounds++;
-      automation.auxiliary.invokeTrigger('ansi-auto-health-recover');
+      runtime.invokeTrigger('ansi-auto-health-recover');
     } else {
       health.rounds = 0;
-      automation.auxiliary.invokeTrigger('ansi-auto-health-cooldown');
+      runtime.invokeTrigger('ansi-auto-health-cooldown');
     }
   }
 }
 
 class _AnsiAutoHealth {
-  bool waiting = false;
-  int revision = 0, rounds = 0;
+  int turn = 0, rounds = 0;
   void reset() {
-    waiting = false;
-    revision = rounds = 0;
+    turn++;
+    rounds = 0;
   }
 }

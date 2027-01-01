@@ -9,7 +9,7 @@ import 'ansi_rendition.dart';
 class AnsiStatusObserver {
   final _values = <String, CharacterValue>{};
   bool _reading = false;
-  int hpRevision = 0;
+  CharacterValue? field(String name) => _values[name];
   List<CharacterValue> get values => _values.values.toList();
   List<CharacterValue> get primaryValues => [
     for (final name in const [
@@ -115,11 +115,9 @@ class AnsiStatusObserver {
       current: number(pair.first),
       maximum: pair.length == 2 ? number(pair.last) : null,
     );
-    if (name == '气血') hpRevision++;
   }
 
   void clear() {
-    hpRevision++;
     _reading = false;
     _values.clear();
   }

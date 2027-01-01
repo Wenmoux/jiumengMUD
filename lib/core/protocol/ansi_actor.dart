@@ -1,9 +1,10 @@
-// [INPUT]: 人物查询、目标 ID、分栏和定宽技能表。
+// [INPUT]: 人物查询、目标 ID、武学命令、分栏和定宽技能表。
 // [OUTPUT]: 人物动作、背包选物与数量校验、完整师傅 ID 绑定的技能动作。
 // [POS]: ANSI 人物事实适配器；基础操作由共享目录绑定请求身份。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import '../models.dart';
+import '../ansi_adapter_rules.dart';
 
 class AnsiGive extends CatalogOperation {
   AnsiGive(this.recipient, {String query = 'inventory'})
@@ -99,8 +100,8 @@ class AnsiActor {
     return validTarget(target) ? target : null;
   }
 
-  static String skillTeacher(String? order, String source) {
-    final target = targetOf(order, {'skills'});
+  static String skillTeacher(String? order, String source, String verb) {
+    final target = targetOf(order, {verb});
     if (target == null) return '';
     // 查看同名人物的序号属于对象定位，不能被表头中的裸 ID 覆盖。
     if (RegExp(r' [0-9]+$').hasMatch(target)) return target;
@@ -223,6 +224,7 @@ class AnsiActor {
   static GameAction skillAction(
     ({String id, String name, String details}) row,
     String teacher,
+    AnsiSkillCommands orders,
   ) {
     final shown = presentation(row.name, row.details);
     final entry = CatalogEntry(
@@ -236,37 +238,37 @@ class AnsiActor {
         if (teacher.isEmpty)
           CatalogOperation(
             label: '练习${row.name}',
-            commandTemplate: 'practice ${row.id}',
+            commandTemplate: '${orders.practice} ${row.id}',
           ),
         if (teacher.isEmpty) learning(row.id, row.name, '', 'research'),
         if (teacher.isEmpty)
           row.name.startsWith('基本')
               ? CatalogOperation(
                   label: '只用${row.name}',
-                  commandTemplate: 'enable ${row.id} none',
+                  commandTemplate: '${orders.activate} ${row.id} none',
                 )
               : CatalogOperation(
                   label: '激发${row.name}',
-                  commandTemplate: 'enable {门类} ${row.id}',
+                  commandTemplate: '${orders.activate} {门类} ${row.id}',
                   parameters: [
                     CatalogParameter(
                       name: '门类',
                       source: CatalogSource.server,
                       kind: CatalogValue.identifier,
                       catalogKey: '_skill_types:${row.id}',
-                      query: 'enable ?',
+                      query: orders.choices,
                     ),
                   ],
                 ),
         CatalogOperation(
           label: teacher.isEmpty ? '查看${row.name}' : '查看说明',
-          commandTemplate: 'chskill ${row.id}',
+          commandTemplate: '${orders.inspect} ${row.id}',
         ),
         if (teacher.isNotEmpty) learning(row.id, row.name, teacher, 'learn'),
         if (teacher.isEmpty)
           CatalogOperation(
             label: '放弃${row.name}',
-            commandTemplate: 'abandon ${row.id}',
+            commandTemplate: '${orders.abandon} ${row.id}',
             confirm: true,
             confirmationPrompt: '放弃${row.name}会丢失这门武学，确认继续？',
           ),

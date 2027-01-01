@@ -211,7 +211,7 @@ extension GameSessionAnsiQuery on GameSession {
       return;
     }
     try {
-      final skills = AnsiSkills();
+      final skills = AnsiSkills(commands: read.skillCommands);
       if (read.type == AnsiPanelType.activation) {
         skills.observe(query.request.query, read.source);
       }

@@ -1,4 +1,4 @@
-// [INPUT]: 已校验方案、脚本初值、带色会话事件、场景和目录查询。
+// [INPUT]: 已校验方案、脚本初值、会话事件、场景、目录与独立发令回调。
 // [OUTPUT]: 任务启停、语言宿主、有限历史快照、GPS出队与共享限速发送。
 // [POS]: 会话自动化组合根。触发器、Lua、手动批次和机器人共用发送队列与运行租约；手动撤销只针对手动批次。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -75,6 +75,7 @@ class SessionAutomation extends ChangeNotifier {
     required this.player,
     required this.transmit,
     this.beginQuery,
+    this.auxiliaryTransmit,
     this.gps,
     this.supportsPrompt = true,
     this.readyReason,
@@ -102,6 +103,7 @@ class SessionAutomation extends ChangeNotifier {
   final List<GameAction> Function() exits;
   final List<GameAction> Function() objects;
   final FutureOr<bool> Function(String command) transmit;
+  final bool Function(String command)? auxiliaryTransmit;
   final void Function(String message)? _trace;
   final void Function(String message)? _fault;
   final AutomationEventObserver? _observeEvent;
@@ -141,10 +143,13 @@ class SessionAutomation extends ChangeNotifier {
   int _rawHistoryChars = 0;
   Future<bool> Function(String, _Run)? _transmitOwned;
   // 内置招式独立启停，最终仍经主运行器的同一限速队列发送。
-  SessionAutomation get auxiliary => _auxiliary ??= createAuxiliary();
+  SessionAutomation get auxiliary =>
+      _auxiliary ??= createAuxiliary(dispatch: auxiliaryTransmit);
+  bool get auxiliaryEnabled => _auxiliary?.enabled ?? false;
 
   // 独立内置任务各持有自己的启停状态，共用根运行器发送队列。
   SessionAutomation createAuxiliary({
+    bool Function(String command)? dispatch,
     void Function(String)? onSent,
     void Function(String)? onFault,
     bool requireAuxiliaryReady = true,
@@ -163,6 +168,7 @@ class SessionAutomation extends ChangeNotifier {
       final sent = await _send(
         command,
         run,
+        dispatch: dispatch,
         beforeTransmit: () {
           if (!child.ready()) throw const _AutomationInputBlocked();
           return true;

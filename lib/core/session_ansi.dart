@@ -317,7 +317,6 @@ extension GameSessionAnsi on GameSession {
         _ansiRefresh.roomCandidate.clear();
         _ansiRefresh.status.observe('>');
       }
-      _onAnsiAutoHealth();
       if (!_ansiRefresh.rawMode &&
           _connection!.autoLogin &&
           _effectiveAnsiAdapter?.json['connectCommands'] == null &&
@@ -469,26 +468,10 @@ extension GameSessionAnsi on GameSession {
       _notify();
       return false;
     }
-    if (input == 'hp' && ansiAutoMovesRunning) {
-      // 用户查询优先；延后本轮巡检，不混入仍在收集的弹窗正文。
-      if (ansiPanels.waiting) {
-        Future<void>.delayed(Duration.zero, () {
-          if (!_disposed && ansiAutoMovesRunning) {
-            automation.auxiliary.invokeTrigger('ansi-auto-health-poll');
-          }
-        });
-        return true;
-      }
-    }
     try {
       // 机器人不经过输入框，须在同一出口清除旧提示符，避免粘住首行回包。
       if (ansiPanels.isPrompt(_ansiTerminal?.current ?? '')) {
         _ansiTerminal?.finishInput();
-      }
-      if (input == 'hp' && ansiAutoMovesRunning) {
-        _ansiRefresh.autoHealth
-          ..waiting = true
-          ..revision = _ansiRefresh.status.hpRevision;
       }
       debugTrace.record(
         direction: 'send',
@@ -576,8 +559,9 @@ extension GameSessionAnsi on GameSession {
       return handleAnsiShooterAction(input);
     }
     if (input == 'stop') _stopAnsiShooter();
-    if (input == 'stop' && ansiAutoMovesRunning) {
-      automation.auxiliary.pauseTriggers();
+    if (input == 'stop' ||
+        _ansiRefresh.skills.commands?.changesActivation(input) == true) {
+      _stopAnsiAutoMoves();
     }
     if (input == '_ansi_next_page') {
       return ansiPanels.paging &&

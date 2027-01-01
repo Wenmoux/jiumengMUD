@@ -1,4 +1,4 @@
-// [INPUT]: ANSI 适配包 JSON、Telnet 档案表、既有菜单、参数与有界正则契约。
+// [INPUT]: ANSI 适配包 JSON、Telnet 档案表、菜单、武学配置、参数与有界正则契约。
 // [OUTPUT]: 连接预设、首选档案、端点匹配、频道、菜单、结束串与命令路由。
 // [POS]: ANSI 规则编译入口；不读取线路、不保存配置、不执行游戏命令。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -15,6 +15,7 @@ import 'protocol/gmcp_protocol.dart';
 
 part 'ansi_adapter_validation.dart';
 part 'ansi_line_rules.dart';
+part 'ansi_skill_rules.dart';
 part 'ansi_storage_rules.dart';
 
 const maxAnsiAdapterBytes = 4 * 1024 * 1024;
@@ -331,6 +332,8 @@ class AnsiAdapterPackage {
     this.storage,
     this.clientActions,
     this.equipmentActions,
+    this.skillCommands,
+    this.autoMoves,
     this.gmcpMapping,
   ) : lines = AnsiLineRules(json) {
     for (final rule in rules) {
@@ -362,6 +365,8 @@ class AnsiAdapterPackage {
   final List<AnsiStorageDefinition> storage;
   final Map<String, List<GameAction>> clientActions;
   final AnsiEquipmentActions? equipmentActions;
+  final AnsiSkillCommands? skillCommands;
+  final AnsiAutoMoves? autoMoves;
   final _exact = <String, AnsiAdapterRule>{};
   final _templates = <String, List<AnsiAdapterRule>>{};
   final refresh = <String, String>{};
@@ -528,6 +533,8 @@ class AnsiAdapterPackage {
       'storage',
       'clientActions',
       'equipmentActions',
+      'skillCommands',
+      'autoMoves',
     }, '适配包');
     if (utf8.encode(jsonEncode(p)).length > maxAnsiAdapterBytes ||
         p['format'] != 'jiumeng-ansi-adapter' ||
@@ -752,6 +759,10 @@ class AnsiAdapterPackage {
       List.unmodifiable(storage),
       Map.unmodifiable(clientActions),
       equipmentActions,
+      p.containsKey('skillCommands')
+          ? AnsiSkillCommands.parse(p['skillCommands'])
+          : null,
+      p.containsKey('autoMoves') ? AnsiAutoMoves.parse(p['autoMoves']) : null,
       mapping,
     );
   }
