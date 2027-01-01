@@ -5,16 +5,6 @@
 
 part of 'session.dart';
 
-final _accountQuestion = RegExp(
-  r'^(?:(?:请(?:输入|键入))?(?:你|您)?的?(?:英文名(?:字|称)?|英文代号|英文姓名|角色账号|帐号|账号|代号|id)|(?:your )?(?:english name|login|username))'
-  r'\s*(?:[（(][^()（）\r\n]{1,120}[)）])?\s*[:：]$',
-  caseSensitive: false,
-);
-final _passwordQuestion = RegExp(
-  r'^(?:(?:此\s*ID\s*档案已存在[，,]\s*)?(?:请(?:输入|键入))?(?:(?:您|你)的|相应)?(?:密码|口令)|(?:your )?password)\s*[:：]$',
-  caseSensitive: false,
-);
-
 extension _SessionConnection on GameSession {
   Future<WebSocket?> _openWebSocket(
     String url,
@@ -371,8 +361,7 @@ extension _SessionConnection on GameSession {
     final askingId = !state.accountSent;
     if (_effectiveAnsiAdapter?.lines.loginPrompt(question, askingId) != true &&
         _ansiRefresh.selection.loginDefaults?.loginPrompt(question, askingId) !=
-            true &&
-        !(askingId ? _accountQuestion : _passwordQuestion).hasMatch(question)) {
+            true) {
       return;
     }
     final input = askingId ? account : login.password;
@@ -414,12 +403,8 @@ extension _SessionConnection on GameSession {
         : login.loginSuffix + text;
     login.loginPosition += text.length;
     final loginRules = _effectiveAnsiAdapter?.lines;
-    final hasAdapterLogin = loginRules != null;
-    final encodingPrompt =
-        loginRules?.encodingPrompt ??
-        (hasAdapterLogin ? null : 'Select GB or BIG5');
-    final encodingCommand =
-        loginRules?.encodingCommand ?? (hasAdapterLogin ? null : 'gb');
+    final encodingPrompt = loginRules?.encodingPrompt;
+    final encodingCommand = loginRules?.encodingCommand;
     final accountPrompt = loginRules?.loginPromptInText(plain, true) == true;
     final passwordPrompt = loginRules?.loginPromptInText(plain, false) == true;
     final overlap = encodingPrompt == null ? 0 : encodingPrompt.length - 1;
@@ -438,23 +423,14 @@ extension _SessionConnection on GameSession {
       _writeAnsiCommand(encodingCommand);
       _ansiEncoding = AnsiEncoding.gbk;
       decoder.setEncoding(AnsiEncoding.gbk);
-    } else if (!_ansiSentAccount &&
-        (accountPrompt ||
-            !hasAdapterLogin &&
-                (plain.contains('英文名字') || plain.contains('English name')))) {
+    } else if (!_ansiSentAccount && accountPrompt) {
       _ansiSentAccount = true;
       _writeAnsiCommand(connection.account);
-    } else if (!_ansiSentPassword &&
-        (passwordPrompt ||
-            !hasAdapterLogin &&
-                (plain.contains('密码') ||
-                    plain.toLowerCase().contains('password')))) {
+    } else if (!_ansiSentPassword && passwordPrompt) {
       _ansiSentPassword = true;
       _writeAnsiCommand(connection.password);
     } else {
-      if (loginRules?.entered(plain) == true ||
-          !hasAdapterLogin &&
-              RegExp(r'重新连线进入|连线进入这个世界|欢迎进入游戏|欢迎回到游戏').hasMatch(plain)) {
+      if (loginRules?.entered(plain) == true) {
         login.entered = true;
         login.loginSuffix = '';
         _scheduleAnsiLook();
