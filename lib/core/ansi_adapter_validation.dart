@@ -394,10 +394,14 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
     'actions',
     'refreshCommand',
     'attachment',
+    'effects',
   }, 'Rule');
   _id(r['id'], 'rule id');
   _id(r['family'], 'family');
   _choice(r['mode'], {'panel', 'send', 'builtin'}, 'mode');
+  for (final effect in adapterList(r['effects'] ?? [], 'rule effects', 8)) {
+    _choice(effect, {'equipment-change'}, 'rule effect');
+  }
   if (r['mode'] == 'builtin' &&
       (r['wireCommand'] != null ||
           r['attachment'] != null ||

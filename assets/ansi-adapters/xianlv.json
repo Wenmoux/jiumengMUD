@@ -3974,6 +3974,168 @@
         }
       ]
     }
+,
+    {
+      "id": "wear-receipt",
+      "family": "wear-receipt",
+      "match": {
+        "template": "wear {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "装备回执"
+      },
+      "effects": ["equipment-change"],
+      "actions": []
+    },
+    {
+      "id": "wield-receipt",
+      "family": "wield-receipt",
+      "match": {
+        "template": "wield {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "持握回执"
+      },
+      "effects": ["equipment-change"],
+      "actions": []
+    },
+    {
+      "id": "remove-receipt",
+      "family": "remove-receipt",
+      "match": {
+        "template": "remove {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "脱下回执"
+      },
+      "effects": ["equipment-change"],
+      "actions": []
+    },
+    {
+      "id": "unwield-receipt",
+      "family": "unwield-receipt",
+      "match": {
+        "template": "unwield {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "收起回执"
+      },
+      "effects": ["equipment-change"],
+      "actions": []
+    },
+    {
+      "id": "faxiang-change",
+      "family": "faxiang-change",
+      "match": {
+        "template": "faxiang {操作}",
+        "parameters": [
+          {
+            "name": "操作",
+            "kind": "text",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "法相回执"
+      },
+      "effects": ["equipment-change"],
+      "actions": []
+    },
+    {
+      "id": "yihuo-change",
+      "family": "yihuo-change",
+      "match": {
+        "template": "yihuo {操作}",
+        "parameters": [
+          {
+            "name": "操作",
+            "kind": "text",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "异火回执"
+      },
+      "effects": ["equipment-change"],
+      "actions": []
+    },
+    {
+      "id": "soulring-change",
+      "family": "soulring-change",
+      "match": {
+        "template": "soulring {操作}",
+        "parameters": [
+          {
+            "name": "操作",
+            "kind": "text",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "魂环回执"
+      },
+      "effects": ["equipment-change"],
+      "actions": []
+    }
   ]
 }
 

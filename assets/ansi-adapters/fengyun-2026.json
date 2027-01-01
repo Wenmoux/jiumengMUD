@@ -176,6 +176,9 @@
     }
   ],
   "parsers": {
+    "raw": {
+      "kind": "raw"
+    },
     "equipment": {
       "kind": "rows",
       "requirePattern": "(?:装备|穿戴|穿着|拿着|持握|握着|[√✓✔☑])",
@@ -542,6 +545,99 @@
       "family": "shop",
       "match": {"exact": ["list", "shop"]},
       "mode": "builtin"
+    }
+,
+    {
+      "id": "wear-receipt",
+      "family": "wear-receipt",
+      "match": {
+        "template": "wear {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "装备回执"
+      },
+      "effects": ["equipment-change"],
+      "actions": []
+    },
+    {
+      "id": "wield-receipt",
+      "family": "wield-receipt",
+      "match": {
+        "template": "wield {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "持握回执"
+      },
+      "effects": ["equipment-change"],
+      "actions": []
+    },
+    {
+      "id": "remove-receipt",
+      "family": "remove-receipt",
+      "match": {
+        "template": "remove {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "脱下回执"
+      },
+      "effects": ["equipment-change"],
+      "actions": []
+    },
+    {
+      "id": "unwield-receipt",
+      "family": "unwield-receipt",
+      "match": {
+        "template": "unwield {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier",
+            "source": "input"
+          }
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "parserRef": "raw",
+      "presentation": {
+        "kind": "text",
+        "title": "收起回执"
+      },
+      "effects": ["equipment-change"],
+      "actions": []
     }
   ],
   "channels": {

@@ -6,9 +6,8 @@
 part of 'session.dart';
 
 extension GameSessionAnsiInventory on GameSession {
-  bool _isAnsiEquipmentChange(String order) => RegExp(
-    r'^(?:wear|remove|wield|unwield)\s+\S|^(?:faxiang|yihuo|soulring)\s+(?:equip|unequip)(?:\s|$)',
-  ).hasMatch(order.trim());
+  bool _isAnsiEquipmentChange(String order) =>
+      matchAnsiAdapter(order)?.rule.hasEffect('equipment-change') == true;
 
   bool _beginAnsiEquipmentChange(String order, {required bool background}) {
     final state = _ansiRefresh;

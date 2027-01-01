@@ -142,6 +142,8 @@ class AnsiAdapterRule {
   bool get panel => spec['mode'] == 'panel';
   bool get builtin => spec['mode'] == 'builtin';
   bool get attachment => spec['attachment'] != null;
+  bool hasEffect(String effect) =>
+      (spec['effects'] as List? ?? const []).contains(effect);
   String? get refreshCommand => spec['refreshCommand'] as String?;
   String get presentationKind =>
       (spec['presentation'] as Map?)?['kind'] as String? ?? 'text';
