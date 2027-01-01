@@ -23,12 +23,10 @@ import '../core/ansi_adapter_rules.dart';
 import '../core/ansi_filters.dart';
 import '../core/protocol/ansi_chat.dart';
 import '../core/protocol/ansi_profile.dart';
-import '../core/protocol/fengyun_mission.dart' show MissionQuery;
 
 part 'ansi_preferences.dart';
 part 'connection_preferences.dart';
 part 'custom_realm.dart';
-part 'mission_preferences.dart';
 
 typedef ChatFilterPreferences = ({
   Set<ChatCategory> categories,

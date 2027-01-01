@@ -13,8 +13,6 @@ typedef _AnsiAdapterSelection = ({
 const _noAnsiAdapter = (package: null, imported: false, loginDefaults: null);
 
 class _AnsiRefresh {
-  _MissionRequest? mission;
-  bool missionTimedOut = false;
   bool capturePublicChat = false;
   Map<String, ChatCategory?> channelOverrides = const {};
   Map<String, ChatCategory?> channels = const {};
@@ -126,9 +124,6 @@ class _AnsiRefresh {
   final takeoverMarkers = <String, int>{};
   Timer? look;
   void reset({bool keepAdapter = false}) {
-    mission?.finish(const MissionReply(error: '连接已变更，使命查询已停止。'));
-    mission = null;
-    missionTimedOut = false;
     recordSuffix = '';
     automationQuery?.timeout?.cancel();
     automationQuery = null;

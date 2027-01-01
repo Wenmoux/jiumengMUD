@@ -444,7 +444,7 @@ class RemoteAccessService {
   String _inputContext(GameSession session) {
     final prompt = _prompt(session);
     return [
-      session.missionGeneration,
+      session.roomRevision,
       session.ansiLoginPending,
       session.ansiLoginSensitive,
       session.ansiLoginAwaitingEnter,
@@ -501,7 +501,6 @@ class RemoteAccessService {
     final prompt = _prompt(session);
     if (prompt != null) return !action && _answer(session, prompt, command);
     if (containsRobotMenuCommand(command)) return false;
-    if (session.isMissionCommand(command)) return session.send(command);
     if (!action) return session.sendTypedExpanded(command);
     final actions = [
       ...session.exits,

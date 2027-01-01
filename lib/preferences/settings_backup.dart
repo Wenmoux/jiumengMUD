@@ -64,7 +64,6 @@ const _ansiFields = {
   'adapterBinding',
   'adapterAutoLogin',
   'shooterCooldown',
-  'missions',
   'filters',
   'groups',
   'robotButtons',
@@ -248,8 +247,6 @@ _Sections _portable(Object? source, {required bool importing}) {
           throw const FormatException('状态字段须为七项文字列表或空列表');
       } else if (k == 'groups') {
         AnsiCommandGroup.parse(jsonDecode(value));
-      } else if (k == 'missions') {
-        value = jsonEncode(MissionPreferences.fromJson(jsonDecode(value)));
       } else if (k == 'adapterBinding' &&
           value.isNotEmpty &&
           !_hashId.hasMatch(value)) {

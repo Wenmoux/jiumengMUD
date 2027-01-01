@@ -140,7 +140,6 @@ extension GameSessionAnsiPanels on GameSession {
     if (_ansiRefresh.manualRaw) return false;
     if (!isAnsi ||
         !canSend ||
-        _ansiRefresh.mission != null ||
         _ansiRefresh.automationQuery != null ||
         (!page && !_validLine(order)) ||
         (page && !{'', 'b'}.contains(order)) ||
@@ -532,7 +531,6 @@ extension GameSessionAnsiPanels on GameSession {
   AnsiEnvironment get ansiEnvironment => _ansiRefresh.environment;
 
   bool requestAnsiEnvironment({bool manual = false}) {
-    if (_ansiRefresh.mission != null) return false;
     if (_ansiRefresh.manualRaw) return _writeAnsiCommand('set', manual: manual);
     _endAnsiFallback();
     if (_ansiRefresh.actorProbe?.sent == true) {

@@ -1,4 +1,4 @@
-// [INPUT]: Telnet 事件、ANSI 解码、风云使命回包、AMP 装备帧和房间观察。
+// [INPUT]: Telnet 事件、ANSI 解码、AMP 装备帧和房间观察。
 // [OUTPUT]: 分流结构化指令；按序提交场景、GPS 回执、登录提示与逻辑行。
 // [POS]: ANSI 传输入口；声明分隔交给 session_ansi_rules，查询发布交给 session_ansi_panels。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -35,7 +35,6 @@ extension GameSessionAnsi on GameSession {
       _ansiRefresh.catalogRequest?.result == CatalogResult.reading;
 
   bool get _ansiQueryBusy =>
-      _ansiRefresh.mission != null ||
       ansiPanelReading ||
       ansiPanels.paging ||
       ansiPanels.confirmationPrompt != null ||
@@ -192,11 +191,6 @@ extension GameSessionAnsi on GameSession {
         }
       }
       receiveLuaPluginLine(line, visible: plain);
-      if (_missionLine(plain)) {
-        _replaceAnsiTail(null);
-        _append(terminalLog, GameEvent(EventKind.text, row.display), 900);
-        continue;
-      }
       _inspectGenericLogin(plain, tail: false);
       final backgroundDocument = _ansiRefresh.automationQuery != null;
       _readAnsiAutomationQuery(line);
@@ -296,10 +290,7 @@ extension GameSessionAnsi on GameSession {
       _observeAnsiScene(line, visible: plain);
     }
     final extended = terminal.hasExtendedLine;
-    final missionTail =
-        (_ansiRefresh.mission != null || _ansiRefresh.missionTimedOut) &&
-        _missionLine(AnsiRendition.text(terminal.current), preview: true);
-    final tail = extended || missionTail ? '' : terminal.current;
+    final tail = extended ? '' : terminal.current;
     final plainTail = AnsiRendition.text(tail);
     final loginEcho =
         !_ansiRefresh.entered &&
@@ -307,7 +298,7 @@ extension GameSessionAnsi on GameSession {
     final actorTail =
         !ansiLoginPending && _readAnsiActorProbe(tail, tail: true) ||
         (actorResponse && !regularResponse);
-    if (actorTail || loginEcho || missionTail) {
+    if (actorTail || loginEcho) {
       _replaceAnsiTail(null);
     } else if (!extended || terminal.displayChanged) {
       final display = extended ? terminal.current : tail;
@@ -479,8 +470,7 @@ extension GameSessionAnsi on GameSession {
     if (_tcp == null || !isAnsi || ansiLoginPending) {
       return false;
     }
-    if (allowsMissions && input.split(ansiLineEnding).any(isMissionCommand) ||
-        input.startsWith('_ansi_') ||
+    if (input.startsWith('_ansi_') ||
         input.startsWith('_catalog_') ||
         containsRobotMenuCommand(input)) {
       notice = '本地操作不能作为游戏命令发送，请通过对应入口执行。';
@@ -569,7 +559,6 @@ extension GameSessionAnsi on GameSession {
     if (ansiLoginPending) {
       return manual && _submitAnsiLogin(input);
     }
-    if (isMissionCommand(input)) return _openMission();
     if (_isAnsiQueryInput(input)) return _handleAnsiQueryInput(input);
     if (input.startsWith('_catalog_')) return _handleCatalogAction(input);
     if (usesEvennia) {

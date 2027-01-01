@@ -407,7 +407,6 @@ class AnsiAdapterPackage {
       'commands',
       'menuAssets',
       'projection',
-      'missions',
     }, '适配包');
     if (utf8.encode(jsonEncode(p)).length > maxAnsiAdapterBytes ||
         p['format'] != 'jiumeng-ansi-adapter' ||

@@ -263,8 +263,7 @@ extension _WorkspaceCommand on _WorkspaceState {
       if (command.text == value) command.clear();
       return;
     }
-    if (!widget.terminalMode &&
-        (isRobotMenuCommand(value) || widget.session.isMissionCommand(value))) {
+    if (!widget.terminalMode && isRobotMenuCommand(value)) {
       if (!_sendCommand(value)) return;
       if (command.text == value) command.clear();
       historyIndex = null;

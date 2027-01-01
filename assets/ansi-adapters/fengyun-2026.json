@@ -13,20 +13,12 @@
       "fengyun"
     ]
   },
-  "capabilities": {
-    "missions": true
-  },
+  "capabilities": {},
   "commands": {
-    "mission": "task1",
     "status": "score",
     "inventory": "i",
     "equipment": "equip",
     "ampInventory": "jsoninv full"
-  },
-  "missions": {
-    "commandRoot": "taskloc",
-    "prefix": "##TL|",
-    "end": "##TL|E"
   },
   "connection": {
     "name": "风云2026",

@@ -306,7 +306,7 @@ extension _WorkspaceTerminal on _WorkspaceState {
     if (!session.canSend ||
         !identical(_terminalMenuPanel, session.panel) ||
         _terminalMenuRoom != session.roomRevision ||
-        _terminalMenuGeneration != session.missionGeneration) {
+        _terminalMenuGeneration != session.ansiAdapterContext.generation) {
       _terminalMenu = null;
       _terminalMenuPanel = null;
     }
@@ -318,7 +318,7 @@ extension _WorkspaceTerminal on _WorkspaceState {
         _terminalMenu = item.menu;
         _terminalMenuPanel = widget.session.panel;
         _terminalMenuRoom = widget.session.roomRevision;
-        _terminalMenuGeneration = widget.session.missionGeneration;
+        _terminalMenuGeneration = widget.session.ansiAdapterContext.generation;
       });
     } else {
       _terminalOrder(item.command);
@@ -343,7 +343,7 @@ extension _WorkspaceTerminal on _WorkspaceState {
       );
     } else if (s.isAnsi && ansiListTarget(order) != null) {
       _sendCommand(order);
-    } else if (order.startsWith('_') || s.isMissionCommand(order)) {
+    } else if (order.startsWith('_')) {
       _tryCommand(() => s.send(order));
     } else {
       unawaited(_submitTyped(order));

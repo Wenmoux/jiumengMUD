@@ -75,7 +75,6 @@ extension _WorkspaceActions on _WorkspaceState {
       chronicle.recordCommand(line, manual: false);
       if (AnsiPanels.classify(value) != null ||
           _isStructuredTransport && widget.session.panel != null ||
-          widget.session.isMissionCommand(line) ||
           line.startsWith('_ansi_panel ')) {
         _closeLocal();
         ansiPanelPage = 0;

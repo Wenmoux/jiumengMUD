@@ -341,10 +341,6 @@ extension GameSessionAutomation on GameSession {
         return false;
       }
       if (!expanded) return sendTyped(input);
-      if (commands.any(isMissionCommand)) {
-        if (commands.length == 1) return sendTyped(commands.single);
-        throw const FormatException('请单独使用 task1 查看使命。');
-      }
       if (commands.isEmpty ||
           commands.length > 80 ||
           commands.join('\n').length > 8192 ||

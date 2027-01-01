@@ -42,14 +42,6 @@ extension _WorkspaceAnsiPanels on _WorkspaceState {
 
   (String, Widget, _PaperKind) _ansiPanelContents(GameEvent panel) {
     final session = widget.session;
-    if (session.allowsMissions &&
-        panel.presentation?.kind == 'fengyun-mission') {
-      return (
-        '使命',
-        _MissionPanel(session, key: ObjectKey(panel)),
-        _PaperKind.directory,
-      );
-    }
     if (ansiPanelRevision != session.ansiPanels.revision) {
       ansiPanelRevision = session.ansiPanels.revision;
       ansiPanelPage = 0;
@@ -115,7 +107,6 @@ extension _WorkspaceAnsiPanels on _WorkspaceState {
         return _sendCommand(orders.single);
       }
       if (ansiListTarget(orders.single) != null ||
-          session.isMissionCommand(orders.single) ||
           isRobotMenuCommand(orders.single) ||
           orders.single == '_ansi_settings' ||
           orders.single == '_ansi_environment') {
