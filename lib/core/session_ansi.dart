@@ -346,7 +346,8 @@ extension GameSessionAnsi on GameSession {
           ansiPanels.failure == null &&
           !ansiPanels.waiting) {
         _ansiRefresh.initialStatus = true;
-        if (_writeAnsiCommand('hp')) {
+        final statusCommand = ansiCommand('status') ?? 'hp';
+        if (_writeAnsiCommand(statusCommand)) {
           _beginAnsiDrain();
         }
       }
