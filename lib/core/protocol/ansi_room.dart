@@ -142,9 +142,7 @@ class AnsiRoomObserver {
               key: id,
               label: entity?.label ?? match![1]!.trim(),
               command: 'look $target',
-              menu: entity == null
-                  ? const []
-                  : rules!.actions(target, entity.person),
+              menu: rules?.actions(target, entity?.person ?? false) ?? const [],
             ),
           );
           return (

@@ -19,6 +19,9 @@
     "inventory": "i2",
     "equipment": "i2"
   },
+  "object": [
+    {"name": "拾取", "commandTemplate": "get {target}"}
+  ],
   "connection": {
     "name": "北大侠客行",
     "host": "mud.pkuxkx.net",

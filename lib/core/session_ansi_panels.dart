@@ -270,22 +270,6 @@ extension GameSessionAnsiPanels on GameSession {
       final subject = objects
           .where((a) => a.command == 'look $person')
           .firstOrNull;
-      if (subject != null &&
-          source.startsWith('look ') &&
-          related.isEmpty &&
-          ansiCapability('pkuxkx')) {
-        related = [
-          GameAction(
-            key: 'get',
-            label: '拾取',
-            command: '',
-            operation: CatalogOperation(
-              label: '拾取',
-              commandTemplate: 'get $person',
-            ),
-          ),
-        ];
-      }
       final name = subject?.label ?? person;
       title =
           '$name · ${source.startsWith('hp ')
