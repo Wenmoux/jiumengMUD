@@ -581,14 +581,7 @@ class AnsiPanels {
     }
     final copyLines = <String>[];
     final ownInventory =
-        type == AnsiPanelType.inventory &&
-        const {
-          'inventory',
-          'inv',
-          'i',
-          'i2',
-          'jsoninv',
-        }.contains(command?.trim().toLowerCase());
+        type == AnsiPanelType.inventory && _storageCommand(command) == null;
     final storage = switch (command?.trim().toLowerCase()) {
       'ulist' => 'u',
       'qlist' => 'q',
