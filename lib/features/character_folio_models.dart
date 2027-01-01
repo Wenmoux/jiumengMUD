@@ -148,7 +148,9 @@ class CharacterFolioTab {
       r'^(?:人物|人物志|人物信息|人物资料|角色信息|个人信息|个人资料|基本资料|属性|'
       r'人物属性|角色属性|个人属性|综合属性|综合|资料|score|profile|character)$',
     ),
-    'attributes': RegExp(r'^(?:玄机|属性明细|详细属性|属性详情|扩展属性|战斗属性|score1|attributes)$'),
+    'attributes': RegExp(
+      r'^(?:玄机|属性明细|详细属性|属性详情|扩展属性|战斗属性|score1|attributes)$',
+    ),
     'equipment': RegExp(
       r'^(?:装备|装备栏|装备列表|装备信息|装备展示|查看装备|当前装备|人物装备|'
       r'兵甲|穿戴|equipment|equip|arm)$',

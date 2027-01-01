@@ -386,7 +386,10 @@ class _CharacterFolioEditorDialogState
                   size: 16,
                   color: p.muted,
                 ),
-                constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+                constraints: const BoxConstraints.tightFor(
+                  width: 30,
+                  height: 30,
+                ),
                 padding: EdgeInsets.zero,
               ),
               if (!tab.builtin || _draft.length > 1)
@@ -575,10 +578,7 @@ class _CharacterFolioEditorDialogState
           ],
         ),
         if (_formError != null)
-          Text(
-            _formError!,
-            style: TextStyle(fontSize: 11, color: p.vermilion),
-          ),
+          Text(_formError!, style: TextStyle(fontSize: 11, color: p.vermilion)),
       ],
     ),
   );

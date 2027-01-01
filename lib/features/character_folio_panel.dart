@@ -51,8 +51,7 @@ class CharacterFolioOverlay extends StatelessWidget {
             ),
             LayoutBuilder(
               builder: (context, box) {
-                final desktopBook =
-                    box.maxWidth >= 720 && box.maxHeight >= 460;
+                final desktopBook = box.maxWidth >= 720 && box.maxHeight >= 460;
                 final bookW = math.min(
                   box.maxWidth - 36,
                   math.min(780.0, math.max(660.0, box.maxWidth * 0.70)),
@@ -250,11 +249,7 @@ class _DesktopBambooBook extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     spacing: 7,
                     children: [
-                      Icon(
-                        Icons.menu_book_outlined,
-                        size: 14,
-                        color: p.bamboo,
-                      ),
+                      Icon(Icons.menu_book_outlined, size: 14, color: p.bamboo),
                       Text(
                         '青竹经卷 · 烟雨行记',
                         style: TextStyle(
@@ -293,7 +288,9 @@ class _DesktopBambooBook extends StatelessWidget {
                     onPressed: controller.close,
                     style: IconButton.styleFrom(
                       backgroundColor: p.page,
-                      side: BorderSide(color: p.vermilion.withValues(alpha: .65)),
+                      side: BorderSide(
+                        color: p.vermilion.withValues(alpha: .65),
+                      ),
                       minimumSize: const Size(32, 32),
                       padding: EdgeInsets.zero,
                     ),
@@ -460,8 +457,11 @@ class _LeftPortraitPage extends StatelessWidget {
                               message: '点击自定或自动匹配门派',
                               child: InkWell(
                                 key: const ValueKey('folio-sect-seal'),
-                                onTap: () =>
-                                    _showFolioSectDialog(context, controller, p),
+                                onTap: () => _showFolioSectDialog(
+                                  context,
+                                  controller,
+                                  p,
+                                ),
                                 borderRadius: BorderRadius.circular(3),
                                 child: Container(
                                   width: 24,
@@ -476,7 +476,9 @@ class _LeftPortraitPage extends StatelessWidget {
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      for (final ch in sectName.characters.take(6))
+                                      for (final ch in sectName.characters.take(
+                                        6,
+                                      ))
                                         Text(
                                           ch,
                                           style: const TextStyle(
@@ -551,7 +553,11 @@ class _LeftPortraitPage extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     spacing: 3,
                     children: [
-                      Icon(Icons.photo_camera_outlined, size: 11.5, color: p.gold),
+                      Icon(
+                        Icons.photo_camera_outlined,
+                        size: 11.5,
+                        color: p.gold,
+                      ),
                       Text(
                         '换头像',
                         style: TextStyle(
@@ -575,8 +581,7 @@ class _LeftPortraitPage extends StatelessWidget {
             Column(
               spacing: 5,
               children: [
-                for (final v in vitals)
-                  FolioVitalBar(vital: v, palette: p),
+                for (final v in vitals) FolioVitalBar(vital: v, palette: p),
               ],
             )
           else
@@ -642,10 +647,7 @@ class _LeftPortraitPage extends StatelessWidget {
 }
 
 class _RightDetailPage extends StatelessWidget {
-  const _RightDetailPage({
-    required this.controller,
-    required this.palette,
-  });
+  const _RightDetailPage({required this.controller, required this.palette});
 
   final CharacterFolioController controller;
   final FolioPalette palette;
@@ -961,11 +963,7 @@ class _MobileBambooFolio extends StatelessWidget {
                           ],
                         ),
                         for (final v in vitals.take(3))
-                          FolioVitalBar(
-                            vital: v,
-                            palette: p,
-                            compact: true,
-                          ),
+                          FolioVitalBar(vital: v, palette: p, compact: true),
                       ],
                     ),
                   ),
@@ -988,10 +986,8 @@ class _MobileBambooFolio extends StatelessWidget {
                   palette: p,
                   compact: true,
                   onSelect: controller.selectTab,
-                  onOpenEditor: () => showCharacterFolioEditor(
-                    context,
-                    controller: controller,
-                  ),
+                  onOpenEditor: () =>
+                      showCharacterFolioEditor(context, controller: controller),
                 ),
               ),
               const SizedBox(height: 8),
@@ -1263,11 +1259,7 @@ class _FolioTabBody extends StatelessWidget {
                   ),
                   GameRichText(
                     parsed.unmatchedLines.join('\n'),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      height: 1.4,
-                      color: p.ink,
-                    ),
+                    style: TextStyle(fontSize: 11.5, height: 1.4, color: p.ink),
                   ),
                 ],
               ),

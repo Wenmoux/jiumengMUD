@@ -43,6 +43,7 @@ class CharacterFolioController extends ChangeNotifier {
   late int _generation;
   AnsiAdapterPackage? _tabAdapter;
   Map<String, String> _serverCommands = const {};
+  (List<GameAction>, List<GameAction>, String)? _serverInputs;
   bool _loading = false;
   VoidCallback? _afterLoad;
   String? _customSect;
@@ -254,6 +255,7 @@ class CharacterFolioController extends ChangeNotifier {
     }
     final adapter = session.activeAnsiAdapter;
     _tabAdapter = adapter;
+    _serverInputs = _currentServerInputs;
     _serverCommands = _readServerCommands();
     return CharacterFolioTab.defaultsFor(
       isAnsi: session.isAnsi,
@@ -270,7 +272,13 @@ class CharacterFolioController extends ChangeNotifier {
     );
   }
 
+  (List<GameAction>, List<GameAction>, String)? get _currentServerInputs {
+    if (session.isAnsi && !session.usesStructuredTransport) return null;
+    return (session.shortcuts, session.titleActions, session.status);
+  }
+
   Map<String, String> _readServerCommands() {
+    if (_serverInputs == null) return const {};
     return CharacterFolioTab.serverCommands(
       session.shortcuts.followedBy(session.titleActions),
       status: session.isAnsi ? const [] : session.statusValues,
@@ -720,9 +728,11 @@ class CharacterFolioController extends ChangeNotifier {
 
   void _syncDefaults() {
     if (_customTabs || _demo) return;
-    if (identical(_tabAdapter, session.activeAnsiAdapter) &&
-        mapEquals(_serverCommands, _readServerCommands())) {
-      return;
+    if (identical(_tabAdapter, session.activeAnsiAdapter)) {
+      final current = _currentServerInputs;
+      if (current == _serverInputs) return;
+      _serverInputs = current;
+      if (mapEquals(_serverCommands, _readServerCommands())) return;
     }
     _replaceTabs(_defaultTabs(), fromServer: true);
   }
@@ -742,6 +752,7 @@ class CharacterFolioController extends ChangeNotifier {
       if (_isOpen) notifyListeners();
       return;
     }
+    if (!_isOpen && _pendingTabId == null) return;
     _syncLiveVitals();
 
     final pendingId = _pendingTabId;
