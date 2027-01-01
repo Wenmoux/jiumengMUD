@@ -169,6 +169,17 @@ end)
 
 `sys.action` 第四个参数传 `true` 可匹配含颜色码的原文。`sys.onReceive(id, fn)`、`sys.onSend(id, fn)` 和 `sys.onGmcp(id, fn)` 监听事件。`sys.delay(seconds, fn)` 执行一次，`sys.tick(seconds, fn)` 周期执行。用返回的编号调用 `sys.undelay(id)` 或 `sys.untick(id)`。停用脚本会清理计时器。
 
+### JavaScript 导航
+
+脚本在每次事件、命令与计时回调前更新当前账号的地图状态。`sys.gps.ready()` 检查地图加载，`worldKey()` 返回世界编号，`current()` 返回当前房间编号或 `null`。`go(target)` 接受房间编号或唯一名称，导航过程通过 `isNavigating()` 查询。`stop()` 和脚本停用只终止该脚本发起的导航。
+
+```js
+sys.alias("goto", args => {
+  if (sys.gps.ready() && args.length) sys.gps.go(args.join(" "));
+});
+sys.alias("stopgo", () => sys.gps.stop());
+```
+
 ## GPS
 
 支持地图导入、世界编号、房间定位、移动更新、导航、地图持久化和多账号隔离。用户地图不会打包进产品资源。终端右侧小地图复用工作台的 GPS 状态。

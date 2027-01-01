@@ -27,6 +27,7 @@ const javascriptCompatibility = r'''
   let effectCount = 0, effectCharacters = 0, commandCount = 0, budgetFailed = false;
   let serial = 0;
   let status = {};
+  let gps = {};
   const timers = new Map();
   const pending = new Set();
   const definitions = dictionary();
@@ -377,6 +378,18 @@ const javascriptCompatibility = r'''
   });
   sys.random = () => 'id_' + Date.now() + '_' + (++serial);
   sys.status = () => ({ ...status });
+  sys.gps = Object.freeze({
+    current: () => gps.roomId ?? null,
+    ready: () => gps.ready === true,
+    worldKey: () => gps.worldKey ?? null,
+    isNavigating: () => gps.navigating === true,
+    go(target) {
+      const name = checkedText(target, 256, 'GPS 地点').trim();
+      if (!name) throw new TypeError('GPS 地点不能为空');
+      effect({kind: 'gpsGo', target: name});
+    },
+    stop: () => effect({kind: 'gpsStop'})
+  });
   sys.isbusy = () => status.is_busy === true || status.is_busy === 'true';
   sys.isfighting = () => status.is_fighting === true || status.is_fighting === 'true';
   for (const level of ['note', 'log', 'info', 'warn', 'error']) {
@@ -509,6 +522,7 @@ const javascriptCompatibility = r'''
       }
       return true;
     }),
+    updateGps: value => { gps = value; },
     updateStatus: value => entry('角色快照', () => {
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Status object required');
       const next = { ...status, ...value };

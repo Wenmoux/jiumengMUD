@@ -31,6 +31,13 @@ part 'automation_script_task.dart';
 part 'automation_script_cursor.dart';
 part 'automation_route.dart';
 
+typedef AutomationGps = ({
+  Map<String, Object?> Function() snapshot,
+  Object? Function() owner,
+  Future<bool> Function(String target, Object owner) navigate,
+  void Function(Object owner) stop,
+});
+
 typedef AutomationRoom = ({String name, String description, int revision});
 
 class AutomationReplyTimeout extends FormatException {
@@ -68,6 +75,7 @@ class SessionAutomation extends ChangeNotifier {
     required this.player,
     required this.transmit,
     this.beginQuery,
+    this.gps,
     this.supportsPrompt = true,
     this.readyReason,
     void Function(String message)? onTrace,
@@ -89,6 +97,7 @@ class SessionAutomation extends ChangeNotifier {
   final bool Function() _auxiliaryReady;
   final bool Function() _transmitReady;
   final AutomationRoom Function() room;
+  final AutomationGps? gps;
   final String Function() player;
   final List<GameAction> Function() exits;
   final List<GameAction> Function() objects;
@@ -147,6 +156,7 @@ class SessionAutomation extends ChangeNotifier {
       onFault: onFault,
       room: room,
       player: player,
+      gps: gps,
       transmit: (_) => false,
     );
     child._transmitOwned = (command, run) async {
@@ -299,8 +309,15 @@ class SessionAutomation extends ChangeNotifier {
   bool get running => _robot != null;
   String? get activeRobotId => _robot?.planId;
   String? get activeRobotTitle => _robotTitle;
-  bool get canNavigate =>
-      !_fighting && !running && _scriptTask == null && _auxiliaryReady();
+  bool get canNavigate {
+    if (_fighting || running || !_auxiliaryReady()) return false;
+    final task = _scriptTask;
+    if (task == null) return true;
+    final owner = gps?.owner();
+    return owner is _TriggerRun &&
+        !owner.cancelled &&
+        task._triggers?.runs.containsValue(owner) == true;
+  }
 
   Future<bool> queueMovement(
     String command,

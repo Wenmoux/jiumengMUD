@@ -1,5 +1,5 @@
 // [INPUT]: JavaScript步骤、原生宿主效果、共享发送队列与会话文字事件。
-// [OUTPUT]: JS启动、raw/clean/GMCP接收、别名命令、输入效果和停止释放。
+// [OUTPUT]: JS 事件、别名、导航请求、日志和脚本停止时的资源释放。
 // [POS]: 自动化运行器的JavaScript分部，与Lua共用规则代次和取消。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 part of 'automation.dart';
@@ -22,6 +22,7 @@ extension AutomationJavaScriptExecution on SessionAutomation {
     }
     final runtime = ScriptJavaScriptRuntime(
       program: program,
+      readGps: gps?.snapshot,
       onEffects: (effects) => _applyJavaScriptEffects(effects, run),
       onState: (state) {
         if (!identical(generation, _triggers) || run.cancelled) return;
@@ -42,6 +43,9 @@ extension AutomationJavaScriptExecution on SessionAutomation {
     );
     generation.javascript[rule.id] = runtime;
     run.cleanup.add(runtime.close);
+    if (gps case final navigation?) {
+      run.cleanup.add(() => navigation.stop(run));
+    }
     await runtime.start(status: _javaScriptStatus);
   }
 
@@ -89,6 +93,19 @@ extension AutomationJavaScriptExecution on SessionAutomation {
             'JavaScript计时 · ${value['label'] ?? ''} · ${value['value'] ?? ''}',
             run: run,
           );
+        case 'gpsGo':
+          final target = value['target'];
+          final navigation = gps;
+          if (target is! String ||
+              target.trim().isEmpty ||
+              target.length > 256 ||
+              navigation == null ||
+              !ready() ||
+              !await navigation.navigate(target.trim(), run)) {
+            _record('JavaScript · GPS 导航未启动，请核对地图和目标地点', run: run);
+          }
+        case 'gpsStop':
+          gps?.stop(run);
         case 'timerStart' || 'timerCancel':
           break;
       }

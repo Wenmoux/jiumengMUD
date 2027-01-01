@@ -152,7 +152,7 @@ class GameSession extends _SessionPanelStore {
     // Lua 的 Run/Send 属于自动化发令。它必须进入共享限速队列的原始
     // 发送通道，不能走手动 ANSI 菜单，否则 ask/give 等命令会打开面板。
     dispatch: sendLuaPluginCommand,
-    navigateTo: _navigateLuaGps,
+    navigateTo: _navigatePluginGps,
     stopNavigation: () => activeGps?.stop(),
     sessionData: _luaSessionData,
     gpsAtlas: () => gps.atlas,
@@ -229,7 +229,17 @@ class GameSession extends _SessionPanelStore {
     }
   }
 
-  Future<bool> _navigateLuaGps(String target) async {
+  Map<String, Object?> _pluginGpsSnapshot() {
+    final map = activeGps;
+    return {
+      'roomId': map?.currentId,
+      'worldKey': map?.atlas.worldKey,
+      'navigating': map?.navigating ?? false,
+      'ready': map?.ready ?? false,
+    };
+  }
+
+  Future<bool> _navigatePluginGps(String target, [Object? owner]) async {
     try {
       final atlas = gps.atlas;
       final direct = atlas.rooms[target];
@@ -247,7 +257,7 @@ class GameSession extends _SessionPanelStore {
         _notify();
         return false;
       }
-      gps.navigate(matches.single.id, explore: true);
+      gps.navigate(matches.single.id, explore: true, owner: owner);
       return true;
     } on FormatException catch (error) {
       notice = error.message;
@@ -301,12 +311,7 @@ class GameSession extends _SessionPanelStore {
             'description': visibleText(item.description),
           },
       ],
-      'gps': {
-        'roomId': map?.currentId,
-        'worldKey': map?.atlas.worldKey,
-        'navigating': map?.navigating ?? false,
-        'ready': map?.ready ?? false,
-      },
+      'gps': _pluginGpsSnapshot(),
     };
   }
 

@@ -1,4 +1,4 @@
-// [INPUT]: 已合并的房间、真实发令、账号地图存储与会话限速队列。
+// [INPUT]: 房间、账号地图存储、会话限速队列和可选的导航发起者。
 // [OUTPUT]: GpsController 提供定位、往返连线实采、交通续航、参考路线试走与机关回执确认。
 // [POS]: 每条连接持有一个定位器。地图跨连接保存，行走票据随连接撤销。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -87,6 +87,8 @@ class GpsController extends ChangeNotifier {
   })?
   _probe;
   bool get navigating => _steps.isNotEmpty || _probe != null;
+  Object? _navigationOwner;
+  Object? get navigationOwner => navigating ? _navigationOwner : null;
   int _ticket = 0;
   int? _travelStopTicket;
   String? _travelStopCommand;
@@ -297,10 +299,14 @@ class GpsController extends ChangeNotifier {
     return true;
   }
 
-  void navigate(String roomId, {bool explore = false}) {
+  void navigate(String roomId, {bool explore = false, Object? owner}) {
     _editCheck();
     final here = _current;
-    if (here == null && _startProbe(roomId, <String>{})) return;
+    if (here == null) {
+      _navigationOwner = owner;
+      if (_startProbe(roomId, <String>{})) return;
+      _navigationOwner = null;
+    }
     if (here == null || _inTransit || _live == null)
       throw const FormatException('请先确认当前位置');
     final verifiedRoute = itinerary(here, roomId);
@@ -308,6 +314,7 @@ class GpsController extends ChangeNotifier {
         verifiedRoute ??
         (explore ? atlas.route(here, roomId, preview: true) : null);
     if (route == null || route.isEmpty) throw const FormatException('没有可执行的路线');
+    _navigationOwner = owner;
     _steps = route;
     _queueStep();
   }
@@ -758,6 +765,7 @@ class GpsController extends ChangeNotifier {
     if (navigating) {
       _queueStep();
     } else {
+      _navigationOwner = null;
       _status = '已到达${scene.name}';
       notifyListeners();
     }
@@ -800,6 +808,7 @@ class GpsController extends ChangeNotifier {
 
   void interrupt(String message) {
     if (_closed) return;
+    _navigationOwner = null;
     _ticket++;
     _travelStopTicket = null;
     _travelStopCommand = null;
@@ -827,6 +836,7 @@ class GpsController extends ChangeNotifier {
     _invalidate();
     _recording = false;
     _closed = true;
+    _navigationOwner = null;
     _probe = null;
     _manualStartRevision = null;
     _deadline?.cancel();

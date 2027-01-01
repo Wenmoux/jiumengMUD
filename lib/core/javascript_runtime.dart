@@ -25,6 +25,8 @@ class JavaScriptHostEffect {
           'diagnostic',
           'input',
           'displayTimer',
+          'gpsGo',
+          'gpsStop',
         }.contains(value['kind'])) {
       throw const FormatException('JavaScript宿主效果无效');
     }
@@ -38,6 +40,7 @@ class ScriptJavaScriptRuntime {
   ScriptJavaScriptRuntime({
     required this.program,
     required this.onEffects,
+    this.readGps,
     this.onState,
     this.onFault,
     this.scheduleTimers = true,
@@ -45,6 +48,7 @@ class ScriptJavaScriptRuntime {
   });
 
   final JavaScriptProgram program;
+  final Map<String, Object?> Function()? readGps;
   final FutureOr<void> Function(List<JavaScriptHostEffect>) onEffects;
   final void Function(Map<String, Object?>)? onState;
   final void Function(Object)? onFault;
@@ -137,7 +141,11 @@ class ScriptJavaScriptRuntime {
       _check();
       await (_opening ??= _open());
       _check();
-      await _eval('$action;void 0;');
+      final gps = readGps?.call();
+      final update = gps == null
+          ? ''
+          : '__sysHost.updateGps(${jsonEncode(gps)});';
+      await _eval('$update$action;void 0;');
       final result = await _eval(
         'JSON.stringify({effects:__hostEffects.splice(0),state:__sysHost.snapshot()});',
       );

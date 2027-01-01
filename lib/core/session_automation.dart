@@ -1,4 +1,4 @@
-// [INPUT]: 协议、账号、Lua 发令钩子、命令宏和本地使命入口。
+// [INPUT]: 账号、命令宏、脚本发令钩子和当前会话导航器。
 // [OUTPUT]: 账号方案快照、Lua 入境恢复与文件持久化、发令、录制、宏预检与目录查询。
 // [POS]: GameSession 自动化组合根；Lua、机器人和触发器共享发送队列，手动输入只撤销手动别名批次。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -406,6 +406,17 @@ extension GameSessionAutomation on GameSession {
         },
         ready: () => automationScope == scope && canSend && !ansiLoginPending,
         readyReason: () => automationReadyReason,
+        gps: (
+          snapshot: _pluginGpsSnapshot,
+          owner: () => activeGps?.navigationOwner,
+          navigate: (target, owner) => _navigatePluginGps(target, owner),
+          stop: (owner) {
+            final current = activeGps;
+            if (current != null && identical(current.navigationOwner, owner)) {
+              current.stop();
+            }
+          },
+        ),
         transmitReady: () => !isAnsi || !_ansiQueryBusy,
         beginQuery: isAnsi && !usesStructuredTransport
             ? _beginAnsiAutomationQuery
