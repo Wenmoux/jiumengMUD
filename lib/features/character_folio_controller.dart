@@ -234,12 +234,17 @@ class CharacterFolioController extends ChangeNotifier {
     return CharacterFolioTab.defaultsFor(
       isAnsi: session.isAnsi,
       structured: session.usesEvennia,
+      statusCommand:
+          adapter?.commandFor('status') ?? adapter?.refresh['status'],
+      profileCommand:
+          adapter?.commandFor('profile') ?? adapter?.commandFor('character'),
       equipmentCommand:
           adapter?.commandFor('equipment') ?? adapter?.refresh['equipment'],
       attributesCommand: switch (adapter) {
         null => null,
         final package =>
-          package.match('score1')?.wireCommand ??
+          package.commandFor('attributes') ??
+              package.match('score1')?.wireCommand ??
               package.match('attributes')?.wireCommand,
       },
     );

@@ -90,25 +90,29 @@ class CharacterFolioTab {
   static List<CharacterFolioTab> defaultsFor({
     required bool isAnsi,
     required bool structured,
+    String? statusCommand,
+    String? profileCommand,
     String? equipmentCommand,
     String? attributesCommand,
   }) {
+    final hpCommand = statusCommand ?? (structured ? 'score' : 'hp');
+    final scoreCommand = profileCommand ?? 'score';
     final equipCommand = !isAnsi ? 'wear' : equipmentCommand ?? 'equip';
     final equipSubtitle = equipCommand.split(RegExp(r'\s+')).first;
     final tabs = <CharacterFolioTab>[
       CharacterFolioTab(
         id: 'hp',
         label: '行气',
-        subtitle: structured ? 'score' : 'hp',
-        command: structured ? 'score' : 'hp',
+        subtitle: hpCommand,
+        command: hpCommand,
         template: FolioTabTemplate.vitals,
         builtin: true,
       ),
       const CharacterFolioTab(
         id: 'score',
         label: '名录',
-        subtitle: 'score',
-        command: 'score',
+        subtitle: scoreCommand,
+        command: scoreCommand,
         template: FolioTabTemplate.profile,
         builtin: true,
       ),
