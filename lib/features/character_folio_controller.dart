@@ -351,27 +351,26 @@ class CharacterFolioController extends ChangeNotifier {
     }
   }
 
-  /// 从现有服务端人物信笺（score/hp/equip）一键跳入青竹经卷并复用已到回包。
+  /// 从现有服务端人物信笺跳入青竹经卷并复用已到回包。
   void openFromPanel({
     required String command,
     String rawText = '',
     List<InventoryItem> inventory = const [],
     List<GameAction> actions = const [],
   }) {
-    final lower = command.trim().toLowerCase();
-    final configuredEquipment = session.ansiCommand('equipment')?.toLowerCase();
-    CharacterFolioTab? target;
-    if (lower.startsWith('hp')) {
-      target = visibleTabs.where((t) => t.id == 'hp').firstOrNull;
-    } else if (lower.startsWith('score1')) {
-      target = visibleTabs.where((t) => t.id == 'score1').firstOrNull;
-    } else if (lower.startsWith('score')) {
-      target = visibleTabs.where((t) => t.id == 'score').firstOrNull;
-    } else if (lower.startsWith('equip') ||
-        lower.startsWith('wear') ||
-        lower.startsWith('arm') ||
-        configuredEquipment != null && lower.startsWith(configuredEquipment)) {
-      target = visibleTabs.where((t) => t.id == 'equip').firstOrNull;
+    final normalized = normalizeAdapterCommand(command);
+    CharacterFolioTab? target = visibleTabs
+        .where((tab) => normalizeAdapterCommand(tab.command) == normalized)
+        .firstOrNull;
+    if (target == null) {
+      final family = session.matchAnsiAdapter(command)?.rule.family;
+      if (family == 'equipment') {
+        target = visibleTabs.where((t) => t.id == 'equip').firstOrNull;
+      } else if (family == 'status' || family == 'character') {
+        target = visibleTabs
+            .where((t) => t.template == FolioTabTemplate.profile)
+            .firstOrNull;
+      }
     }
     target ??= visibleTabs.first;
     _activeTabId = target.id;
