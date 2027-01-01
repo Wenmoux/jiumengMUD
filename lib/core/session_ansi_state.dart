@@ -13,6 +13,8 @@ typedef _AnsiAdapterSelection = ({
 const _noAnsiAdapter = (package: null, imported: false, loginDefaults: null);
 
 class _AnsiRefresh {
+  AnsiPanelType? Function(String order)? classifyCommand;
+  String Function(String order)? catalogKeyForCommand;
   bool capturePublicChat = false;
   Map<String, ChatCategory?> channelOverrides = const {};
   Map<String, ChatCategory?> channels = const {};
@@ -46,6 +48,8 @@ class _AnsiRefresh {
   void refreshChannels() {
     channels = {...?selection.package?.channels, ...channelOverrides};
     panels.channelOf = channelOf;
+    panels.classifyCommand = classifyCommand;
+    panels.catalogKeyForCommand = catalogKeyForCommand;
     panels.storageDefinitions = selection.package?.storage ?? const [];
     panels.clientActions = selection.package?.clientActions ?? const {};
     panels.actorActions = (target, vendor) {

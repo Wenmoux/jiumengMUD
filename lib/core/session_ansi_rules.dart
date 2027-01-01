@@ -60,7 +60,11 @@ extension GameSessionAnsiRules on GameSession {
     )) {
       return AnsiPanelType.inventory;
     }
-    return AnsiPanels.classify(order);
+    final verb = order.trim().split(RegExp(r'\s+')).first.toLowerCase();
+    if (verb == 'set' || verb == 'unset') {
+      return AnsiPanelType.environment;
+    }
+    return null;
   }
 
   String ansiCatalogKey(String order) {
@@ -78,7 +82,7 @@ extension GameSessionAnsiRules on GameSession {
     )) {
       return 'inventory';
     }
-    return AnsiPanels.catalogKey(order);
+    return order;
   }
 
   List<GameAction> ansiActorActions(String target, {bool vendor = false}) {

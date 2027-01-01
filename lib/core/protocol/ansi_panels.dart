@@ -34,6 +34,8 @@ enum AnsiPanelType {
 class AnsiPanels {
   ChatCategory? Function(String) channelOf = ansiChatCategory;
   List<GameAction> Function(String target, bool vendor)? actorActions;
+  AnsiPanelType? Function(String order)? classifyCommand;
+  String Function(String order)? catalogKeyForCommand;
   List<AnsiStorageDefinition> storageDefinitions = const [];
   Map<String, List<GameAction>> clientActions = const {};
   static bool isSection(GameAction action) => action.key.startsWith('section-');
@@ -75,37 +77,11 @@ class AnsiPanels {
     r'^[^()（）\n]{1,100}[(（][A-Za-z][A-Za-z0-9_ -]{0,79}[)）]\s*(?:$|[:：┃║│｜×\d])',
   );
 
-  // 名册身份与线路命令分开。携带目标的查询保留完整参数。
-  static String catalogKey(String order) =>
-      switch (order.trim().toLowerCase()) {
-        'i' || 'i2' || 'inv' || 'inventory' || 'jsoninv full' => 'inventory',
-        'skills' => 'skills',
-        'enable ?' => 'enable ?',
-        _ => order,
-      };
-
-  static AnsiPanelType? classify(String order) {
-    if (_storageCommand(order) != null) {
-      return AnsiPanelType.inventory;
-    }
-    return switch (order.trim().split(RegExp(r'\s+')).first.toLowerCase()) {
-      'set' || 'unset' => AnsiPanelType.environment,
-      'inventory' ||
-      'inv' ||
-      'i' ||
-      'i2' ||
-      'jsoninv' => AnsiPanelType.inventory,
-      'score' || 'hp' => AnsiPanelType.character,
-      'skills' => AnsiPanelType.skills,
-      'who' || 'look' => order.trim() == 'look' ? null : AnsiPanelType.players,
-      'map' || 'maphere' => AnsiPanelType.map,
-      'shop' || 'list' || 'buy' => AnsiPanelType.commerce,
-      'enable' || 'prepare' || 'bei' => AnsiPanelType.activation,
-      'chskill' => AnsiPanelType.skills,
-      'ask' || 'apprentice' => AnsiPanelType.text,
-      _ =>
-        AnsiDeclaredActions.titleOf(order) != null ? AnsiPanelType.text : null,
-    };
+  AnsiPanelType? _classify(String order) {
+    final configured = classifyCommand?.call(order);
+    if (configured != null) return configured;
+    final verb = order.trim().split(RegExp(r'\s+')).first.toLowerCase();
+    return verb == 'set' || verb == 'unset' ? AnsiPanelType.environment : null;
   }
 
   static String? _storageCommand(String? order) {
@@ -137,7 +113,7 @@ class AnsiPanels {
       _notifications.copyWith(selfNames: selfNames.join(',')),
     );
     command = order;
-    type = classify(order) ?? AnsiPanelType.text;
+    type = _classify(order) ?? AnsiPanelType.text;
     title =
         heading ??
         switch (type) {

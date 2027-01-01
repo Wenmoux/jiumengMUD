@@ -91,7 +91,10 @@ class GameSession extends _SessionPanelStore {
     this.webSocketDial,
     this.accountInUse,
   }) : protocol = protocol ?? ZjProtocol(),
-       accountService = accountService ?? AccountService();
+       accountService = accountService ?? AccountService() {
+    _ansiRefresh.classifyCommand = ansiPanelType;
+    _ansiRefresh.catalogKeyForCommand = ansiCatalogKey;
+  }
 
   final GameProtocol protocol;
   final AccountService accountService;
