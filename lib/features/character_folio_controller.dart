@@ -601,8 +601,16 @@ class CharacterFolioController extends ChangeNotifier {
       final inventory =
           panel.inventory ?? body?.inventory ?? const <InventoryItem>[];
       final actions = [for (final e in events) ...e.actions];
+      final configuredFields = <String, String>{
+        for (final field
+            in body?.presentation?.fields ?? const <(String, String)>[])
+          field.$1: field.$2,
+      };
       final hasPayload =
-          rawText.isNotEmpty || inventory.isNotEmpty || actions.isNotEmpty;
+          rawText.isNotEmpty ||
+          inventory.isNotEmpty ||
+          actions.isNotEmpty ||
+          configuredFields.isNotEmpty;
       final reading = session.isAnsi && session.ansiPanelReading;
       if (hasPayload) {
         _storeParsedSnapshot(
@@ -610,6 +618,7 @@ class CharacterFolioController extends ChangeNotifier {
           rawText: rawText,
           inventory: inventory,
           actions: actions,
+          configuredFields: configuredFields,
           loading: reading,
         );
       }
@@ -683,22 +692,26 @@ class CharacterFolioController extends ChangeNotifier {
     required String rawText,
     List<InventoryItem> inventory = const [],
     List<GameAction> actions = const [],
+    Map<String, String> configuredFields = const {},
     required bool loading,
   }) {
     final parsed = switch (tab.template) {
       FolioTabTemplate.vitals => CharacterFolioParser.parseVitals(
         liveStatus: session.statusValues,
         rawText: rawText,
+        configuredFields: configuredFields,
       ),
       FolioTabTemplate.profile => CharacterFolioParser.parseAttributes(
         rawText: rawText,
         liveStatus: session.statusValues,
         prioritizeProfile: true,
+        configuredFields: configuredFields,
       ),
       FolioTabTemplate.attributes => CharacterFolioParser.parseAttributes(
         rawText: rawText,
         liveStatus: session.statusValues,
         prioritizeProfile: false,
+        configuredFields: configuredFields,
       ),
       FolioTabTemplate.equipment => CharacterFolioParser.parseEquipment(
         inventory: inventory,

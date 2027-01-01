@@ -216,6 +216,7 @@ class CharacterFolioParser {
   static FolioParsedData parseVitals({
     required List<CharacterValue> liveStatus,
     String rawText = '',
+    Map<String, String> configuredFields = const {},
   }) {
     final vitalsMap = <String, FolioVital>{};
     final metricsMap = <String, FolioAttrPair>{};
@@ -234,9 +235,8 @@ class CharacterFolioParser {
         continue;
       }
       if (_vitalNames.contains(cleanName)) {
-        final pct = item.current != null &&
-                item.maximum != null &&
-                item.maximum! > 0
+        final pct =
+            item.current != null && item.maximum != null && item.maximum! > 0
             ? ((item.current! / item.maximum!) * 100).round().clamp(0, 100)
             : null;
         vitalsMap[cleanName] = FolioVital(
@@ -259,8 +259,15 @@ class CharacterFolioParser {
     }
 
     // 2. 若有服务端 `hp` 原文回包，合并更详尽的伤势/上限/食物/饮水/怒气等字段。
-    if (rawText.trim().isNotEmpty) {
-      for (final rawLine in rawText.replaceAll(r'$br#', '\n').split('\n')) {
+    final configuredText = configuredFields.entries
+        .map((entry) => '${entry.key}: ${entry.value}')
+        .join('\n');
+    final sourceText = [
+      rawText,
+      configuredText,
+    ].where((value) => value.trim().isNotEmpty).join('\n');
+    if (sourceText.trim().isNotEmpty) {
+      for (final rawLine in sourceText.replaceAll(r'$br#', '\n').split('\n')) {
         final plain = visibleText(rawLine).trim();
         if (plain.isEmpty || _boxBorder.hasMatch(plain)) continue;
         final stripped = plain.replaceAll(_edgeTrim, '').trim();
@@ -309,6 +316,7 @@ class CharacterFolioParser {
     required String rawText,
     List<CharacterValue> liveStatus = const [],
     bool prioritizeProfile = true,
+    Map<String, String> configuredFields = const {},
   }) {
     final identity = <FolioAttrPair>[];
     final combat = <FolioAttrPair>[];
@@ -328,7 +336,14 @@ class CharacterFolioParser {
       r'(?:你是|拜入|师从|属于|所属门派[：:]?)\s*[【\[]?([\u4e00-\u9fff]{2,8}(?:派|宗|门|山|宫|教|寺|观|府|洞|帮|阁|谷|庄|盟|院|殿))[】\]]?',
     );
 
-    for (final rawLine in rawText.replaceAll(r'$br#', '\n').split('\n')) {
+    final configuredText = configuredFields.entries
+        .map((entry) => '${entry.key}: ${entry.value}')
+        .join('\n');
+    final sourceText = [
+      rawText,
+      configuredText,
+    ].where((value) => value.trim().isNotEmpty).join('\n');
+    for (final rawLine in sourceText.replaceAll(r'$br#', '\n').split('\n')) {
       final plain = visibleText(rawLine).trim();
       if (plain.isEmpty || _boxBorder.hasMatch(plain)) continue;
       final stripped = plain.replaceAll(_edgeTrim, '').trim();
@@ -358,14 +373,31 @@ class CharacterFolioParser {
           identity.add(FolioAttrPair(label: '姓名', value: name));
           continue;
         }
-        if (const {'门派', '所属门派', '你的门派', '门派师承', '师承', '宗门', '所属宗门', '派别', '道统'}.contains(key)) {
-          final cleaned = val.replaceAll(RegExp(r'^[\[\(【（]|[\]\)】）]$'), '').trim();
+        if (const {
+          '门派',
+          '所属门派',
+          '你的门派',
+          '门派师承',
+          '师承',
+          '宗门',
+          '所属宗门',
+          '派别',
+          '道统',
+        }.contains(key)) {
+          final cleaned = val
+              .replaceAll(RegExp(r'^[\[\(【（]|[\]\)】）]$'), '')
+              .trim();
           if (cleaned.isNotEmpty && cleaned != '-' && cleaned != '—') {
             sect ??= cleaned;
           }
         } else if (const {'帮派', '所属帮派', '家族'}.contains(key)) {
-          final cleaned = val.replaceAll(RegExp(r'^[\[\(【（]|[\]\)】）]$'), '').trim();
-          if (cleaned.isNotEmpty && cleaned != '-' && cleaned != '—' && cleaned != '无') {
+          final cleaned = val
+              .replaceAll(RegExp(r'^[\[\(【（]|[\]\)】）]$'), '')
+              .trim();
+          if (cleaned.isNotEmpty &&
+              cleaned != '-' &&
+              cleaned != '—' &&
+              cleaned != '无') {
             fallbackSect ??= cleaned;
           }
         }
@@ -389,7 +421,9 @@ class CharacterFolioParser {
         }
 
         // 分组归类
-        if (_elementKeyword.hasMatch(key) || key.contains('抗性') || key.contains('杀伤力')) {
+        if (_elementKeyword.hasMatch(key) ||
+            key.contains('抗性') ||
+            key.contains('杀伤力')) {
           elements.add(FolioAttrPair(label: key, value: val));
         } else if (_combatKeys.contains(key) ||
             key.contains('攻击') ||
@@ -423,7 +457,9 @@ class CharacterFolioParser {
       }
       if (sect == null && const {'门派', '所属门派', '师承', '宗门'}.contains(key)) {
         sect = cleaned;
-      } else if (fallbackSect == null && const {'帮派', '家族'}.contains(key) && cleaned != '无') {
+      } else if (fallbackSect == null &&
+          const {'帮派', '家族'}.contains(key) &&
+          cleaned != '无') {
         fallbackSect = cleaned;
       }
     }
@@ -585,7 +621,11 @@ class CharacterFolioParser {
         if (stripped.isEmpty) continue;
         if (RegExp(r'^你(?:身上穿着|双手握着|右手拿着|左手拿着|当前装备)').hasMatch(stripped)) {
           inWornSection = true;
-          final afterColon = stripped.split(RegExp(r'[：:]')).skip(1).join('：').trim();
+          final afterColon = stripped
+              .split(RegExp(r'[：:]'))
+              .skip(1)
+              .join('：')
+              .trim();
           if (afterColon.isNotEmpty && !afterColon.contains('什么也没')) {
             final pm = _wornPrefix.firstMatch(afterColon);
             final eqName = (pm?[1] ?? afterColon).trim();
@@ -598,12 +638,24 @@ class CharacterFolioParser {
                   name: eqName,
                   id: eqId,
                   category: FolioEquipCategory.weapon,
-                  rarity: _inferRarity(name: eqName, gradeTag: '', desc: rawLine),
+                  rarity: _inferRarity(
+                    name: eqName,
+                    gradeTag: '',
+                    desc: rawLine,
+                  ),
                   actions: eqId.isEmpty
                       ? const []
                       : [
-                          GameAction(key: 'look', label: '查看', command: 'look $eqId'),
-                          GameAction(key: 'unwield', label: '卸下', command: 'unwield $eqId'),
+                          GameAction(
+                            key: 'look',
+                            label: '查看',
+                            command: 'look $eqId',
+                          ),
+                          GameAction(
+                            key: 'unwield',
+                            label: '卸下',
+                            command: 'unwield $eqId',
+                          ),
                         ],
                 ),
               );
@@ -615,7 +667,8 @@ class CharacterFolioParser {
         if (m != null) {
           final slot = (m[1] ?? m[2] ?? '披挂').trim();
           final rest = m[3]!.trim();
-          if (rest.isEmpty || const {'无', '空', '未装备', '——', '---'}.contains(rest)) {
+          if (rest.isEmpty ||
+              const {'无', '空', '未装备', '——', '---'}.contains(rest)) {
             continue;
           }
           final pm = _wornPrefix.firstMatch(rest);
@@ -634,7 +687,11 @@ class CharacterFolioParser {
               actions: eqId.isEmpty
                   ? const []
                   : [
-                      GameAction(key: 'look', label: '查看', command: 'look $eqId'),
+                      GameAction(
+                        key: 'look',
+                        label: '查看',
+                        command: 'look $eqId',
+                      ),
                       GameAction(
                         key: 'remove',
                         label: '卸下',
@@ -665,7 +722,11 @@ class CharacterFolioParser {
               actions: eqId.isEmpty
                   ? const []
                   : [
-                      GameAction(key: 'look', label: '查看', command: 'look $eqId'),
+                      GameAction(
+                        key: 'look',
+                        label: '查看',
+                        command: 'look $eqId',
+                      ),
                       GameAction(
                         key: 'remove',
                         label: '卸下',
@@ -709,9 +770,9 @@ class CharacterFolioParser {
 
     for (final column in columns) {
       // 处理一栏里包含多个【键】值 / 〖键〗值 的紧凑布局（如一代宗师 hp）
-      final brackets = RegExp(
-        r'(?:【([^】]{1,16})】|〖([^〗]{1,16})〗)\s*[：:]?\s*',
-      ).allMatches(column).toList();
+      final brackets = RegExp(r'(?:【([^】]{1,16})】|〖([^〗]{1,16})〗)\s*[：:]?\s*')
+          .allMatches(column)
+          .toList();
       if (brackets.length >= 2) {
         for (var i = 0; i < brackets.length; i++) {
           final m = brackets[i];
@@ -873,7 +934,9 @@ class CharacterFolioParser {
     int? forgeStars,
   }) {
     final all = '$name $gradeTag $desc';
-    if (all.contains('暗金') || all.contains('神圣装备：是') || (forgeStars ?? 0) >= 10) {
+    if (all.contains('暗金') ||
+        all.contains('神圣装备：是') ||
+        (forgeStars ?? 0) >= 10) {
       return FolioEquipRarity.darkGold;
     }
     if (RegExp(r'仙品|绝世|天阶|朱雀|青龙|白虎|玄武|圣火|神兵').hasMatch(all) ||
