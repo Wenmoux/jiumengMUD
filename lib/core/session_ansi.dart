@@ -528,7 +528,7 @@ extension GameSessionAnsi on GameSession {
         }
         _endAnsiFallback();
       }
-      _ansiRefresh.status.begin(input);
+      _ansiRefresh.status.begin(input, statusQuery: ansiStatusCommand(input));
       return true;
     } on FormatException {
       notice = '当前字符集不能发送这些文字，请改用 UTF-8 或检查输入';

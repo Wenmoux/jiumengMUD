@@ -37,8 +37,8 @@ class AnsiStatusObserver {
   static final _vital = RegExp(
     '^$_number(?:\\s*/\\s*$_number)?(?!\\s*[/.,\\d])(?=\\s|[（(【\\[]|\$)',
   );
-  void begin(String order) {
-    _reading = order.trim() == 'hp' || order.trim() == 'score';
+  void begin(String order, {required bool statusQuery}) {
+    _reading = statusQuery;
   }
 
   void observe(String raw) {

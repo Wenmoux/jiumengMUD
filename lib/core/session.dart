@@ -758,7 +758,12 @@ class GameSession extends _SessionPanelStore {
       if (connection?.mode == GameConnectionMode.ansi) {
         // 整批先编码再一次写入，后段编码失败时不会先发出前段。
         final sent = _writeAnsiCommand(commands.join(ansiLineEnding));
-        if (sent) _ansiRefresh.status.begin(commands.last);
+        if (sent) {
+          _ansiRefresh.status.begin(
+            commands.last,
+            statusQuery: ansiStatusCommand(commands.last),
+          );
+        }
         return sent;
       }
       final tcp = _tcp;

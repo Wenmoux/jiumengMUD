@@ -29,6 +29,14 @@ Future<List<Map<String, dynamic>>> _readAdapterAssets(
 }
 
 extension GameSessionAnsiRules on GameSession {
+  bool ansiStatusCommand(String order) {
+    final family = matchAnsiAdapter(order)?.rule.family;
+    if (family == 'status' || family == 'character') return true;
+    final configured = ansiCommand('status');
+    return configured != null &&
+        normalizeAdapterCommand(order) == normalizeAdapterCommand(configured);
+  }
+
   AnsiPanelType? ansiPanelType(String order) {
     final family = matchAnsiAdapter(order)?.rule.family;
     final configured = switch (family) {
