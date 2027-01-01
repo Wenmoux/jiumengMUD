@@ -46,8 +46,28 @@ extension GameSessionTypedInput on GameSession {
       if (isAnsi) return sendAnsiInput(input);
       if (!send(command)) return false;
     }
+    _recordHistory(command);
+    return true;
+  }
+
+  void _recordHistory(String command) {
     commandHistory.remove(command);
     _append(commandHistory, command, 30);
+  }
+
+  bool submitTerminalReply(
+    GameEvent expected,
+    List<String> orders, {
+    required bool sensitive,
+  }) {
+    if (ansiLoginPending || !submitPanel(expected, orders, echo: !sensitive)) {
+      return false;
+    }
+    if (!sensitive &&
+        orders.length == 1 &&
+        !orders.first.trimLeft().startsWith('_')) {
+      _recordHistory(orders.first);
+    }
     return true;
   }
 }

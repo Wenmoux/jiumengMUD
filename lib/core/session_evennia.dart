@@ -218,8 +218,7 @@ extension _EvenniaSession on GameSession {
       state.onTextOrder(this, order, route);
     }
     if (history) {
-      commandHistory.remove(order);
-      _append(commandHistory, order, 30);
+      _recordHistory(order);
     }
     if (echo && commandEcho) _apply(GameEvent(EventKind.text, '› $order'));
     _notify();

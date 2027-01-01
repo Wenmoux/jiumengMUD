@@ -359,8 +359,16 @@ extension _WorkspaceTerminal on _WorkspaceState {
         : null;
   }
 
-  bool get _terminalSensitive =>
-      _terminalPrompt != null && _sensitivePrompt(_terminalPrompt!.text);
+  bool get _terminalSensitive {
+    final prompt = _terminalPrompt;
+    if (prompt == null) return false;
+    final confirmation = prompt.confirmation;
+    return _sensitivePrompt(prompt.text) ||
+        (confirmation != null &&
+            (_sensitivePrompt(confirmation.prompt) ||
+                confirmation.orders.any(_sensitivePrompt)));
+  }
+
   String get _terminalHint {
     final confirmation = _terminalPrompt?.confirmation;
     if (confirmation != null)
@@ -448,8 +456,11 @@ extension _WorkspaceTerminal on _WorkspaceState {
       orders = [_resolveInputTemplate(template, value)];
     }
     if (_tryCommand(
-      () =>
-          widget.session.submitPanel(panel, orders, echo: !_terminalSensitive),
+      () => widget.session.submitTerminalReply(
+        panel,
+        orders,
+        sensitive: _terminalSensitive,
+      ),
     )) {
       _terminalAnswer.clear();
       _restoreCommandFocus(dialog: false);

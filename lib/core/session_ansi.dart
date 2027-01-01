@@ -670,8 +670,7 @@ extension GameSessionAnsi on GameSession {
       _scheduleAnsiLook();
     }
     if (!sensitive && history && input.isNotEmpty) {
-      commandHistory.remove(input);
-      _append(commandHistory, input, 30);
+      _recordHistory(input);
     }
     if (!sensitive && echo && commandEcho && input.isNotEmpty) {
       // 命令回显另起本地行，不覆盖当前服务端提示。

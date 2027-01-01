@@ -361,8 +361,7 @@ extension GameSessionAutomation on GameSession {
       );
       if (sent && current()) {
         _rememberCommand(input.trim());
-        commandHistory.remove(input.trim());
-        _append(commandHistory, input.trim(), 30);
+        _recordHistory(input.trim());
         if (commandEcho) _apply(GameEvent(EventKind.text, '› ${input.trim()}'));
         _notify();
       }
