@@ -10,7 +10,7 @@ class AnsiRendition {
 
   String _background = '', _blink = '';
   int? _basic, _index, _rgb;
-  bool _bright = false;
+  bool _bright = false, _bold = false, _underline = false;
   bool _reset = false;
   bool get reset => _reset;
 
@@ -53,11 +53,19 @@ class AnsiRendition {
       final code = codes[i];
       if (code == 0) {
         _reset = true;
-        _bright = false;
+        _bright = _bold = _underline = false;
         _basic = _index = _rgb = null;
         _background = _blink = '';
-      } else if (code == 1 || code == 2 || code == 22) {
-        _bright = code == 1;
+      } else if (code == 1) {
+        _bright = _bold = true;
+      } else if (code == 2) {
+        _bright = false;
+      } else if (code == 4) {
+        _underline = true;
+      } else if (code == 22) {
+        _bright = _bold = false;
+      } else if (code == 24) {
+        _underline = false;
       } else if (code == 5 || code == 6 || code == 25) {
         _blink = code == 25 ? '' : '$code';
       } else if (code == 39 ||
@@ -98,6 +106,8 @@ class AnsiRendition {
   String _composeEscape() {
     final foreground = _foreground;
     final active = [
+      if (_bold) '1',
+      if (_underline) '4',
       if (_blink.isNotEmpty) _blink,
       if (foreground.isNotEmpty) foreground,
       if (_background.isNotEmpty) _background,
