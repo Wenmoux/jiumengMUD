@@ -112,6 +112,8 @@ class MultiAccountController extends ChangeNotifier {
   final _unreadChat = <GameSession, int>{};
   final _lastCombatRevision = <GameSession, int>{};
   final _combatRecentAt = <GameSession, DateTime>{};
+  final _snapshotCache =
+      <GameSession, ({String key, MultiAccountSnapshot snapshot})>{};
   final _realmLabelByHost = <String, String>{};
   List<SavedConnectionProfile> _savedProfiles = const [];
   bool _workspaceOverlayActive = false;
@@ -274,6 +276,7 @@ class MultiAccountController extends ChangeNotifier {
       _unreadChat.remove(s);
       _lastCombatRevision.remove(s);
       _combatRecentAt.remove(s);
+      _snapshotCache.remove(s);
       _settingsOpeners.remove(s);
     }
     for (final s in sessions.all) {
@@ -338,6 +341,9 @@ class MultiAccountController extends ChangeNotifier {
   }
 
   MultiAccountSnapshot snapshotFor(GameSession s) {
+    final cacheKey = _snapshotCacheKey(s);
+    final cached = _snapshotCache[s];
+    if (cached?.key == cacheKey) return cached!.snapshot;
     final selected = identical(s, sessions.selected);
     final entered = isEntered(s);
     final displayName = _resolveCharacterName(s);
@@ -400,7 +406,7 @@ class MultiAccountController extends ChangeNotifier {
         (displayName.hashCode ^ realmName.hashCode ^ s.hashCode).abs() %
         _fallbackPortraits.length;
 
-    return MultiAccountSnapshot(
+    final snapshot = MultiAccountSnapshot(
       session: s,
       selected: selected,
       entered: entered,
@@ -432,7 +438,27 @@ class MultiAccountController extends ChangeNotifier {
       playerAvatar: _playerAvatar,
       pinned: _pinned.contains(s),
     );
+    _snapshotCache[s] = (key: cacheKey, snapshot: snapshot);
+    return snapshot;
   }
+
+  String _snapshotCacheKey(GameSession s) => [
+    s.phase.name,
+    s.terminalRevision,
+    s.roomRevision,
+    s.combatRevision,
+    s.chat.length,
+    s.connectionAddress,
+    s.connectionPort,
+    s.connectionAccount,
+    s.reconnectPending,
+    s.automation.running,
+    _unreadChat[s] ?? 0,
+    identical(s, sessions.selected),
+    _pinned.contains(s),
+    _config.lowHpThreshold,
+    _playerAvatar,
+  ].join('|');
 
   String _resolveCharacterName(GameSession s) {
     for (final v in s.statusValues) {
