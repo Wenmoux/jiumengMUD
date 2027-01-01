@@ -6,7 +6,7 @@
 part of 'entry.dart';
 
 extension _EntryConnection on _EntryState {
-  bool get _fantatopiaEntry {
+  bool get _structuredEntry {
     final scheme = Uri.tryParse(host.text.trim())?.scheme;
     return connectionMode == GameConnectionMode.ansi &&
         {'ws', 'wss'}.contains(scheme);
@@ -15,7 +15,7 @@ extension _EntryConnection on _EntryState {
   void _selectProfile(AnsiProfile next) {
     final previous = ansiProfile;
     _customIdentityChanged();
-    final previousStructured = _fantatopiaEntry;
+    final previousStructured = _structuredEntry;
     final nextStructured =
         builtInAnsiConnections[next.name]?.protocol == 'evennia';
     if (previousStructured || nextStructured) {
@@ -502,7 +502,7 @@ extension _EntryConnection on _EntryState {
         selected: {connectionMode},
         onSelectionChanged: enabled && pending == null
             ? (value) => _refresh(() {
-                if (_fantatopiaEntry && value.first != connectionMode) {
+                if (_structuredEntry && value.first != connectionMode) {
                   _selectProfile(AnsiProfile.generic);
                 }
                 _customIdentityChanged();
@@ -514,16 +514,17 @@ extension _EntryConnection on _EntryState {
       ),
     );
 
-    final profileOptions = <AnsiProfile>{
-      ...AnsiProfile.values,
-      ansiProfile,
-      if (pending != null)
-        for (final id in pending.profiles) AnsiProfile.fromId(id),
-    }.where((profile) {
-      return pending == null ||
-          pending.profiles.contains(profile.name) ||
-          profile == ansiProfile;
-    }).toList();
+    final profileOptions =
+        <AnsiProfile>{
+          ...AnsiProfile.values,
+          ansiProfile,
+          if (pending != null)
+            for (final id in pending.profiles) AnsiProfile.fromId(id),
+        }.where((profile) {
+          return pending == null ||
+              pending.profiles.contains(profile.name) ||
+              profile == ansiProfile;
+        }).toList();
 
     final adapterOrTransport = connectionMode == GameConnectionMode.ansi
         ? _labeledControl(
@@ -533,10 +534,7 @@ extension _EntryConnection on _EntryState {
               value: ansiProfile,
               items: [
                 for (final profile in profileOptions)
-                  DropdownMenuItem(
-                    value: profile,
-                    child: Text(profile.label),
-                  ),
+                  DropdownMenuItem(value: profile, child: Text(profile.label)),
               ],
               onChanged: enabled
                   ? (value) => _refresh(() {
@@ -592,7 +590,7 @@ extension _EntryConnection on _EntryState {
       webSocket ? 'WebSocket 地址' : '区服主机',
       host,
       fieldKey: webSocket ? 'WebSocket 地址' : '区服主机',
-      readOnly: _fantatopiaEntry,
+      readOnly: _structuredEntry,
       hint: webSocket ? 'ws:// 或 wss:// 地址' : '主机域名或 IP',
       keyboardType: TextInputType.url,
       onChanged: (_) => _customIdentityChanged(),
@@ -617,7 +615,7 @@ extension _EntryConnection on _EntryState {
       '端口',
       port,
       fieldKey: '端口',
-      readOnly: _fantatopiaEntry,
+      readOnly: _structuredEntry,
       hint: '8081',
       keyboardType: TextInputType.number,
       onChanged: (_) => _customIdentityChanged(),
@@ -651,7 +649,7 @@ extension _EntryConnection on _EntryState {
       ),
     );
 
-    final trailingCol = _fantatopiaEntry
+    final trailingCol = _structuredEntry
         ? _labeledControl('加密线路', const Text('WSS · UTF-8'))
         : connectionMode == GameConnectionMode.zj
         ? _compactTextField(
@@ -862,7 +860,7 @@ extension _EntryConnection on _EntryState {
                   ),
                 ),
                 if (connectionMode == GameConnectionMode.ansi &&
-                    !_fantatopiaEntry)
+                    !_structuredEntry)
                   InkWell(
                     onTap: enabled
                         ? () => _refresh(() => ansiAutoLogin = !ansiAutoLogin)
@@ -894,8 +892,8 @@ extension _EntryConnection on _EntryState {
             ),
             if (connectionMode == GameConnectionMode.ansi)
               Text(
-                _fantatopiaEntry
-                    ? '通过幻想國度官方加密线路登录，首次创角可在入境后按提示操作。'
+                _structuredEntry
+                    ? '通过结构化 WebSocket 线路登录，首次创角可在入境后按提示操作。'
                     : ansiAutoLogin
                     ? '匹配区服登录提示后自动提交账号和口令，其余问询在终端输入。'
                     : '连接后在终端按提示手动输入。',
