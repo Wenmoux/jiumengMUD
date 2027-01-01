@@ -250,7 +250,7 @@ extension _CustomRealmSelection on _EntryState {
   }
 
   String _serverSummary(CustomRealm server) => [
-    if (server.profile == AnsiProfile.fantatopia.name)
+    if ({'ws', 'wss'}.contains(Uri.tryParse(server.host.trim())?.scheme))
       'WSS'
     else
       server.mode.toUpperCase(),

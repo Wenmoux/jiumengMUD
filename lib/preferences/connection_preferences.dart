@@ -39,9 +39,10 @@ typedef SavedConnectionProfile = ({
 String defaultConnectionDisplayName(String name, String profile, String host) {
   final trimmed = name.trim();
   if (trimmed.isNotEmpty) return trimmed;
-  if (profile == AnsiProfile.fengyun.name) return AnsiProfile.fengyun.label;
-  if (profile == AnsiProfile.fantatopia.name)
-    return AnsiProfile.fantatopia.label;
+  final profileLabel = AnsiProfile.lookup(profile)?.label;
+  if (profileLabel != null && profile != AnsiProfile.generic.name) {
+    return profileLabel;
+  }
   final lowerHost = host.trim().toLowerCase();
   if (profile == 'pkuxkx' || lowerHost.contains('pkuxkx')) return '北大侠客行';
   if (profile == 'xianlv') return '仙侣区服';
@@ -49,19 +50,12 @@ String defaultConnectionDisplayName(String name, String profile, String host) {
 }
 
 bool validProfileTransport(Map<String, dynamic> config) {
-  final endpoint = AnsiProfile.lookup(config['profile'])?.evennia;
-  if (endpoint == null) return true;
-  return config['mode'] == 'ansi' &&
-      config['host'] is String &&
-      config['port'] is int &&
-      config['encoding'] is String &&
-      (config['webSocket'] ?? false) == false &&
-      endpoint.accepts(
-        config['host'],
-        config['port'],
-        config['encoding'],
-        (config['autoLogin'] ?? true) == true,
-      );
+  if (config['mode'] != 'ansi' || config['host'] is! String) return true;
+  final uri = Uri.tryParse((config['host'] as String).trim());
+  if (!{'ws', 'wss'}.contains(uri?.scheme)) return true;
+  return config['port'] is int &&
+      config['encoding'] == 'utf8' &&
+      (config['autoLogin'] ?? true) == true;
 }
 
 String connectionCredentialKey(Map<String, dynamic> profile) {

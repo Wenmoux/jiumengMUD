@@ -26,7 +26,6 @@ import '../core/ansi_adapter_rules.dart';
 import '../core/ansi_filters.dart';
 import '../core/chinese_number.dart';
 import '../core/protocol/ansi_chat.dart';
-import '../core/protocol/ansi_profile.dart';
 import '../core/protocol/fengyun_mission.dart';
 import '../core/automation_models.dart';
 import '../core/automation_aliases.dart';

@@ -470,13 +470,9 @@ class MultiAccountController extends ChangeNotifier {
       }
     }
     if (s.isAnsi) {
-      return switch (s.ansiProfile) {
-        AnsiProfile.pkuxkx ||
-        AnsiProfile.fengyun ||
-        AnsiProfile.fantatopia => s.ansiProfile.label,
-        AnsiProfile.xianlv => '仙侣情缘',
-        AnsiProfile.generic => addr.isNotEmpty ? addr : '自定义 ANSI',
-      };
+      return s.ansiProfile == AnsiProfile.generic && addr.isEmpty
+          ? '自定义 ANSI'
+          : s.ansiProfile.label;
     }
     return addr.isNotEmpty ? addr : '江湖区服';
   }

@@ -6,14 +6,19 @@
 part of 'entry.dart';
 
 extension _EntryConnection on _EntryState {
-  bool get _fantatopiaEntry =>
-      connectionMode == GameConnectionMode.ansi &&
-      ansiProfile == AnsiProfile.fantatopia;
+  bool get _fantatopiaEntry {
+    final scheme = Uri.tryParse(host.text.trim())?.scheme;
+    return connectionMode == GameConnectionMode.ansi &&
+        {'ws', 'wss'}.contains(scheme);
+  }
 
   void _selectProfile(AnsiProfile next) {
     final previous = ansiProfile;
     _customIdentityChanged();
-    if (previous == AnsiProfile.fantatopia || next == AnsiProfile.fantatopia) {
+    final previousStructured = _fantatopiaEntry;
+    final nextStructured =
+        builtInAnsiConnections[next.name]?.protocol == 'evennia';
+    if (previousStructured || nextStructured) {
       secret.clear();
       verification.clear();
       customReveal = false;

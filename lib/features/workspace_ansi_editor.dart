@@ -289,13 +289,6 @@ class _AnsiGroupsEditorState extends State<_AnsiGroupsEditor> {
     if (conversion != null) wire = conversion.package;
     if (!mounted || wire is Map && !_apply()) return;
     final restored = importAnsiCommandGroups(wire, groups);
-    if (wire is List &&
-        widget.profile != AnsiProfile.fantatopia.name &&
-        fantatopiaAnsiGroups.every(
-          (preset) => restored.any((group) => group.id == preset.id),
-        )) {
-      throw const FormatException('请切换到幻想國度档案后导入这套指令。');
-    }
     setState(() {
       groups
         ..clear()
