@@ -124,7 +124,7 @@ extension _EntryConnection on _EntryState {
         AnsiProfile.values
             .where((a) => a.name == profile.profile)
             .firstOrNull ??
-        AnsiProfile.xianlv;
+        AnsiProfile.generic;
     try {
       await ClientPreferences.instance.saveCustomConnection(
         host: profile.host,

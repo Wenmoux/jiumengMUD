@@ -43,9 +43,6 @@ String defaultConnectionDisplayName(String name, String profile, String host) {
   if (profileLabel != null && profile != AnsiProfile.generic.name) {
     return profileLabel;
   }
-  final lowerHost = host.trim().toLowerCase();
-  if (profile == 'pkuxkx' || lowerHost.contains('pkuxkx')) return '北大侠客行';
-  if (profile == 'xianlv') return '仙侣区服';
   return host.trim();
 }
 
@@ -210,7 +207,7 @@ extension ConnectionPreferences on ClientPreferences {
       final safeName = RegExp(r'[\x00-\x1f]').hasMatch(rawName) ? '' : rawName;
       final profile = AnsiProfile.ids.contains(raw['profile'])
           ? raw['profile'] as String
-          : 'xianlv';
+          : AnsiProfile.generic.name;
       final encoding =
           {'auto', 'gbk', 'utf8', 'latin1'}.contains(raw['encoding'])
           ? raw['encoding'] as String
@@ -377,7 +374,7 @@ extension ConnectionPreferences on ClientPreferences {
     required String verification,
     required bool remember,
     String name = '',
-    String profile = 'xianlv',
+    String profile = 'generic',
     bool autoLogin = true,
   }) async {
     final safeName = name.trim();

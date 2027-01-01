@@ -607,7 +607,7 @@ class GameSession extends _SessionPanelStore {
     Login login, {
     GameConnectionMode mode = GameConnectionMode.zj,
     AnsiEncoding encoding = AnsiEncoding.utf8,
-    AnsiProfile profile = AnsiProfile.xianlv,
+    AnsiProfile profile = AnsiProfile.generic,
     bool autoLogin = true,
     String lineEnding = '\r\n',
   }) async {

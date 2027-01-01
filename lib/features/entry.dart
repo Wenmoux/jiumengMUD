@@ -213,7 +213,7 @@ class _EntryState extends State<Entry> {
         AnsiProfile.values
             .where((profile) => profile.name == saved['profile'])
             .firstOrNull ??
-        AnsiProfile.xianlv;
+        AnsiProfile.generic;
     ansiAutoLogin = saved['autoLogin'] is bool
         ? saved['autoLogin'] as bool
         : true;
