@@ -47,11 +47,11 @@
     "refreshAfterMove": true
   },
   "login": {
-    "accountPrompt": "^(?:请输入英文名字|请键入英文名字|英文名字|英文名称|英文姓名|角色账号|帐号|账号|代号|id|english name|login|username)\\s*[:：]$",
-    "passwordPrompt": "^(?:请输入密码|请键入密码|密码|口令|your password|password)\\s*[:：]$",
-    "enterPrompt": "^(?:按回车继续|请按回车|回车继续)\\s*$",
     "encodingPrompt": "Select GB or BIG5",
     "encodingCommand": "gb",
+    "encoding": "gbk",
+    "takeoverPrompt": "^.{0,120}另一个连线中的相同人物.{0,120}取而代之.{0,24}[(]y/n[)][:：]?$",
+    "takeoverCommand": "y",
     "enteredPatterns": [
       "^欢迎进入游戏$",
       "^欢迎回到游戏$"

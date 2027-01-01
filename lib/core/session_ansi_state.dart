@@ -142,9 +142,6 @@ class _AnsiRefresh {
   final environment = AnsiEnvironment();
   Timer? environmentTimeout;
   bool entered = false;
-  String loginSuffix = '';
-  int loginPosition = 0;
-  final takeoverMarkers = <String, int>{};
   Timer? look;
   void reset({bool keepAdapter = false}) {
     recordSuffix = '';
@@ -213,8 +210,5 @@ class _AnsiRefresh {
     look?.cancel();
     look = null;
     entered = false;
-    loginSuffix = '';
-    loginPosition = 0;
-    takeoverMarkers.clear();
   }
 }

@@ -447,10 +447,6 @@ class GameSession extends _SessionPanelStore {
   AnsiByteDecoder? _ansiDecoder;
   AnsiTerminalBuffer? _ansiTerminal;
   AnsiEncoding? _ansiEncoding;
-  bool _ansiSentEncoding = false;
-  bool _ansiSentAccount = false;
-  bool _ansiSentPassword = false;
-  bool _ansiSentTakeover = false;
   GameEvent? _ansiTail;
   final _ansiRoom = AnsiRoomObserver();
   final _ansiRefresh = _AnsiRefresh();

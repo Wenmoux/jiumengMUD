@@ -40,6 +40,13 @@
     "passwordPrompt": "^(?:此英文名字已被使用\\s*[，,]\\s*|)请输入此[帐账]号的密码\\s*[：:]$",
     "encodingPrompt": "Select GB or BIG5",
     "encodingCommand": "gb",
+    "encoding": "gbk",
+    "transitions": {
+      "start": ["encoding", "account", "entered"],
+      "encoding": ["account"],
+      "account": ["password", "entered"],
+      "password": ["entered"]
+    },
     "enteredPatterns": [
       "^欢迎进入游戏$",
       "^欢迎回到游戏$",

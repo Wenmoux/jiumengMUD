@@ -1,6 +1,6 @@
 // [INPUT]: 有序 Telnet 事件、ANSI 线路配置和当前角色身份。
 // [OUTPUT]: 结构化事件、档案分类传音、GPS 场景、本人状态、脱敏诊断及 ANSI 登录输入。
-// [POS]: GMCP 及北侠入境接入 GameSession 和自动化运行器。
+// [POS]: GMCP 投影和 ANSI 登录状态机共用会话入境信号。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 part of 'session.dart';
@@ -70,14 +70,14 @@ class _GmcpSessionState {
   }
 }
 
-enum _AnsiLoginPrompt { account, password, enter }
-
 class _AnsiLoginState {
-  _AnsiLoginPrompt? prompt;
+  AnsiLoginStep? prompt;
+  AnsiLoginStep step = AnsiLoginStep.start;
+  final submitted = <AnsiLoginStep>{};
   Timer? tailReply;
   String submittedAccount = '';
   String? pendingEcho;
-  bool accountSent = false, passwordSent = false, enteredMode = false;
+  bool get passwordSent => submitted.contains(AnsiLoginStep.password);
 
   bool includesEcho(String line, {bool tail = false}) {
     final secret = pendingEcho;
@@ -95,7 +95,8 @@ class _AnsiLoginState {
     prompt = null;
     submittedAccount = '';
     pendingEcho = null;
-    accountSent = passwordSent = enteredMode = false;
+    step = AnsiLoginStep.start;
+    submitted.clear();
   }
 }
 
@@ -105,11 +106,17 @@ extension GameSessionGmcp on GameSession {
   List<Map<String, Object?>> get gmcpDiagnostics =>
       List<Map<String, Object?>>.unmodifiable(_gmcpState.diagnostics);
 
-  bool get ansiLoginPending => _pkuxkx != null && !_ansiRefresh.entered;
+  bool get ansiLoginPending =>
+      _ansiTerminal != null &&
+      !_ansiRefresh.entered &&
+      (_ansiLogin.prompt != null ||
+          (_effectiveAnsiAdapter?.lines.waitForEntry ??
+              _ansiRefresh.selection.loginDefaults?.waitForEntry ??
+              false));
   bool get ansiLoginSensitive =>
-      ansiLoginPending && _ansiLogin.prompt == _AnsiLoginPrompt.password;
+      ansiLoginPending && _ansiLogin.prompt == AnsiLoginStep.password;
   bool get ansiLoginAwaitingEnter =>
-      ansiLoginPending && _ansiLogin.prompt == _AnsiLoginPrompt.enter;
+      ansiLoginPending && _ansiLogin.prompt == AnsiLoginStep.enter;
 
   List<CharacterValue> get _ansiStatusValues => {
     for (final value in _ansiRefresh.status.values) value.name: value,
@@ -232,94 +239,118 @@ extension GameSessionGmcp on GameSession {
   }
 
   void _finishAnsiLogin() {
-    if (!ansiLoginPending) {
-      return;
-    }
-    _ansiLogin.tailReply?.cancel();
+    if (_currentConnectionEntered) return;
+    _ansiLogin.reset();
     _ansiRefresh.entered = true;
-    _ansiLogin.prompt = null;
-    _ansiLogin.pendingEcho = null;
     _enteredConnection = true;
     _currentConnectionEntered = true;
     _lastEnteredAt = DateTime.now();
+    _reconnectAttempts = 0;
+    notice = '';
   }
 
-  _AnsiLoginPrompt? _ansiLoginPrompt(String plain) {
-    final rules =
-        _effectiveAnsiAdapter?.lines ?? _ansiRefresh.selection.loginDefaults;
-    if (rules?.loginPrompt(plain, true) == true) {
-      return _AnsiLoginPrompt.account;
-    }
-    if (rules?.loginPrompt(plain, false) == true) {
-      return _AnsiLoginPrompt.password;
-    }
-    if (rules?.enterPrompt(plain) == true) {
-      return _AnsiLoginPrompt.enter;
-    }
-    return null;
+  Iterable<AnsiLineRules> get _loginRules {
+    final selection = _ansiRefresh.selection;
+    return {
+      if (!identical(selection.package, selection.generic))
+        selection.package?.lines,
+      selection.loginDefaults,
+      selection.generic?.lines,
+    }.whereType<AnsiLineRules>();
   }
 
-  void _inspectStructuredAnsiLogin(String plain, {required bool tail}) {
-    if (!ansiLoginPending) {
+  // 只检查终端实际显示的行。尾行在下一次覆写或换行时重新判定。
+  void _inspectAnsiLogin(String line, {required bool tail}) {
+    final state = _ansiLogin;
+    if (state.tailReply != null) {
+      state.tailReply?.cancel();
+      state.tailReply = null;
+      state.prompt = null;
+    }
+    if (line.isEmpty || line.length > 1024) return;
+    final selection = _ansiRefresh.selection;
+    final rules = _loginRules;
+    final ampCommand = ansiCommand('ampInventory');
+    if (ampCommand != null && line.contains(ampCommand)) {
+      _ansiRefresh.ampAdvertised = true;
+    }
+    final graph = rules.map((r) => r.transitions).nonNulls.firstOrNull;
+    bool accepts(AnsiLoginStep step) =>
+        graph == null || graph[state.step]?.contains(step) == true;
+    final entry = rules.where((r) => r.hasEntryPatterns).firstOrNull;
+    if (accepts(AnsiLoginStep.entered) && entry?.entered(line) == true) {
+      _finishAnsiLogin();
+      if (_connection!.autoLogin) _scheduleAnsiLook();
       return;
     }
-    final state = _ansiLogin;
-    state.tailReply?.cancel();
-    final rules =
-        _effectiveAnsiAdapter?.lines ?? _ansiRefresh.selection.loginDefaults;
     if (state.passwordSent &&
-        (rules?.entered(plain) == true ||
-            AnsiRoomObserver.headingName(plain.trim()) != null)) {
+        (selection.package?.lines.heading(line) != null ||
+            AnsiRoomObserver.headingName(line) != null)) {
       _finishAnsiLogin();
       return;
     }
-    final prompt = _ansiLoginPrompt(plain);
-    if (prompt == null) {
+    final encoding = rules.where((r) => r.encodingPrompt != null).firstOrNull;
+    final takeover = selection.package?.lines;
+    final namePrompt = rules.where((r) => r.hasAccountPrompt).firstOrNull;
+    final passwordPrompt = rules.where((r) => r.hasPasswordPrompt).firstOrNull;
+    final enterPrompt = rules.where((r) => r.hasEnterPrompt).firstOrNull;
+    final login = _connection!.login;
+    final account = login.account.trim();
+    final AnsiLoginStep step;
+    final String input;
+    if (encoding != null && line.contains(encoding.encodingPrompt!)) {
+      step = AnsiLoginStep.encoding;
+      input = encoding.encodingCommand!;
+    } else if (namePrompt?.loginPrompt(line, true) == true) {
+      step = AnsiLoginStep.account;
+      input = account;
+    } else if (passwordPrompt?.loginPrompt(line, false) == true) {
+      step = AnsiLoginStep.password;
+      input = login.password;
+    } else if (enterPrompt?.enterPrompt(line) == true) {
+      step = AnsiLoginStep.enter;
+      input = '';
+    } else if (takeover != null && takeover.takeoverPrompt(line)) {
+      step = AnsiLoginStep.takeover;
+      input = takeover.takeoverCommand!;
+    } else {
       return;
     }
-    state.prompt = prompt;
-    final connection = _connection!;
-    if (!connection.autoLogin) {
+    if (state.submitted.contains(step)) {
+      if (step == AnsiLoginStep.password) state.prompt = step;
       return;
     }
-    if (!tail) {
-      _answerAnsiLoginPrompt(prompt, connection.login, finishPrompt: false);
+    if (!accepts(step)) return;
+    state.prompt = step;
+    if (!_connection!.autoLogin ||
+        (input.isEmpty && step != AnsiLoginStep.enter)) {
       return;
     }
-    final generation = _generation;
-    state.tailReply = Timer(const Duration(milliseconds: 50), () {
-      if (generation == _generation &&
-          ansiLoginPending &&
-          _ansiLoginPrompt(AnsiRendition.text(_ansiTerminal!.current)) ==
-              prompt) {
-        _answerAnsiLoginPrompt(prompt, connection.login, finishPrompt: true);
+    if (step == AnsiLoginStep.account || step == AnsiLoginStep.password) {
+      if (account.isEmpty || account.toLowerCase() == 'new') return;
+      if (step == AnsiLoginStep.password && state.submittedAccount != account) {
+        return;
       }
-    });
-  }
+    }
+    if (step == AnsiLoginStep.takeover && !state.passwordSent) return;
+    final generation = _generation;
+    void submit() {
+      if (generation != _generation ||
+          _disposed ||
+          _ansiRefresh.entered ||
+          !identical(selection.package, _effectiveAnsiAdapter) ||
+          state.prompt != step ||
+          tail &&
+              AnsiRendition.text(_ansiTerminal?.current ?? '').trim() != line) {
+        return;
+      }
+      _submitAnsiLogin(input, finishPrompt: tail);
+    }
 
-  void _answerAnsiLoginPrompt(
-    _AnsiLoginPrompt prompt,
-    Login login, {
-    required bool finishPrompt,
-  }) {
-    final state = _ansiLogin;
-    final id = PkuxkxProtocol.playerId(login.account);
-    switch (prompt) {
-      case _AnsiLoginPrompt.account:
-        if (!state.accountSent && id.isNotEmpty && id != 'new') {
-          _submitAnsiLogin(id, finishPrompt: finishPrompt);
-        }
-      case _AnsiLoginPrompt.password:
-        if (state.accountSent &&
-            !state.passwordSent &&
-            state.submittedAccount == id &&
-            login.password.isNotEmpty) {
-          _submitAnsiLogin(login.password, finishPrompt: finishPrompt);
-        }
-      case _AnsiLoginPrompt.enter:
-        if (state.passwordSent && !state.enteredMode) {
-          _submitAnsiLogin('', finishPrompt: finishPrompt);
-        }
+    if (tail) {
+      state.tailReply = Timer(const Duration(milliseconds: 50), submit);
+    } else {
+      submit();
     }
   }
 
@@ -342,22 +373,27 @@ extension GameSessionGmcp on GameSession {
     }
     final state = _ansiLogin;
     state.tailReply?.cancel();
-    final id = PkuxkxProtocol.playerId(input);
-    if (state.prompt == _AnsiLoginPrompt.account ||
-        state.prompt == null && !state.accountSent && id.isNotEmpty) {
-      state.accountSent = true;
-      state.submittedAccount = id;
-      _pkuxkx?.selectPlayer(id);
-    } else if (state.prompt == _AnsiLoginPrompt.password ||
-        state.prompt == null &&
-            state.accountSent &&
-            !state.passwordSent &&
-            input.isNotEmpty) {
-      state.passwordSent = true;
+    state.tailReply = null;
+    final step = state.prompt;
+    if (step != null) {
+      state.step = step;
+      state.submitted.add(step);
+    }
+    if (step == AnsiLoginStep.encoding) {
+      final rules = _loginRules
+          .where((r) => r.encodingCommand != null)
+          .firstOrNull;
+      if (rules != null && input == rules.encodingCommand) {
+        final encoding = AnsiEncoding.values.byName(rules.encoding);
+        _ansiEncoding = encoding;
+        _ansiDecoder?.setEncoding(encoding);
+      }
+    } else if (step == AnsiLoginStep.account) {
+      state.submittedAccount = input.trim();
+      _pkuxkx?.selectPlayer(state.submittedAccount);
+    } else if (step == AnsiLoginStep.password) {
       final secret = input.trim();
       state.pendingEcho = secret.isEmpty ? null : secret;
-    } else if (state.prompt == _AnsiLoginPrompt.enter) {
-      state.enteredMode = true;
     }
     state.prompt = null;
     if (finishPrompt && _ansiTerminal?.hasText == true) {

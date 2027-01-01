@@ -119,22 +119,8 @@ extension GameSessionAnsi on GameSession {
       if (endOfRecord) _finishAnsiTelnetRecord();
       return;
     }
-    final legacyAutoLogin =
-        isAnsi && !usesStructuredTransport && _connection!.autoLogin;
-    final loginText = !_ansiRefresh.entered && legacyAutoLogin
-        ? StringBuffer()
-        : null;
     final previousExtended = terminal.hasExtendedLine;
-    final completed = terminal.pushLines(text, plainOutput: loginText);
-    if (loginText != null &&
-        !terminal.hasExtendedLine &&
-        completed.every((row) => identical(row.display, row.logical))) {
-      _autoAnsiLogin(
-        loginText.toString(),
-        connection: _connection!.login,
-        decoder: decoder,
-      );
-    }
+    final completed = terminal.pushLines(text);
     if (completed.isEmpty &&
         !terminal.displayChanged &&
         previousExtended == terminal.hasExtendedLine) {
@@ -184,15 +170,14 @@ extension GameSessionAnsi on GameSession {
         _replaceAnsiTail(null);
         continue;
       }
-      if (ansiLoginPending) {
-        _inspectStructuredAnsiLogin(plain, tail: false);
+      if (!_ansiRefresh.entered) {
+        _inspectAnsiLogin(trimmed, tail: false);
         if (ansiLoginPending) {
           _commitAnsiLine(row.display);
           continue;
         }
       }
       receiveLuaPluginLine(line, visible: plain);
-      _inspectGenericLogin(plain, tail: false);
       final backgroundDocument = _ansiRefresh.automationQuery != null;
       _readAnsiAutomationQuery(line);
       followConfirmation(plain);
@@ -305,18 +290,15 @@ extension GameSessionAnsi on GameSession {
         display.isEmpty ? null : GameEvent(EventKind.text, display),
       );
     }
-    if (ansiLoginPending) {
-      if (!loginEcho && !extended) {
-        _inspectStructuredAnsiLogin(plainTail, tail: true);
-      }
-      if (ansiLoginPending) {
-        ansiColumns = mathMax(ansiColumns, terminal.widestColumn);
-        terminalRevision++;
-        _notify();
-        return;
-      }
+    if (!_ansiRefresh.entered && !loginEcho && !extended) {
+      _inspectAnsiLogin(plainTail.trim(), tail: true);
     }
-    if (!loginEcho && !extended) _inspectGenericLogin(plainTail, tail: true);
+    if (ansiLoginPending) {
+      ansiColumns = mathMax(ansiColumns, terminal.widestColumn);
+      terminalRevision++;
+      _notify();
+      return;
+    }
     if (!actorTail) followConfirmation(plainTail, tail: true);
     final tailPrompt = plainTail.trim() == '>';
     final prompt = completedPrompt || tailPrompt;
@@ -337,7 +319,7 @@ extension GameSessionAnsi on GameSession {
       }
       _onAnsiAutoHealth();
       if (!_ansiRefresh.rawMode &&
-          legacyAutoLogin &&
+          _connection!.autoLogin &&
           _effectiveAnsiAdapter?.json['connectCommands'] == null &&
           _ansiRefresh.entered &&
           _ansiRoom.exitsKnown &&
@@ -716,15 +698,7 @@ extension GameSessionAnsi on GameSession {
     var confirmedMove = false;
     if (observed.room case final name?) {
       _ansiRefresh.queryRoom = true;
-      _ansiRefresh.entered = true;
-      _ansiRefresh.loginSuffix = '';
-      if (!_currentConnectionEntered) {
-        _enteredConnection = true;
-        _currentConnectionEntered = true;
-        _lastEnteredAt = DateTime.now();
-        _reconnectAttempts = 0;
-        notice = '';
-      }
+      _finishAnsiLogin();
       confirmedMove = _gmcpState.pendingRoom == name;
       _gmcpState.pendingRoom = null;
       _gmcpState.pendingTextRoom = _pkuxkx != null && !confirmedMove
