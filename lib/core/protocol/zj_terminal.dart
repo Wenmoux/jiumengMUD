@@ -60,7 +60,8 @@ String zjTerminalLabel(String source) {
     final sgr = (match as RegExpMatch).namedGroup('sgr');
     if (sgr == null) return '';
     style.apply(sgr);
-    return style.foregroundEscape;
+    final escape = style.escape;
+    return escape.isEmpty ? '\x1b[0m' : escape;
   });
 }
 
