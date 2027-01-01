@@ -1,0 +1,39 @@
+{
+  "format": "jiumeng-ansi-adapter",
+  "schemaVersion": 1,
+  "engineVersion": 1,
+  "id": "generic-ansi",
+  "version": 1,
+  "name": "通用 ANSI 文字规则",
+  "scope": {"mode": "ansi", "profiles": ["generic"], "preferredProfile": "generic"},
+  "commands": {"status": "score", "inventory": "inventory", "equipment": "equip", "ampInventory": "jsoninv full"},
+  "login": {
+    "accountPrompt": "^(?:请输入英文名字|请键入英文名字|英文名字|英文名称|英文姓名|角色账号|帐号|账号|代号|id|english name|login|username)\\s*[:：]$",
+    "passwordPrompt": "^(?:请输入密码|请键入密码|密码|口令|your password|password)\\s*[:：]$",
+    "enterPrompt": "^(?:按回车继续|请按回车|回车继续)\\s*$",
+    "encodingPrompt": "Select GB or BIG5",
+    "encodingCommand": "gb",
+    "enteredPatterns": ["^(?:欢迎进入游戏|欢迎回到游戏|重新连线进入|连线进入这个世界)$", "^(?:Welcome to the game|Welcome back)$"]
+  },
+  "room": {"refreshAfterMove": true},
+  "menus": [],
+  "parsers": {"raw": {"kind": "raw"}},
+  "rules": [
+    {"id": "status", "family": "status", "match": {"exact": ["hp", "score", "stat", "score1"]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "人物属性"}, "refreshCommand": "score"},
+    {"id": "inventory", "family": "inventory", "match": {"exact": ["inventory", "inv", "i", "i2", "jsoninv", "jsoninv full"]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "玩家背包"}, "refreshCommand": "inventory"},
+    {"id": "equipment", "family": "equipment", "match": {"exact": ["equip", "arm", "wear"]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "我的装备"}, "refreshCommand": "equip"},
+    {"id": "skills", "family": "skills", "match": {"exact": ["skills"]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "技能列表"}},
+    {"id": "players", "family": "players", "match": {"exact": ["who"]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "江湖道友"}},
+    {"id": "map", "family": "map", "match": {"exact": ["map", "maphere"]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "舆图"}},
+    {"id": "environment-set", "family": "environment", "match": {"template": "set {name}", "parameters": [{"name": "name", "kind": "identifier"}]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "环境变量"}},
+    {"id": "environment-unset", "family": "environment", "match": {"template": "unset {name}", "parameters": [{"name": "name", "kind": "identifier"}]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "环境变量"}},
+    {"id": "activation-enable", "family": "activation", "match": {"template": "enable {skill}", "parameters": [{"name": "skill", "kind": "identifier"}]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "当前激发"}},
+    {"id": "activation-prepare", "family": "activation", "match": {"template": "prepare {skill}", "parameters": [{"name": "skill", "kind": "identifier"}]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "当前备招"}},
+    {"id": "activation-bei", "family": "activation", "match": {"template": "bei {skill}", "parameters": [{"name": "skill", "kind": "identifier"}]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "当前备招"}},
+    {"id": "commerce-shop", "family": "shop", "match": {"exact": ["shop", "list"]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "商人物品"}},
+    {"id": "commerce-buy", "family": "commerce", "match": {"template": "buy {item}", "parameters": [{"name": "item", "kind": "text"}]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "购买回执"}},
+    {"id": "help", "family": "help", "match": {"exact": ["help"]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "游戏指南"}},
+    {"id": "help-topic", "family": "help-topic", "match": {"template": "help {topic}", "parameters": [{"name": "topic", "kind": "text"}]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "游戏指南"}},
+    {"id": "inspection-item", "family": "item-detail", "attachment": {"provider": "inspection", "slot": "item"}, "match": {"template": "look {target}", "parameters": [{"name": "target", "kind": "identifier", "source": "input"}]}, "mode": "panel", "completion": "prompt", "parserRef": "raw", "presentation": {"kind": "text", "title": "查看详情"}}
+  ]
+}

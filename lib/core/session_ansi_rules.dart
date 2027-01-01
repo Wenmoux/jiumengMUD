@@ -39,7 +39,7 @@ extension GameSessionAnsiRules on GameSession {
         normalizeAdapterCommand(order) == normalizeAdapterCommand(configured)) {
       return true;
     }
-    return const {'hp', 'score', 'stat'}.contains(order.trim().toLowerCase());
+    return false;
   }
 
   AnsiPanelType? ansiPanelType(String order) {
@@ -73,22 +73,7 @@ extension GameSessionAnsiRules on GameSession {
     )) {
       return AnsiPanelType.inventory;
     }
-    final verb = order.trim().split(RegExp(r'\s+')).first.toLowerCase();
-    return switch (verb) {
-      'set' || 'unset' => AnsiPanelType.environment,
-      'hp' || 'score' || 'stat' => AnsiPanelType.character,
-      'inventory' ||
-      'inv' ||
-      'i' ||
-      'i2' ||
-      'jsoninv' => AnsiPanelType.inventory,
-      'skills' => AnsiPanelType.skills,
-      'who' => AnsiPanelType.players,
-      'enable' || 'prepare' || 'bei' => AnsiPanelType.activation,
-      'map' || 'maphere' => AnsiPanelType.map,
-      'shop' || 'list' || 'buy' => AnsiPanelType.commerce,
-      _ => null,
-    };
+    return null;
   }
 
   String ansiCatalogKey(String order) {
