@@ -80,10 +80,7 @@ class AnsiPanels {
   );
 
   AnsiPanelType? _classify(String order) {
-    final configured = classifyCommand?.call(order);
-    if (configured != null) return configured;
-    final verb = order.trim().split(RegExp(r'\s+')).first.toLowerCase();
-    return verb == 'set' || verb == 'unset' ? AnsiPanelType.environment : null;
+    return classifyCommand?.call(order);
   }
 
   static String? _storageCommand(String? order) {
