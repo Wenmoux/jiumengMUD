@@ -112,6 +112,7 @@ class MultiAccountController extends ChangeNotifier {
   final _unreadChat = <GameSession, int>{};
   final _lastCombatRevision = <GameSession, int>{};
   final _combatRecentAt = <GameSession, DateTime>{};
+  final _combatExpiryTimers = <GameSession, Timer>{};
   final _snapshotCache =
       <GameSession, ({String key, MultiAccountSnapshot snapshot})>{};
   final _realmLabelByHost = <String, String>{};
@@ -276,6 +277,7 @@ class MultiAccountController extends ChangeNotifier {
       _unreadChat.remove(s);
       _lastCombatRevision.remove(s);
       _combatRecentAt.remove(s);
+      _combatExpiryTimers.remove(s)?.cancel();
       _snapshotCache.remove(s);
       _settingsOpeners.remove(s);
     }
@@ -298,6 +300,7 @@ class MultiAccountController extends ChangeNotifier {
         if (s.combatRevision > prevCombat) {
           _lastCombatRevision[s] = s.combatRevision;
           _combatRecentAt[s] = DateTime.now();
+          _scheduleCombatExpiry(s);
         }
         final chatLen = s.chat.length;
         final seen = _seenChatCount[s] ?? chatLen;
@@ -336,6 +339,27 @@ class MultiAccountController extends ChangeNotifier {
     });
   }
 
+  void _scheduleCombatExpiry(GameSession session) {
+    _combatExpiryTimers.remove(session)?.cancel();
+    final started = _combatRecentAt[session];
+    if (started == null) return;
+    final remaining =
+        const Duration(seconds: 20) - DateTime.now().difference(started);
+    if (remaining <= Duration.zero) {
+      _combatRecentAt.remove(session);
+      _snapshotCache.remove(session);
+      _notifySafe();
+      return;
+    }
+    _combatExpiryTimers[session] = Timer(remaining, () {
+      _combatExpiryTimers.remove(session);
+      if (_disposed || !_combatRecentAt.containsKey(session)) return;
+      _combatRecentAt.remove(session);
+      _snapshotCache.remove(session);
+      _notifySafe();
+    });
+  }
+
   void _notifySafe() {
     if (!_disposed) notifyListeners();
   }
@@ -365,10 +389,7 @@ class MultiAccountController extends ChangeNotifier {
         entered && !online && !reconnecting && s.phase == SessionPhase.closed;
     final isAlert = lowHp || unexpectedOffline;
     final robotRunning = s.automation.running;
-    final recentCombat =
-        _combatRecentAt[s] != null &&
-        DateTime.now().difference(_combatRecentAt[s]!) <
-            const Duration(seconds: 20);
+    final recentCombat = _isRecentCombat(s);
 
     final (statusShort, statusLabel, tone) = switch ((
       lowHp,
@@ -459,8 +480,14 @@ class MultiAccountController extends ChangeNotifier {
     _pinned.contains(s),
     _config.lowHpThreshold,
     _playerAvatar,
-    DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    _isRecentCombat(s),
   ].join('|');
+
+  bool _isRecentCombat(GameSession session) {
+    final started = _combatRecentAt[session];
+    return started != null &&
+        DateTime.now().difference(started) < const Duration(seconds: 20);
+  }
 
   String _resolveCharacterName(GameSession s) {
     for (final v in s.statusValues) {
@@ -733,6 +760,10 @@ class MultiAccountController extends ChangeNotifier {
     }
     _sessionListeners.clear();
     _settingsOpeners.clear();
+    for (final timer in _combatExpiryTimers.values) {
+      timer.cancel();
+    }
+    _combatExpiryTimers.clear();
     structure.dispose();
     super.dispose();
   }
