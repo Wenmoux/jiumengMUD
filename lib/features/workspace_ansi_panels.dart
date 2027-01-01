@@ -179,10 +179,10 @@ extension _WorkspaceAnsiPanels on _WorkspaceState {
                   'look medium bag',
                   'look big bag',
                   'look red bag',
-                  'ulist',
-                  'qlist',
-                  'mlist',
-                }.contains(session.ansiPanels.command?.trim().toLowerCase())
+                }.contains(session.ansiPanels.command?.trim().toLowerCase()) ||
+                session.ansiStorageCommands.contains(
+                  normalizeAdapterCommand(session.ansiPanels.command ?? ''),
+                )
             ? null
             : (item) {
                 final look = item.actions

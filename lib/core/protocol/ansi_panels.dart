@@ -93,10 +93,7 @@ class AnsiPanels {
       'inv' ||
       'i' ||
       'i2' ||
-      'jsoninv' ||
-      'ulist' ||
-      'qlist' ||
-      'mlist' => AnsiPanelType.inventory,
+      'jsoninv' => AnsiPanelType.inventory,
       'score' || 'hp' => AnsiPanelType.character,
       'skills' => AnsiPanelType.skills,
       'who' || 'look' => order.trim() == 'look' ? null : AnsiPanelType.players,

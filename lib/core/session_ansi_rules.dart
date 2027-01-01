@@ -53,6 +53,7 @@ extension GameSessionAnsiRules on GameSession {
       ansiCommand('inventory'),
       ansiCommand('equipment'),
       ansiCommand('ampInventory'),
+      ...?_effectiveAnsiAdapter?.storage.map((storage) => storage.command),
     ].whereType<String>();
     if (configuredInventoryCommands.any(
       (value) => command == normalizeAdapterCommand(value),
@@ -70,6 +71,7 @@ extension GameSessionAnsiRules on GameSession {
       ansiCommand('inventory'),
       ansiCommand('equipment'),
       ansiCommand('ampInventory'),
+      ...?_effectiveAnsiAdapter?.storage.map((storage) => storage.command),
     ].whereType<String>();
     if (configuredInventoryCommands.any(
       (value) => command == normalizeAdapterCommand(value),
@@ -171,6 +173,10 @@ extension GameSessionAnsiRules on GameSession {
   Set<String> get ansiStorageIds => {
     for (final storage in _effectiveAnsiAdapter?.storage ?? const [])
       storage.id,
+  };
+  Set<String> get ansiStorageCommands => {
+    for (final storage in _effectiveAnsiAdapter?.storage ?? const [])
+      normalizeAdapterCommand(storage.command),
   };
 
   void _runConnectCommands() {
