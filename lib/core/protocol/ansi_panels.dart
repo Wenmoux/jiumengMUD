@@ -35,6 +35,7 @@ class AnsiPanels {
   ChatCategory? Function(String) channelOf = ansiChatCategory;
   List<GameAction> Function(String target, bool vendor)? actorActions;
   List<AnsiStorageDefinition> storageDefinitions = const [];
+  Map<String, List<GameAction>> clientActions = const {};
   static bool isSection(GameAction action) => action.key.startsWith('section-');
 
   static const _notifications = AnsiFilterOptions(
@@ -478,20 +479,7 @@ class AnsiPanels {
       ];
     }
     final actions = <GameAction>[...relatedActions];
-    if (type == AnsiPanelType.skills) {
-      actions.addAll(const [
-        GameAction(key: 'enable', label: '查看激发', command: 'enable'),
-        GameAction(key: 'prepare', label: '查看准备', command: 'prepare'),
-      ]);
-    }
-    if (type == AnsiPanelType.activation) {
-      actions.addAll(const [
-        GameAction(key: 'enable', label: '查看激发', command: 'enable'),
-        GameAction(key: 'available', label: '可用激发', command: 'enable ?'),
-        GameAction(key: 'prepare', label: '查看准备', command: 'prepare'),
-        GameAction(key: 'skills', label: '返回技能列表', command: 'skills'),
-      ]);
-    }
+    actions.addAll(clientActions[type.name] ?? const []);
     final person = AnsiActor.targetOf(command, {'look', 'hp', 'score'});
     final itemInspection =
         AnsiActor.targetOf(command, {'look'}) != null &&
@@ -738,16 +726,6 @@ class AnsiPanels {
               : PanelPart.primaryActions,
           columns: type == AnsiPanelType.skills ? 2 : 4,
           actions: actions,
-        ),
-      if (type == AnsiPanelType.skills)
-        const GameEvent(
-          EventKind.panel,
-          '',
-          columns: 2,
-          panelPart: PanelPart.secondaryActions,
-          actions: [
-            GameAction(key: 'auto', label: '自动招式', command: '_ansi_skill_auto'),
-          ],
         ),
     ];
   }

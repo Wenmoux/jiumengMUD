@@ -55,7 +55,15 @@
     {"name": "拜师", "commandTemplate": "apprentice {target}", "confirm": true, "confirmationPrompt": "确认向 {target} 拜师？"},
     {"name": "购物", "commandTemplate": "list {target}"}
   ],
-  "panels": {"unmatched": "text"},
+  "clientActions": [
+    {"family": "skills", "id": "enable", "name": "查看激发", "command": "enable"},
+    {"family": "skills", "id": "prepare", "name": "查看准备", "command": "prepare"},
+    {"family": "skills", "id": "auto", "name": "自动招式", "command": "_ansi_skill_auto"},
+    {"family": "activation", "id": "enable", "name": "查看激发", "command": "enable"},
+    {"family": "activation", "id": "available", "name": "可用激发", "command": "enable ?"},
+    {"family": "activation", "id": "prepare", "name": "查看准备", "command": "prepare"},
+    {"family": "activation", "id": "skills", "name": "返回技能列表", "command": "skills"}
+  ],  "panels": {"unmatched": "text"},
   "menus": [
     {
       "name": "常用指令",
@@ -562,3 +570,4 @@
     "hp"
   ]
 }
+

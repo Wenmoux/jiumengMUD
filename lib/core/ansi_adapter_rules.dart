@@ -257,6 +257,33 @@ List<AnsiStorageDefinition> _storageDefinitions(dynamic raw) {
   ];
 }
 
+Map<String, List<GameAction>> _clientActions(dynamic raw) {
+  final result = <String, List<GameAction>>{};
+  for (final value in adapterList(raw ?? [], 'clientActions', 128)) {
+    final item = adapterObject(value, {
+      'family',
+      'id',
+      'name',
+      'command',
+    }, 'clientAction');
+    final command = adapterString(item['command'], 'clientAction command');
+    if (command.contains(';')) {
+      throw const FormatException('clientAction command 须为单条命令');
+    }
+    final family = _id(item['family'], 'clientAction family');
+    final action = GameAction(
+      key: _id(item['id'], 'clientAction id'),
+      label: adapterString(item['name'], 'clientAction name', limit: 64),
+      command: command,
+    );
+    result.putIfAbsent(family, () => []).add(action);
+  }
+  return {
+    for (final entry in result.entries)
+      entry.key: List<GameAction>.unmodifiable(entry.value),
+  };
+}
+
 class AnsiAdapterPackage {
   AnsiAdapterPackage._(
     this.json,
@@ -266,6 +293,7 @@ class AnsiAdapterPackage {
     this.rules,
     this.channels,
     this.storage,
+    this.clientActions,
   ) : lines = AnsiLineRules(json) {
     for (final rule in rules) {
       if (rule.refreshCommand != null)
@@ -294,6 +322,7 @@ class AnsiAdapterPackage {
   final Map<String, Map<String, dynamic>> parsers;
   final List<AnsiAdapterRule> rules;
   final List<AnsiStorageDefinition> storage;
+  final Map<String, List<GameAction>> clientActions;
   final _exact = <String, AnsiAdapterRule>{};
   final _templates = <String, List<AnsiAdapterRule>>{};
   final refresh = <String, String>{};
@@ -452,6 +481,7 @@ class AnsiAdapterPackage {
       'menuAssets',
       'projection',
       'storage',
+      'clientActions',
     }, '适配包');
     if (utf8.encode(jsonEncode(p)).length > maxAnsiAdapterBytes ||
         p['format'] != 'jiumeng-ansi-adapter' ||
@@ -466,6 +496,7 @@ class AnsiAdapterPackage {
         ? null
         : _connection(p['connection']);
     final storage = _storageDefinitions(p['storage']);
+    final clientActions = _clientActions(p['clientActions']);
     if (p.containsKey('recordEnd')) _checkRecordEnd(p['recordEnd']);
     if (p.containsKey('statusFields')) {
       final slots = adapterList(p['statusFields'], 'statusFields', 7);
@@ -646,6 +677,7 @@ class AnsiAdapterPackage {
       List.unmodifiable(rules),
       p.containsKey('channels') ? parseAnsiChannels(p['channels']) : const {},
       List.unmodifiable(storage),
+      Map.unmodifiable(clientActions),
     );
   }
 }
