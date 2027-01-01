@@ -1,5 +1,5 @@
 // [INPUT]: ClientSessions、GameSession、GpsAtlas、cloudflared 与令牌授权请求。
-// [OUTPUT]: 回环服务、可选 Quick Tunnel、会话摘要、单会话快照与手输命令。
+// [OUTPUT]: 本机和公网链接、会话快照、网页断线选角恢复与面板问答。
 // [POS]: 桌面会话的网页入口。服务持有隧道子进程，每条连接独立选择会话。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -442,8 +442,9 @@ class RemoteAccessService {
   }
 
   String _inputContext(GameSession session) {
-    final prompt = _prompt(session);
+    final prompt = session.panel;
     return [
+      session.ansiAdapterContext.generation,
       session.roomRevision,
       session.ansiLoginPending,
       session.ansiLoginSensitive,
@@ -479,8 +480,8 @@ class RemoteAccessService {
       ]);
     }
     final marker = panel.text.indexOf(r'$zj#');
-    final source =
-        template ?? (marker < 0 ? '' : panel.text.substring(marker + 4));
+    final source = marker < 0 ? '' : panel.text.substring(marker + 4);
+    if (template != null && template != source) return false;
     final resolved = source.isEmpty
         ? input
         : source.contains(r'$txt#')
@@ -496,8 +497,9 @@ class RemoteAccessService {
     String command,
     bool action,
   ) async {
-    if (session.ansiLoginPending)
+    if (session.ansiLoginPending) {
       return !action && await session.sendTypedExpanded(command);
+    }
     final prompt = _prompt(session);
     if (prompt != null) return !action && _answer(session, prompt, command);
     if (containsRobotMenuCommand(command)) return false;
@@ -505,19 +507,24 @@ class RemoteAccessService {
     final actions = [
       ...session.exits,
       ...session.shortcuts,
+      ...session.titleActions,
       ...session.objects,
       for (final event in session.panelOutput) ...event.actions,
       for (final event in session.panelOutput)
         for (final item in event.inventory ?? const <InventoryItem>[])
           ...item.actions,
     ];
-    if (!actions.any((item) => item.command == command)) return false;
+    final actionItem = actions
+        .expand(_leaves)
+        .where((item) => item.command == command)
+        .firstOrNull;
+    if (actionItem == null || command.trim().isEmpty) return false;
     if (command.startsWith('_')) return session.send(command);
     if (command.contains(r'$txt#')) {
       session.openPanel(
         GameEvent(
           EventKind.panel,
-          r'请输入内容$zj#' + command,
+          actionItem.label + r'$zj#' + command,
           panelPart: PanelPart.inputTemplate,
         ),
       );
@@ -591,6 +598,13 @@ class RemoteAccessService {
       }
     }
     if (!_clients.containsKey(socket)) return;
+    // 面板提交后先同步新输入上下文，再允许浏览器继续发令。
+    if (session != null &&
+        identical(_byId[id], session) &&
+        _clients[socket] == id &&
+        message['context'] != _inputContext(session)) {
+      _send(socket, _snapshot(id));
+    }
     if (requestId is int) {
       _send(
         socket,
@@ -644,9 +658,18 @@ class RemoteAccessService {
     return links;
   }
 
-  Map<String, String> _action(GameAction action) => {
+  Iterable<GameAction> _leaves(GameAction action) sync* {
+    if (action.menu.isEmpty) {
+      yield action;
+    } else {
+      yield* action.menu.expand(_leaves);
+    }
+  }
+
+  Map<String, Object?> _action(GameAction action) => {
     'key': action.key,
     'label': visibleText(action.label),
+    if (action.menu.isNotEmpty) 'menu': action.menu.map(_action).toList(),
     'command': action.command,
   };
 
@@ -654,9 +677,9 @@ class RemoteAccessService {
     final gps = session.activeGps;
     final gpsCurrentId = gps?.currentId;
     final gpsRoom = gps?.atlas.rooms[gpsCurrentId];
-    final people = <Map<String, String>>[];
-    final items = <Map<String, String>>[];
-    final objects = <Map<String, String>>[];
+    final people = <Map<String, Object?>>[];
+    final items = <Map<String, Object?>>[];
+    final objects = <Map<String, Object?>>[];
     for (final action in session.objects) {
       final object = _action(action);
       objects.add(object);
@@ -680,7 +703,19 @@ class RemoteAccessService {
       }
     }
     final panel = session.panel;
+    final prompt = _prompt(session);
     final log = session.terminalLog;
+    final panelText = session.panelOutput
+        .where(
+          (event) => event.actions.isEmpty || event.panelPart == PanelPart.body,
+        )
+        .map(
+          (event) => visibleText(
+            event.text.split(r'$zj#').first.replaceAll(r'$br#', '\n'),
+          ).trim(),
+        )
+        .where((line) => line.isNotEmpty)
+        .join('\n');
     return {
       'id': id,
       'phase': session.phase.name,
@@ -691,14 +726,19 @@ class RemoteAccessService {
       'room': visibleText(session.room),
       'description': visibleText(session.description),
       'canSend': session.canSend,
-      'sensitive': session.ansiLoginSensitive,
+      'sensitive':
+          session.ansiLoginSensitive ||
+          prompt != null && _sensitive.hasMatch(visibleText(prompt.text)),
       'awaitingEnter': session.ansiLoginAwaitingEnter,
       'status': [
         for (final value in session.primaryPlayerStatus)
           {'name': visibleText(value.name), 'value': visibleText(value.value)},
       ],
       'exits': session.exits.map(_action).toList(),
-      'shortcuts': session.shortcuts.map(_action).toList(),
+      'shortcuts': session.shortcuts
+          .followedBy(session.titleActions)
+          .map(_action)
+          .toList(),
       'objects': objects,
       'people': people,
       'items': items,
@@ -730,7 +770,7 @@ class RemoteAccessService {
           : {
               'kind': panel.kind.name,
               'part': panel.panelPart?.name,
-              'text': visibleText(panel.text),
+              'text': panelText,
               if (panel.confirmation case final confirmation?)
                 'confirmation': {
                   'prompt': visibleText(confirmation.prompt),
@@ -825,15 +865,14 @@ const sessions = $('sessions'), input = $('cmd'), out = $('out');
 const url = new URL('/', location.href);
 url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
 url.searchParams.set('token', new URLSearchParams(location.search).get('token'));
-const ws = new WebSocket(url.href);
+let ws, reconnectTimer, retry = 0, suspended = false;
 const phases = {idle:'空闲', connecting:'连接中', signingIn:'登录中', playing:'在线', closed:'离线', demo:'演示'};
 let current = null, pending = null, commandPending = null, requestSequence = 0;
-let panelTemplate = null;
 let currentContext = '', lastList = '', composing = false, follow = true;
 const rendered = new Map();
 
 function controls() {
-  const online = ws.readyState === WebSocket.OPEN;
+  const online = ws?.readyState === WebSocket.OPEN && !!current;
   sessions.disabled = !online || !!pending || !!commandPending || !sessions.options.length;
   const disabled = !online || !!pending || !!commandPending || !current?.canSend;
   input.disabled = $('send').disabled = disabled;
@@ -851,32 +890,38 @@ function card(id, title, text, actions = []) {
   const buttons = document.createElement('div');
   const owner = current.id;
   buttons.className = 'actions';
-  for (const action of actions) {
-    if (!action.command) {
-      box.append('\n' + action.label);
-      continue;
-    }
-    const button = document.createElement('button');
-    button.textContent = action.label || action.command;
-    button.onclick = () => {
-      if (current.id !== owner || !button.isConnected) return;
-      if (action.command.includes('$txt#')) {
-        panelTemplate = action.command;
-        input.value = '';
-        input.placeholder = '输入内容';
-        input.focus({preventScroll: true});
-        return;
+  function addActions(parent, actions) {
+    for (const action of actions) {
+      if (action.menu?.length) {
+        const group = document.createElement('details');
+        const label = document.createElement('summary');
+        label.textContent = action.label;
+        group.append(label);
+        addActions(group, action.menu);
+        parent.append(group);
+        continue;
       }
-      send(action.command, true);
-    };
-    buttons.append(button);
+      if (!action.command) {
+        parent.append('\n' + action.label);
+        continue;
+      }
+      const button = document.createElement('button');
+      button.textContent = action.label || action.command;
+      button.onclick = () => {
+        if (current.id !== owner || !button.isConnected) return;
+        send(action.command, true);
+      };
+      parent.append(button);
+    }
   }
-  if (buttons.childElementCount) box.append(buttons);
+  addActions(buttons, actions);
+  if (buttons.hasChildNodes()) box.append(buttons);
 }
 
 function render(bundle) {
   const {sessions: list, selectedId, session} = bundle;
   if (pending && selectedId !== pending && list.some(item => item.id === pending)) return;
+  retry = 0;
   pending = null;
   const options = list.map(item => [item.id, (item.account || '会话') + ' · ' + item.id]);
   const signature = JSON.stringify(options);
@@ -893,7 +938,6 @@ function render(bundle) {
   }
   if (switched) {
     commandPending = null;
-    panelTemplate = null;
     rendered.clear();
     $('details').scrollTop = $('room').scrollTop = 0;
     follow = true;
@@ -901,7 +945,8 @@ function render(bundle) {
   current = session;
   currentContext = bundle.context || session.context || '';
   input.placeholder = session.sensitive ? '输入口令' : session.awaitingEnter ? '按回车进入' : '输入命令';
-  if (panelTemplate) input.placeholder = '输入内容';
+  if (!session.sensitive && session.panel?.part === 'inputTemplate') input.placeholder = session.panel.text || '输入内容';
+  if (session.panel?.confirmation) input.placeholder = session.panel.confirmation.quantity ? '输入数量' : '确认输入 y，取消输入 n';
   $('state').textContent = phases[session.phase] || session.phase;
   card('room', session.room || '未定位', session.description, [...session.exits, ...session.shortcuts]);
   const map = session.map;
@@ -942,22 +987,52 @@ $('toggle').onclick = () => {
   $('toggle').textContent = details ? '返回' : '详情';
   if (!details && follow) out.scrollTop = out.scrollHeight;
 };
-ws.onclose = () => {
-  $('state').textContent = '已断开';
+function connect() {
+  clearTimeout(reconnectTimer);
+  const socket = ws = new WebSocket(url.href);
+  pending = current?.id || null;
+  commandPending = null;
   controls();
-};
-ws.onmessage = event => {
-  const message = JSON.parse(event.data);
+  socket.onopen = () => {
+    if (socket === ws && pending) socket.send(JSON.stringify({type: 'select', sessionId: pending}));
+  };
+  socket.onclose = () => {
+    if (ws !== socket) return;
+    if (input.type === 'password') input.value = '';
+    if (commandPending) $('error').textContent = '连接中断，请核对上一条指令的执行结果';
+    commandPending = null;
+    controls();
+    if (suspended) return;
+    const delay = Math.min(30, 2 ** retry++);
+    $('state').textContent = '已断开，' + delay + ' 秒后重连';
+    reconnectTimer = setTimeout(connect, delay * 1000);
+  };
+  socket.onmessage = event => {
+    if (socket === ws) receive(JSON.parse(event.data));
+  };
+}
+window.addEventListener('pagehide', () => {
+  suspended = true;
+  clearTimeout(reconnectTimer);
+  ws.close();
+});
+window.addEventListener('pageshow', () => {
+  if (!suspended) return;
+  suspended = false;
+  connect();
+});
+connect();
+function receive(message) {
   if (message.type === 'snapshot') render(message);
   if (message.type === 'accepted' && commandPending &&
       message.requestId === commandPending.id &&
       message.sessionId === commandPending.sessionId) {
     if (input.value === commandPending.value) input.value = '';
-    panelTemplate = null;
     commandPending = null;
     controls();
   }
   if (message.type === 'error') {
+    if (message.message === 'unknown_session' && !pending && !commandPending) return;
     if (message.requestId != null && commandPending &&
         message.requestId === commandPending.id) {
       commandPending = null;
@@ -968,7 +1043,7 @@ ws.onmessage = event => {
     $('error').textContent = message.message === 'command_rejected' ? '指令未发送，请检查会话状态' : '请求失败，请重新选择会话';
     controls();
   }
-};
+}
 sessions.onchange = () => {
   if (ws.readyState !== WebSocket.OPEN) return;
   $('error').textContent = '';
@@ -986,16 +1061,8 @@ function send(command, action = false) {
   ws.send(JSON.stringify({type: 'command', action, sessionId: current.id, context: currentContext, requestId: id, command}));
   return true;
 }
-function sendPanelInput(template, value) {
-  if (input.disabled || ws.readyState !== WebSocket.OPEN || sessions.value !== current.id) return;
-  const id = ++requestSequence;
-  commandPending = {id, sessionId: current.id, value};
-  controls();
-  ws.send(JSON.stringify({type: 'panelInput', sessionId: current.id, context: currentContext,
-    requestId: id, command: template, value}));
-}
 function submit() {
-  if (!composing && (panelTemplate ? sendPanelInput(panelTemplate, input.value) : send(input.value))) {
+  if (!composing && send(input.value)) {
     input.focus({preventScroll: true});
   }
 }
