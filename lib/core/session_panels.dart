@@ -50,6 +50,17 @@ extension GameSessionTypedInput on GameSession {
     return true;
   }
 
+  List<GameAction> get scrollActions =>
+      !isAnsi && panel?.panelPart == PanelPart.scroll
+      ? ZjProtocol.scrollActions
+      : const [];
+
+  bool turnPage(GameEvent expected, String direction) {
+    if (!scrollActions.any((action) => action.command == direction))
+      return false;
+    return submitPanel(expected, [direction], keepOpen: true);
+  }
+
   void _recordHistory(String command) {
     commandHistory.remove(command);
     _append(commandHistory, command, 30);

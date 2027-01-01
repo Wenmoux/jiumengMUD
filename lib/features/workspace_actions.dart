@@ -172,14 +172,8 @@ extension _WorkspaceActions on _WorkspaceState {
       return;
     }
     final panel = widget.session.panel;
-    if (panel == null) {
-      if (_tryCommand(() => widget.session.send(order))) {
-        chronicle.recordCommand(order, manual: false);
-      }
-    } else {
-      if (_submitAction([order], parent: panel)) {
-        chronicle.recordCommand(order, manual: false);
-      }
+    if (_submitAction([order], parent: panel)) {
+      chronicle.recordCommand(order, manual: false);
     }
   }
 

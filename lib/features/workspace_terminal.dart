@@ -305,6 +305,8 @@ extension _WorkspaceTerminal on _WorkspaceState {
     if (_terminalMenu == null) return;
     if (!session.canSend ||
         !identical(_terminalMenuPanel, session.panel) ||
+        _terminalMenuSource != null &&
+            !identical(_terminalMenuSource, session.shortcuts) ||
         _terminalMenuRoom != session.roomRevision ||
         _terminalMenuGeneration != session.ansiAdapterContext.generation) {
       _terminalMenu = null;
@@ -312,10 +314,16 @@ extension _WorkspaceTerminal on _WorkspaceState {
     }
   }
 
-  Widget _terminalAction(GameAction item) => _terminalButton(item.label, () {
+  Widget _terminalAction(GameAction item) =>
+      _terminalButton(item.label, () => _selectTerminalAction(item));
+
+  void _selectTerminalAction(GameAction item) {
     if (item.menu.isNotEmpty) {
       _refresh(() {
         _terminalMenu = item.menu;
+        _terminalMenuSource = widget.session.shortcuts.contains(item)
+            ? widget.session.shortcuts
+            : null;
         _terminalMenuPanel = widget.session.panel;
         _terminalMenuRoom = widget.session.roomRevision;
         _terminalMenuGeneration = widget.session.ansiAdapterContext.generation;
@@ -323,7 +331,7 @@ extension _WorkspaceTerminal on _WorkspaceState {
     } else {
       _terminalOrder(item.command);
     }
-  });
+  }
 
   void _terminalOrder(String order) {
     final s = widget.session;
@@ -415,6 +423,11 @@ extension _WorkspaceTerminal on _WorkspaceState {
                     ),
                   ),
             ],
+            for (final page in s.scrollActions)
+              _terminalButton(
+                page.label,
+                () => _tryCommand(() => s.turnPage(panel, page.command)),
+              ),
             if (s.isAnsi)
               for (final item in s.ansiPanels.navigation) _terminalAction(item),
             if (s.isAnsi && s.ansiPanels.paging)

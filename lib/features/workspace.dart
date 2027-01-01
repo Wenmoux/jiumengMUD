@@ -230,6 +230,7 @@ class _WorkspaceState extends State<Workspace> {
   bool _terminalCommandsVisible = true;
   List<GameAction>? _terminalMenu;
   GameEvent? _terminalMenuPanel;
+  List<GameAction>? _terminalMenuSource;
   int _terminalMenuRoom = -1;
   int _terminalMenuGeneration = -1;
   int _settingsIndexOnOpen = 0;
@@ -409,8 +410,38 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   void _selectGroup(GameAction action) {
+    if (action.menu.isNotEmpty) {
+      if (widget.terminalMode) {
+        _selectTerminalAction(action);
+        return;
+      }
+      final session = widget.session;
+      final parent = session.panel;
+      final generation = session.ansiAdapterContext.generation;
+      unawaited(
+        _open(
+          visibleText(action.label),
+          _interactionBody(
+            [GameEvent(EventKind.panel, '', actions: action.menu)],
+            '',
+            topics: false,
+            submit: (orders) {
+              if (session.ansiAdapterContext.generation != generation ||
+                  !session.shortcuts.contains(action)) {
+                _closeLocal();
+                return _commandRejected('菜单已更新，请重新选择。');
+              }
+              final sent = _submitAction(orders, parent: parent);
+              if (sent) _closeLocal();
+              return sent;
+            },
+          ),
+        ),
+      );
+      return;
+    }
     if (_collapseGroup(action.key)) return;
-    if (action.command.startsWith('mycmds ') && action.menu.isEmpty) {
+    if (action.command.startsWith('mycmds ')) {
       if (!_tryCommand(() => widget.session.send(action.command))) return;
       // 成功收到指令后再统一切换，失败时保留原信笺供重试。
       setState(() {

@@ -213,6 +213,10 @@ abstract interface class GameProtocol {
 
 class ZjProtocol implements GameProtocol {
   static const escape = '\x1b';
+  static const scrollActions = [
+    GameAction(key: 'previous', label: '上一页', command: 'b'),
+    GameAction(key: 'next', label: '下一页', command: 'n'),
+  ];
   static final _frameStart = RegExp(r'\x1b(\d{3})');
   static final _gridPrefix = RegExp(r'^\$(\d+)(?:,\d+)*#');
   static final _menuStart = RegExp(r'\x1b020');
@@ -370,7 +374,9 @@ class ZjProtocol implements GameProtocol {
       final head = entry.substring(0, first);
       final tail = entry.substring(first + 1);
       if (code == 20) {
-        if (tail.isNotEmpty) {
+        if (head.trim().isNotEmpty &&
+            tail.trim().isNotEmpty &&
+            !tail.contains(escape)) {
           result.add(GameAction(key: head, label: head, command: tail));
         }
       } else if (code == 8 || code == 9) {
@@ -424,7 +430,10 @@ class ZjProtocol implements GameProtocol {
             .replaceAll(r'$br#', '\n')
             .split('|')
             .first;
-        result.add(_button(head, label, command));
+        final action = _button(head, label, command);
+        if (command.contains(escape) && action.menu.isEmpty) continue;
+        if (command.isNotEmpty && visibleText(label).trim().isEmpty) continue;
+        result.add(action);
       } else if (tail.isNotEmpty) {
         result.add(_button(head, head, tail));
       }

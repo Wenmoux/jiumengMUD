@@ -242,16 +242,11 @@ extension _WorkspaceInteraction on _WorkspaceState {
           alignment: WrapAlignment.end,
           spacing: 4,
           children: [
-            TextButton(
-              onPressed: () =>
-                  session.submitPanel(panel, ['b'], keepOpen: true),
-              child: const Text('上一页'),
-            ),
-            TextButton(
-              onPressed: () =>
-                  session.submitPanel(panel, ['n'], keepOpen: true),
-              child: const Text('下一页'),
-            ),
+            for (final action in session.scrollActions)
+              TextButton(
+                onPressed: () => session.turnPage(panel, action.command),
+                child: Text(action.label),
+              ),
             TextButton(
               onPressed: session.dismissPanel,
               child: const Text('结束'),

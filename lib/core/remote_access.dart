@@ -504,6 +504,9 @@ class RemoteAccessService {
     if (prompt != null) return !action && _answer(session, prompt, command);
     if (containsRobotMenuCommand(command)) return false;
     if (!action) return session.sendTypedExpanded(command);
+    if (session.scrollActions.any((item) => item.command == command)) {
+      return session.turnPage(session.panel!, command);
+    }
     final actions = [
       ...session.exits,
       ...session.shortcuts,
@@ -777,6 +780,7 @@ class RemoteAccessService {
                   'quantity': confirmation.quantity,
                 },
               'actions': [
+                ...session.scrollActions.map(_action),
                 for (final event in session.panelOutput)
                   ...event.actions.map(_action),
                 for (final event in session.panelOutput)
