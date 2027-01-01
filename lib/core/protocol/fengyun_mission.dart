@@ -25,8 +25,11 @@ class MissionReply {
 }
 
 class MissionQuery {
-  MissionQuery(this.mode, [Iterable<String> names = const []])
-    : names = Set.unmodifiable(names) {
+  MissionQuery(
+    this.mode, [
+    Iterable<String> names = const [],
+    this.commandRoot = 'taskloc',
+  ]) : names = Set.unmodifiable(names) {
     if (!this.names.every(validName) ||
         !(switch (mode) {
           MissionMode.catalog => this.names.isEmpty,
@@ -40,6 +43,7 @@ class MissionQuery {
 
   final MissionMode mode;
   final Set<String> names;
+  final String commandRoot;
   static const itemLimit = 256;
   static final _separator = RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029,，;；|]');
   static bool validName(Object? name) =>
@@ -50,23 +54,24 @@ class MissionQuery {
       !_separator.hasMatch(name);
 
   String get command => switch (mode) {
-    MissionMode.catalog => 'taskloc',
-    MissionMode.area => 'taskloc area ${names.single}',
-    MissionMode.find => 'taskloc find ${names.single}',
-    MissionMode.selection => 'taskloc sel ${names.join(",")}',
+    MissionMode.catalog => commandRoot,
+    MissionMode.area => '$commandRoot area ${names.single}',
+    MissionMode.find => '$commandRoot find ${names.single}',
+    MissionMode.selection => '$commandRoot sel ${names.join(",")}',
   };
+
+  MissionQuery withCommandRoot(String root) => MissionQuery(mode, names, root);
 }
 
 class MissionCollector {
-  MissionCollector(this.query);
+  MissionCollector(this.query, {this.prefix = '##TL|', this.end = '##TL|E'});
   final MissionQuery query;
+  final String prefix;
+  final String end;
   final _areas = <String, int>{};
   final _items = <String>{};
   final _rows = <String, MissionRow>{};
   String? _failure;
-  static const prefix = '##TL|';
-  static const end = '##TL|E';
-
   MissionReply? read(String line) {
     final catalog = query.mode == MissionMode.catalog;
     if (line == end) {

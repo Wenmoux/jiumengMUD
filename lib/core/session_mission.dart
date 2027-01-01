@@ -6,7 +6,11 @@
 part of 'session.dart';
 
 class _MissionRequest {
-  _MissionRequest(MissionQuery query) : collector = MissionCollector(query);
+  _MissionRequest(
+    MissionQuery query, {
+    required String prefix,
+    required String end,
+  }) : collector = MissionCollector(query, prefix: prefix, end: end);
   final MissionCollector collector;
   final result = Completer<MissionReply>();
   Timer? timeout;
@@ -19,6 +23,14 @@ class _MissionRequest {
 
 extension GameSessionMission on GameSession {
   bool get allowsMissions => ansiCapability('missions');
+
+  Map<String, dynamic> get _missionSpec =>
+      (_effectiveAnsiAdapter?.json['missions'] as Map?)
+          ?.cast<String, dynamic>() ??
+      const {};
+
+  String get _missionPrefix => _missionSpec['prefix'] as String? ?? '##TL|';
+  String get _missionEnd => _missionSpec['end'] as String? ?? '##TL|E';
 
   int get missionGeneration => _generation;
 
@@ -43,15 +55,23 @@ extension GameSessionMission on GameSession {
     if (!allowsMissions || !canSend || !_ansiRefresh.entered && room.isEmpty) {
       return const MissionReply(error: '请先进入风云世界，再查看使命。');
     }
+    final configured = query.withCommandRoot(
+      _missionSpec['commandRoot'] as String? ?? 'taskloc',
+    );
     final state = _ansiRefresh;
     if (_ansiQueryBusy) return const MissionReply(error: '还有查询未结束，请稍后再试。');
     if (state.missionTimedOut && query.mode != MissionMode.catalog) {
       return const MissionReply(error: '上次查询超时，请先刷新清单。');
     }
-    if (!_validLine(query.command) || !_writeAnsiCommand(query.command)) {
+    if (!_validLine(configured.command) ||
+        !_writeAnsiCommand(configured.command)) {
       return const MissionReply(error: '使命查询未发送，请检查连接和名单长度。');
     }
-    final request = state.mission = _MissionRequest(query);
+    final request = state.mission = _MissionRequest(
+      configured,
+      prefix: _missionPrefix,
+      end: _missionEnd,
+    );
     request.timeout = Timer(const Duration(seconds: 6), () {
       if (!identical(state.mission, request)) return;
       state.mission = null;
@@ -67,18 +87,19 @@ extension GameSessionMission on GameSession {
     final request = state.mission;
     if (request == null && !state.missionTimedOut) return false;
     final line = plain.trim().replaceFirst(_ansiPromptPrefix, '');
+    final prefix = request?.collector.prefix ?? _missionPrefix;
+    final end = request?.collector.end ?? _missionEnd;
     if (preview) {
       return line.isNotEmpty &&
-          (line.startsWith(MissionCollector.prefix) ||
-              MissionCollector.prefix.startsWith(line));
+          (line.startsWith(prefix) || prefix.startsWith(line));
     }
-    if (!line.startsWith(MissionCollector.prefix)) return false;
+    if (!line.startsWith(prefix)) return false;
     if (state.missionTimedOut) {
       if (request != null &&
-          (line.startsWith('##TL|A|') || line.startsWith('##TL|N|'))) {
+          (line.startsWith('${prefix}A|') || line.startsWith('${prefix}N|'))) {
         state.missionTimedOut = false;
       } else {
-        if (line == MissionCollector.end) state.missionTimedOut = false;
+        if (line == end) state.missionTimedOut = false;
         return true;
       }
     }

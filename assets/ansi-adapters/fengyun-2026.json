@@ -23,6 +23,11 @@
     "equipment": "equip",
     "ampInventory": "jsoninv full"
   },
+  "missions": {
+    "commandRoot": "taskloc",
+    "prefix": "##TL|",
+    "end": "##TL|E"
+  },
   "connection": {
     "name": "风云2026",
     "host": "fengyun2026.top",
