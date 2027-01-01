@@ -119,9 +119,8 @@ extension GameSessionAnsiInventory on GameSession {
       manual: manual,
       relatedActions: [
         if (ansiEquipmentInventory ||
-            RegExp(
-              r'^(?:get |look |wear |remove |wield |unwield |eat |drink |use |show |yihuo (?:un)?equip\b|soulring (?:un)?equip\b)',
-            ).hasMatch(order))
+            matchAnsiAdapter(order)?.rule.hasEffect('inventory-operation') ==
+                true)
           const GameAction(key: 'back', label: '返回行囊', command: 'inventory'),
       ],
     );

@@ -400,7 +400,7 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
   _id(r['family'], 'family');
   _choice(r['mode'], {'panel', 'send', 'builtin'}, 'mode');
   for (final effect in adapterList(r['effects'] ?? [], 'rule effects', 8)) {
-    _choice(effect, {'equipment-change'}, 'rule effect');
+    _choice(effect, {'equipment-change', 'inventory-operation'}, 'rule effect');
   }
   if (r['mode'] == 'builtin' &&
       (r['wireCommand'] != null ||

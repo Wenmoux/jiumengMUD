@@ -1102,6 +1102,7 @@
         "kind": "text",
         "title": "物品详情"
       },
+      "effects": ["inventory-operation"],
       "actions": [
         {
           "id": "look",

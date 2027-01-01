@@ -663,7 +663,7 @@
         "kind": "text",
         "title": "装备回执"
       },
-      "effects": ["equipment-change"],
+      "effects": ["equipment-change", "inventory-operation"],
       "actions": [
         {
           "id": "refresh-inventory",
@@ -694,7 +694,7 @@
         "kind": "text",
         "title": "持握回执"
       },
-      "effects": ["equipment-change"],
+      "effects": ["equipment-change", "inventory-operation"],
       "actions": [
         {
           "id": "refresh-inventory",
@@ -815,7 +815,7 @@
         "kind": "text",
         "title": "脱下回执"
       },
-      "effects": ["equipment-change"],
+      "effects": ["equipment-change", "inventory-operation"],
       "actions": [
         {
           "id": "refresh-inventory",
@@ -846,7 +846,7 @@
         "kind": "text",
         "title": "收起回执"
       },
-      "effects": ["equipment-change"],
+      "effects": ["equipment-change", "inventory-operation"],
       "actions": [
         {
           "id": "refresh-inventory",
@@ -882,6 +882,7 @@
         "kind": "text",
         "title": "给予回执"
       },
+      "effects": ["inventory-operation"],
       "actions": [
         {
           "id": "refresh-inventory",
