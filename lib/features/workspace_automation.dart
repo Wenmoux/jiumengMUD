@@ -1,5 +1,5 @@
-// [INPUT]: 会话运行状态、插件变更、账号方案快照与脚本文件。
-// [OUTPUT]: 按可见范围构建分组和触发器，按项刷新机器人、插件和日志。
+// [INPUT]: 会话运行状态、Lua 宿主变更、账号方案快照与脚本文件。
+// [OUTPUT]: 机枢与共享选择器，按可见条目刷新插件、任务和触发器。
 // [POS]: 横竖屏共用机枢。页面编辑方案，插件的恢复和持久化由会话负责。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -32,6 +32,29 @@ String _automationError(Object error) => switch (error) {
   _ => '未能完成操作，请重试',
 };
 
+// 父级更新配置时创建新选择器。运行通知只刷新选中值发生变化的子树。
+Widget _watchAutomation<T>(
+  Listenable source,
+  T Function() read,
+  Widget Function(T) render, {
+  bool Function(T, T)? equals,
+}) {
+  late T previous;
+  Widget? cached;
+  return ListenableBuilder(
+    listenable: source,
+    builder: (context, _) {
+      final value = read();
+      if (cached == null ||
+          !(equals?.call(previous, value) ?? previous == value)) {
+        previous = value;
+        cached = render(value);
+      }
+      return cached!;
+    },
+  );
+}
+
 class _AutomationSettings extends StatefulWidget {
   const _AutomationSettings({
     super.key,
@@ -59,7 +82,8 @@ class _AutomationSettingsState extends State<_AutomationSettings>
   StreamSubscription<Object?>? _luaHostSubscription;
   bool _editingLua = false;
   var library = AutomationStorage.empty;
-  List<LuaPluginRecord> luaPlugins = const [];
+  final _plugins = ValueNotifier<List<LuaPluginRecord>>(const []);
+  List<LuaPluginRecord> get luaPlugins => _plugins.value;
   Map<String, String> icons = const {};
   final restoredFlows = <String, List<AutomationTrigger>>{};
   final linkedLabels = <String, String>{};
@@ -74,26 +98,19 @@ class _AutomationSettingsState extends State<_AutomationSettings>
     bots = widget.quick;
     if (!widget.quick) {
       _luaHostSubscription = _luaHost.pluginChanges.listen((_) {
-        if (!mounted) return;
-        final current = _luaHost.pluginInfos;
-        final byId = {for (final plugin in current) plugin.id: plugin};
-        final next = [
-          for (final record in luaPlugins)
-            if (byId[record.bundle.id] case final info?)
-              LuaPluginRecord(
-                record.bundle,
-                enabled: info.enabled,
-                validated: record.validated,
-              )
-            else
-              record,
-        ];
-        if (next.length != luaPlugins.length ||
-            next.asMap().entries.any(
-              (entry) => entry.value.enabled != luaPlugins[entry.key].enabled,
-            )) {
-          setState(() => luaPlugins = List.unmodifiable(next));
+        if (!_currentRole) return;
+        List<LuaPluginRecord>? next;
+        for (final (index, record) in luaPlugins.indexed) {
+          final enabled = _luaHost.installed(record.bundle.id)?.enabled;
+          if (enabled == null || enabled == record.enabled) continue;
+          next ??= List.of(luaPlugins);
+          next[index] = LuaPluginRecord(
+            record.bundle,
+            enabled: enabled,
+            validated: record.validated,
+          );
         }
+        if (next != null) _plugins.value = List.unmodifiable(next);
       });
     }
     _load();
@@ -102,6 +119,7 @@ class _AutomationSettingsState extends State<_AutomationSettings>
   @override
   void dispose() {
     _luaHostSubscription?.cancel();
+    _plugins.dispose();
     super.dispose();
   }
 
@@ -118,7 +136,7 @@ class _AutomationSettingsState extends State<_AutomationSettings>
       final data = snapshot.library;
       setState(() {
         library = data;
-        luaPlugins = savedLua;
+        _plugins.value = savedLua;
         icons = snapshot.icons;
         bots =
             widget.quick ||
@@ -163,7 +181,7 @@ class _AutomationSettingsState extends State<_AutomationSettings>
     } finally {
       if (_currentRole) {
         final saved = await widget.session.loadLuaPlugins();
-        if (_currentRole) setState(() => luaPlugins = saved);
+        if (_currentRole) _plugins.value = saved;
       }
     }
   }
@@ -759,13 +777,7 @@ class _AutomationSettingsState extends State<_AutomationSettings>
       slivers: [
         SliverToBoxAdapter(
           child: _watchRuntime(
-            () => (
-              runtime.enabled,
-              runtime.running,
-              runtime.completed,
-              runtime.robotStatus,
-              runtime.activeScriptTitle,
-            ),
+            () => (runtime.enabled, runtime.running, runtime.activeScriptTitle),
             _runControls,
           ),
         ),
@@ -820,22 +832,21 @@ class _AutomationSettingsState extends State<_AutomationSettings>
             }),
           gap,
           SliverToBoxAdapter(
-            child: ListenableBuilder(
-              listenable: runtime,
-              builder: (context, _) {
-                final logs = runtime.logs;
-                return _SettingsGroup('最近执行', [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                    child: logs.isEmpty
-                        ? const Text('尚无记录')
-                        : Text(
-                            logs.join('\n'),
-                            style: const TextStyle(height: 1.6),
-                          ),
-                  ),
-                ]);
-              },
+            child: _watchAutomation<List<String>>(
+              runtime,
+              () => runtime.logs,
+              (logs) => _SettingsGroup('最近执行', [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                  child: logs.isEmpty
+                      ? const Text('尚无记录')
+                      : Text(
+                          logs.join('\n'),
+                          style: const TextStyle(height: 1.6),
+                        ),
+                ),
+              ]),
+              equals: listEquals,
             ),
           ),
         ],
@@ -843,22 +854,8 @@ class _AutomationSettingsState extends State<_AutomationSettings>
     );
   }
 
-  // 每个可见条目只关注自己的值。父级更新规则、权限或别名时重新创建监听。
-  Widget _watchRuntime<T>(T Function() read, Widget Function() render) {
-    var previous = read();
-    Widget? cached;
-    return ListenableBuilder(
-      listenable: runtime,
-      builder: (context, _) {
-        final value = read();
-        if (previous != value) {
-          previous = value;
-          cached = null;
-        }
-        return cached ??= render();
-      },
-    );
-  }
+  Widget _watchRuntime<T>(T Function() read, Widget Function() render) =>
+      _watchAutomation(runtime, read, (_) => render());
 
   Widget _ruleTile(AutomationTrigger rule) => ListTile(
     leading: rule.manual
@@ -922,8 +919,12 @@ class _AutomationSettingsState extends State<_AutomationSettings>
               ),
             ],
           ),
-          Text(
-            '${runtime.enabled ? '触发器监听中' : '触发器已停止'} · ${runtime.robotStatus}${runtime.running && runtime.completed > 0 ? ' · 已完成 ${runtime.completed} 次' : ''}',
+          _watchRuntime(
+            () =>
+                (runtime.robotStatus, runtime.running ? runtime.completed : 0),
+            () => Text(
+              '${runtime.enabled ? '触发器监听中' : '触发器已停止'} · ${runtime.robotStatus}${runtime.running && runtime.completed > 0 ? ' · 已完成 ${runtime.completed} 次' : ''}',
+            ),
           ),
           if (runtime.activeScriptTitle case final task?)
             ListTile(
@@ -1011,11 +1012,10 @@ class _AutomationSettingsState extends State<_AutomationSettings>
     ),
   ]);
 
-  Widget _pluginList() => _SettingsGroup.sliver(
-    context,
-    'Lua 插件',
-    luaPlugins.length + 1,
-    (_, index) {
+  Widget _pluginList() => _watchAutomation(
+    _plugins,
+    () => luaPlugins.length,
+    (count) => _SettingsGroup.sliver(context, 'Lua 插件', count + 1, (_, index) {
       if (index == 0) {
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
@@ -1039,51 +1039,59 @@ class _AutomationSettingsState extends State<_AutomationSettings>
           ),
         );
       }
-      final record = luaPlugins[index - 1];
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(record.bundle.name),
-          leading: Switch(
-            value: record.enabled,
-            onChanged: writable && (record.validated || record.enabled)
-                ? (value) => _setLuaPlugin(record, value)
-                : null,
-          ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                tooltip: '编辑脚本参数',
-                onPressed: writable
-                    ? () => _editLuaPluginParameters(record)
-                    : null,
-                icon: const Icon(Icons.tune_outlined),
-              ),
-              IconButton(
-                tooltip: '离线预检',
-                onPressed: writable ? () => _testLuaPlugin(record) : null,
-                icon: const Icon(Icons.science_outlined),
-              ),
-              IconButton(
-                tooltip: '移除插件',
-                onPressed: writable ? () => _removeLuaPlugin(record) : null,
-                icon: const Icon(Icons.delete_outline),
-              ),
-            ],
-          ),
-          isThreeLine: true,
-          subtitle: Text(
-            '${record.bundle.sources.length} 个 Lua 模块 · ${record.bundle.files.length} 个数据文件\n${record.enabled
-                ? '运行中'
-                : record.validated
-                ? '预检通过 · 可合并启用'
-                : '隔离草稿 · 待预检'}',
-          ),
-        ),
+      return _watchAutomation<LuaPluginRecord?>(
+        _plugins,
+        () => luaPlugins.elementAtOrNull(index - 1),
+        (record) =>
+            record == null ? const SizedBox.shrink() : _pluginTile(record),
+        equals: (a, b) =>
+            a?.bundle == b?.bundle &&
+            a?.enabled == b?.enabled &&
+            a?.validated == b?.validated,
       );
-    },
+    }),
+  );
+
+  Widget _pluginTile(LuaPluginRecord record) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12),
+    child: ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(record.bundle.name),
+      leading: Switch(
+        value: record.enabled,
+        onChanged: writable && (record.validated || record.enabled)
+            ? (value) => _setLuaPlugin(record, value)
+            : null,
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: '编辑脚本参数',
+            onPressed: writable ? () => _editLuaPluginParameters(record) : null,
+            icon: const Icon(Icons.tune_outlined),
+          ),
+          IconButton(
+            tooltip: '离线预检',
+            onPressed: writable ? () => _testLuaPlugin(record) : null,
+            icon: const Icon(Icons.science_outlined),
+          ),
+          IconButton(
+            tooltip: '移除插件',
+            onPressed: writable ? () => _removeLuaPlugin(record) : null,
+            icon: const Icon(Icons.delete_outline),
+          ),
+        ],
+      ),
+      isThreeLine: true,
+      subtitle: Text(
+        '${record.bundle.sources.length} 个 Lua 模块 · ${record.bundle.files.length} 个数据文件\n${record.enabled
+            ? '运行中'
+            : record.validated
+            ? '预检通过 · 可合并启用'
+            : '隔离草稿 · 待预检'}',
+      ),
+    ),
   );
 }
 
