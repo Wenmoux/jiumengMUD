@@ -233,6 +233,54 @@ class AnsiStorageDefinition {
   final String kind;
 }
 
+class AnsiEquipmentActions {
+  AnsiEquipmentActions(Map<String, Map<String, String>> actions)
+    : _actions = {
+        for (final entry in actions.entries)
+          entry.key: Map.unmodifiable(entry.value),
+      };
+
+  final Map<String, Map<String, String>> _actions;
+
+  String? command(String category, String operation) =>
+      _actions[category]?[operation];
+}
+
+AnsiEquipmentActions? _equipmentActions(dynamic raw) {
+  if (raw == null) return null;
+  if (raw is! Map || raw.length > 32) {
+    throw const FormatException('equipmentActions 须为最多 32 项的对象');
+  }
+  final result = <String, Map<String, String>>{};
+  for (final entry in raw.entries) {
+    final category = _id(entry.key, 'equipmentActions category');
+    final actions = adapterObject(entry.value, {
+      'equip',
+      'unequip',
+    }, 'equipmentActions.$category');
+    final parsed = <String, String>{};
+    for (final operation in actions.keys) {
+      final command = actions[operation];
+      if (command == null) continue;
+      final value = adapterString(
+        command,
+        'equipmentActions.$category.$operation',
+      );
+      if (value.contains(';') || hasAnsiCommandMacro(value)) {
+        throw FormatException('equipmentActions.$category.$operation 须为单条游戏命令');
+      }
+      if (RegExp(r'\{(?!id\}|slot\})').hasMatch(value)) {
+        throw FormatException(
+          'equipmentActions.$category.$operation 只支持 {id} 和 {slot}',
+        );
+      }
+      parsed[operation] = value;
+    }
+    if (parsed.isNotEmpty) result[category] = parsed;
+  }
+  return AnsiEquipmentActions(result);
+}
+
 List<AnsiStorageDefinition> _storageDefinitions(dynamic raw) {
   return [
     for (final value in adapterList(raw ?? [], 'storage', 16))
@@ -296,6 +344,7 @@ class AnsiAdapterPackage {
     this.channels,
     this.storage,
     this.clientActions,
+    this.equipmentActions,
   ) : lines = AnsiLineRules(json) {
     for (final rule in rules) {
       if (rule.refreshCommand != null)
@@ -325,6 +374,7 @@ class AnsiAdapterPackage {
   final List<AnsiAdapterRule> rules;
   final List<AnsiStorageDefinition> storage;
   final Map<String, List<GameAction>> clientActions;
+  final AnsiEquipmentActions? equipmentActions;
   final _exact = <String, AnsiAdapterRule>{};
   final _templates = <String, List<AnsiAdapterRule>>{};
   final refresh = <String, String>{};
@@ -486,6 +536,7 @@ class AnsiAdapterPackage {
       'projection',
       'storage',
       'clientActions',
+      'equipmentActions',
     }, '适配包');
     if (utf8.encode(jsonEncode(p)).length > maxAnsiAdapterBytes ||
         p['format'] != 'jiumeng-ansi-adapter' ||
@@ -501,6 +552,7 @@ class AnsiAdapterPackage {
         : _connection(p['connection']);
     final storage = _storageDefinitions(p['storage']);
     final clientActions = _clientActions(p['clientActions']);
+    final equipmentActions = _equipmentActions(p['equipmentActions']);
     if (p.containsKey('recordEnd')) _checkRecordEnd(p['recordEnd']);
     if (p.containsKey('statusFields')) {
       final slots = adapterList(p['statusFields'], 'statusFields', 7);
@@ -682,6 +734,7 @@ class AnsiAdapterPackage {
       p.containsKey('channels') ? parseAnsiChannels(p['channels']) : const {},
       List.unmodifiable(storage),
       Map.unmodifiable(clientActions),
+      equipmentActions,
     );
   }
 }

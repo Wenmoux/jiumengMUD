@@ -56,6 +56,7 @@ class _AnsiRefresh {
     panels.inventoryCommand = inventoryCommand?.call() ?? 'inventory';
     panels.storageDefinitions = selection.package?.storage ?? const [];
     panels.clientActions = selection.package?.clientActions ?? const {};
+    inventory.equipmentActions = selection.package?.equipmentActions;
     panels.actorActions = (target, vendor) {
       final defaults = AnsiActor.actions(target, vendor: vendor);
       final configured =

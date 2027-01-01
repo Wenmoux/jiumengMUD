@@ -22,6 +22,16 @@
     "equipment": "jsoninv full",
     "ampInventory": "jsoninv full"
   },
+  "equipmentActions": {
+    "yihuo": {
+      "equip": "yihuo equip {id}",
+      "unequip": "yihuo unequip {slot}"
+    },
+    "soulring": {
+      "equip": "soulring equip",
+      "unequip": "soulring unequip"
+    }
+  },
   "person": [
     {"name": "查看描述", "commandTemplate": "look {target}"},
     {"name": "人物状态", "commandTemplate": "hp {target}"},

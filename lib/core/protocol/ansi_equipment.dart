@@ -4,6 +4,7 @@
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import '../models.dart';
+import '../ansi_adapter_rules.dart';
 import 'ansi_item_properties.dart';
 
 class AnsiEquipment {
@@ -81,7 +82,10 @@ class AnsiEquipment {
     return text.length > limit ? text.substring(0, limit) : text;
   }
 
-  static AnsiEquipment? read(Map data) {
+  static AnsiEquipment? read(
+    Map data, {
+    AnsiEquipmentActions? equipmentActions,
+  }) {
     if (data['bag'] is! List || data['equipped'] is! Map) return null;
     final bag = data['bag'] as List, worn = data['equipped'] as Map;
     if (bag.length > 512 || worn.length > 64) return null;
@@ -179,18 +183,32 @@ class AnsiEquipment {
         if (flag(item['is_yihuo']) || category == '异火') {
           final slot = int.tryParse('${item['yihuo_slot']}');
           if (!equipped || slot != null && slot > 0 && slot <= 32) {
-            action(
-              'equip',
-              equipped ? '卸下异火' : '装备异火',
-              equipped ? 'yihuo unequip $slot' : 'yihuo equip $id',
+            final command = equipmentActions?.command(
+              'yihuo',
+              equipped ? 'unequip' : 'equip',
             );
+            if (command != null) {
+              action(
+                'equip',
+                equipped ? '卸下异火' : '装备异火',
+                command
+                    .replaceAll('{id}', id)
+                    .replaceAll('{slot}', '${slot ?? ''}'),
+              );
+            }
           }
         } else if (flag(item['is_soulring']) || category == '魂环') {
-          action(
-            'equip',
-            equipped ? '卸下魂环' : '装备魂环',
-            'soulring ${equipped ? 'unequip' : 'equip'}',
+          final command = equipmentActions?.command(
+            'soulring',
+            equipped ? 'unequip' : 'equip',
           );
+          if (command != null) {
+            action(
+              'equip',
+              equipped ? '卸下魂环' : '装备魂环',
+              command.replaceAll('{id}', id).replaceAll('{slot}', ''),
+            );
+          }
         } else if (equipped ||
             [
               'is_weapon',

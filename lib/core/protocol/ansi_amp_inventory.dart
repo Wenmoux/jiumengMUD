@@ -5,6 +5,7 @@
 
 import 'dart:convert';
 
+import '../ansi_adapter_rules.dart';
 import 'ansi_equipment.dart';
 
 class AnsiAmpInventory {
@@ -21,6 +22,7 @@ class AnsiAmpInventory {
   int _total = 0, _size = 0;
   bool waiting = false;
   List<String> weaponTypes = const [];
+  AnsiEquipmentActions? equipmentActions;
   AnsiEquipment? snapshot;
 
   void begin() {
@@ -128,7 +130,7 @@ class AnsiAmpInventory {
         if (_type.hasMatch(type)) types.add(type);
       }
       weaponTypes = List.unmodifiable(types);
-      snapshot = AnsiEquipment.read(data);
+      snapshot = AnsiEquipment.read(data, equipmentActions: equipmentActions);
       _chunks.clear();
       waiting = false;
       return;
