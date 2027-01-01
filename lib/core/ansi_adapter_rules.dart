@@ -513,13 +513,15 @@ class AnsiAdapterPackage {
     final profiles = adapterList(
       scope['profiles'],
       'profiles',
-      AnsiProfile.textAdapterIds.length,
+      64,
     );
     if (profiles.isEmpty || profiles.toSet().length != profiles.length) {
       throw const FormatException('profiles 须非空且无重复');
     }
     for (final profile in profiles) {
-      _choice(profile, AnsiProfile.textAdapterIds, 'profile');
+      if (!AnsiProfile.isValidId(profile)) {
+        throw const FormatException('profile 必须是合法的档案 ID');
+      }
     }
     if (scope.containsKey('preferredProfile') &&
         !profiles.contains(scope['preferredProfile'])) {

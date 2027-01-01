@@ -209,11 +209,7 @@ class _EntryState extends State<Entry> {
     ansiLineEnding = {'\r\n', '\n', '\r'}.contains(saved['lineEnding'])
         ? saved['lineEnding'] as String
         : '\r\n';
-    ansiProfile =
-        AnsiProfile.values
-            .where((profile) => profile.name == saved['profile'])
-            .firstOrNull ??
-        AnsiProfile.generic;
+    ansiProfile = AnsiProfile.fromId(saved['profile']);
     ansiAutoLogin = saved['autoLogin'] is bool
         ? saved['autoLogin'] as bool
         : true;

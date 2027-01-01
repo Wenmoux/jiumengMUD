@@ -120,11 +120,7 @@ extension _EntryConnection on _EntryState {
             .where((e) => e.name == profile.encoding)
             .firstOrNull ??
         AnsiEncoding.auto;
-    final adapter =
-        AnsiProfile.values
-            .where((a) => a.name == profile.profile)
-            .firstOrNull ??
-        AnsiProfile.generic;
+    final adapter = AnsiProfile.fromId(profile.profile);
     try {
       await ClientPreferences.instance.saveCustomConnection(
         host: profile.host,
@@ -518,6 +514,17 @@ extension _EntryConnection on _EntryState {
       ),
     );
 
+    final profileOptions = <AnsiProfile>{
+      ...AnsiProfile.values,
+      ansiProfile,
+      if (pending != null)
+        for (final id in pending.profiles) AnsiProfile.fromId(id),
+    }.where((profile) {
+      return pending == null ||
+          pending.profiles.contains(profile.name) ||
+          profile == ansiProfile;
+    }).toList();
+
     final adapterOrTransport = connectionMode == GameConnectionMode.ansi
         ? _labeledControl(
             '区服适配',
@@ -525,13 +532,11 @@ extension _EntryConnection on _EntryState {
               dropdownKey: ValueKey(ansiProfile),
               value: ansiProfile,
               items: [
-                for (final profile in AnsiProfile.values)
-                  if (pending == null ||
-                      pending.profiles.contains(profile.name))
-                    DropdownMenuItem(
-                      value: profile,
-                      child: Text(profile.label),
-                    ),
+                for (final profile in profileOptions)
+                  DropdownMenuItem(
+                    value: profile,
+                    child: Text(profile.label),
+                  ),
               ],
               onChanged: enabled
                   ? (value) => _refresh(() {

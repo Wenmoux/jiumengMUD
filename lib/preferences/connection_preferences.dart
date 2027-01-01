@@ -205,7 +205,7 @@ extension ConnectionPreferences on ClientPreferences {
           ? (raw['name'] as String).trim()
           : '';
       final safeName = RegExp(r'[\x00-\x1f]').hasMatch(rawName) ? '' : rawName;
-      final profile = AnsiProfile.ids.contains(raw['profile'])
+      final profile = AnsiProfile.isValidId(raw['profile'])
           ? raw['profile'] as String
           : AnsiProfile.generic.name;
       final encoding =
@@ -324,7 +324,7 @@ extension ConnectionPreferences on ClientPreferences {
           (data['webSocket'] != true &&
               ((data['port'] as int) < 1 || (data['port'] as int) > 65535)) ||
           (data.containsKey('profile') &&
-              !AnsiProfile.ids.contains(data['profile'])) ||
+              !AnsiProfile.isValidId(data['profile'])) ||
           (data.containsKey('autoLogin') && data['autoLogin'] is! bool)) {
         return {};
       }
@@ -399,7 +399,7 @@ extension ConnectionPreferences on ClientPreferences {
         RegExp(r'[\x00-\x1f]').hasMatch(account) ||
         !{'zj', 'ansi'}.contains(mode) ||
         !{'auto', 'gbk', 'utf8', 'latin1'}.contains(encoding) ||
-        !AnsiProfile.ids.contains(profile) ||
+        !AnsiProfile.isValidId(profile) ||
         !validProfileTransport(config) ||
         !{'\r\n', '\n', '\r'}.contains(lineEnding) ||
         (!webSocket && (port < 1 || port > 65535))) {

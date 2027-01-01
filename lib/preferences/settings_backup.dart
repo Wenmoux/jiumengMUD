@@ -217,7 +217,7 @@ _Sections _portable(Object? source, {required bool importing}) {
         if (s == 'customConnection') {
           if (!validProfileTransport(profile) ||
               profile.containsKey('profile') &&
-                  !AnsiProfile.ids.contains(profile['profile']) ||
+                  !AnsiProfile.isValidId(profile['profile']) ||
               profile.containsKey('autoLogin') &&
                   profile['autoLogin'] is! bool) {
             throw FormatException('区服适配或登录选项无效 $s/$k');

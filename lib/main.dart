@@ -440,11 +440,7 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
                   .firstOrNull ??
               AnsiEncoding.auto,
           lineEnding: p['lineEnding'] as String? ?? '\r\n',
-          profile:
-              AnsiProfile.values
-                  .where((profile) => profile.name == p['profile'])
-                  .firstOrNull ??
-              AnsiProfile.xianlv,
+          profile: AnsiProfile.fromId(p['profile']),
           autoLogin: p['autoLogin'] is bool ? p['autoLogin'] as bool : true,
         );
         if (!mounted) return;
