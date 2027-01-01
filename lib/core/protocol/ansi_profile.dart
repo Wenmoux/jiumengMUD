@@ -41,19 +41,6 @@ enum AnsiProfile {
   final EvenniaEndpoint? evennia;
   String get scope => evennia == null ? 'ansi' : 'evennia:$name';
 
-  // 已保存的早期适配包只含标识，显式声明的查询和移动规则优先。
-  static const _yidaiId = 'ydzs-ansi';
-  static bool? movementFallback(String? adapterId) =>
-      adapterId == _yidaiId ? true : null;
-
-  String equipmentFallback(String? adapterId) => switch (this) {
-    xianlv => 'jsoninv full',
-    pkuxkx => 'i2',
-    fantatopia => 'score',
-    generic when adapterId == _yidaiId || adapterId == 'yidai-zongshi' => 'arm',
-    _ => 'equip',
-  };
-
   static AnsiProfile? lookup(Object? id) =>
       values.where((item) => item.name == id).firstOrNull;
 

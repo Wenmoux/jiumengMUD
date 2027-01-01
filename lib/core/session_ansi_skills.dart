@@ -168,7 +168,10 @@ extension GameSessionAnsiSkills on GameSession {
     book.probing = true;
     try {
       _ansiRefresh.inventory.begin();
-      if (!await _readAnsiQuery('jsoninv full')) return;
+      final inventoryCommand = ansiCommand('ampInventory');
+      if (inventoryCommand == null || !await _readAnsiQuery(inventoryCommand)) {
+        return;
+      }
       book.weaponTypes = _ansiRefresh.inventory.weaponTypes;
       _ansiRefresh.inventory.waiting = false;
       if (!await _readAnsiQuery('skills') || !await _readAnsiQuery('enable')) {

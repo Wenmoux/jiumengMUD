@@ -234,9 +234,9 @@ class CharacterFolioController extends ChangeNotifier {
     _tabAdapter = adapter;
     return CharacterFolioTab.defaultsFor(
       isAnsi: session.isAnsi,
-      profile: session.ansiProfile,
-      adapterId: adapter?.id,
-      equipmentCommand: adapter?.refresh['equipment'],
+      structured: session.usesEvennia,
+      equipmentCommand:
+          adapter?.commandFor('equipment') ?? adapter?.refresh['equipment'],
     );
   }
 

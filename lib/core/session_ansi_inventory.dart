@@ -139,14 +139,14 @@ extension GameSessionAnsiInventory on GameSession {
     bool textOnly = false,
   }) {
     final state = _ansiRefresh;
-    final ordinary = const {
-      'inventory',
-      'inv',
-      'i',
-      'i2',
-    }.contains(order.trim().toLowerCase());
+    final inventoryMatch = matchAnsiAdapter(order);
+    final ordinary =
+        inventoryMatch?.rule.family == 'inventory' ||
+        order.trim() == ansiCommand('inventory');
+    final ampCommand = ansiCommand('ampInventory');
     final requestAmpInventory =
         ordinary &&
+        ampCommand != null &&
         state.ampAdvertised &&
         !state.ampInventoryUnavailable &&
         !background &&
@@ -157,7 +157,7 @@ extension GameSessionAnsiInventory on GameSession {
     );
     state.ampInventoryQuery =
         equipmentChange ||
-        !textOnly && (order == 'jsoninv full' || requestAmpInventory);
+        !textOnly && (order == ampCommand || requestAmpInventory);
     state.inventoryFallback = ordinary && state.ampInventoryQuery
         ? order
         : null;
@@ -165,7 +165,7 @@ extension GameSessionAnsiInventory on GameSession {
     // Starting a new equipment read takes ownership of the next AMP frame.
     state.ampDrain = false;
     state.inventory.begin();
-    return requestAmpInventory ? 'jsoninv full' : order;
+    return requestAmpInventory ? ampCommand : order;
   }
 
   List<GameEvent>? _ansiInventoryEvents() {

@@ -16,6 +16,12 @@
     "capturePublicChat": true,
     "refreshAfterMove": true
   },
+  "commands": {
+    "status": "score",
+    "inventory": "inventory",
+    "equipment": "jsoninv full",
+    "ampInventory": "jsoninv full"
+  },
   "room": {
     "refreshAfterMove": true
   },

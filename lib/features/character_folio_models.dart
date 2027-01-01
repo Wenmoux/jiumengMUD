@@ -4,7 +4,6 @@
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import '../core/models.dart';
-import '../core/protocol/ansi_profile.dart';
 
 enum FolioTabTemplate {
   vitals('脉象行气', '气血/内力双层进度条与核心状态卡'),
@@ -90,14 +89,10 @@ class CharacterFolioTab {
 
   static List<CharacterFolioTab> defaultsFor({
     required bool isAnsi,
-    required AnsiProfile profile,
-    String? adapterId,
+    required bool structured,
     String? equipmentCommand,
   }) {
-    final combined = isAnsi && profile == AnsiProfile.fantatopia;
-    final equipCommand = !isAnsi
-        ? 'wear'
-        : equipmentCommand ?? profile.equipmentFallback(adapterId);
+    final equipCommand = !isAnsi ? 'wear' : equipmentCommand ?? 'equip';
     final equipSubtitle = equipCommand == 'jsoninv full'
         ? 'equip'
         : equipCommand;
@@ -105,8 +100,8 @@ class CharacterFolioTab {
       CharacterFolioTab(
         id: 'hp',
         label: '行气',
-        subtitle: combined ? 'score' : 'hp',
-        command: combined ? 'score' : 'hp',
+        subtitle: structured ? 'score' : 'hp',
+        command: structured ? 'score' : 'hp',
         template: FolioTabTemplate.vitals,
         builtin: true,
       ),
@@ -121,8 +116,8 @@ class CharacterFolioTab {
       CharacterFolioTab(
         id: 'score1',
         label: '玄机',
-        subtitle: combined ? 'score' : 'score1',
-        command: combined ? 'score' : 'score1',
+        subtitle: structured ? 'score' : 'score1',
+        command: structured ? 'score' : 'score1',
         template: FolioTabTemplate.attributes,
         builtin: true,
       ),

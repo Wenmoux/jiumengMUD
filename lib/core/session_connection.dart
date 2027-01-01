@@ -416,7 +416,8 @@ extension _SessionConnection on GameSession {
     const encodingPrompt = 'Select GB or BIG5';
     final overlap = encodingPrompt.length - 1;
     // 只有已声明 AMP 能力的端点才把普通行囊转换为 jsoninv。
-    if (plain.contains('jsoninv full') || plain.contains('仙侣情缘'))
+    final ampCommand = ansiCommand('ampInventory');
+    if (ampCommand != null && plain.contains(ampCommand))
       login.ampAdvertised = true;
     login.loginSuffix = plain.length <= overlap
         ? plain

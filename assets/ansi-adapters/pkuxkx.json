@@ -14,6 +14,11 @@
   "capabilities": {
     "pkuxkx": true
   },
+  "commands": {
+    "status": "score",
+    "inventory": "i2",
+    "equipment": "i2"
+  },
   "connection": {
     "name": "北大侠客行",
     "host": "mud.pkuxkx.net",

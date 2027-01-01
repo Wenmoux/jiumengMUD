@@ -21,6 +21,11 @@
       "generic"
     ]
   },
+  "commands": {
+    "status": "score",
+    "inventory": "inventory",
+    "equipment": "arm"
+  },
   "recordEnd": "\u001b[2;37;0m　\u001b[2;37;0m",
   "menus": [
     {

@@ -202,9 +202,8 @@ extension GameSessionAnsiPanels on GameSession {
           (origin == null || selection != null) &&
           !background &&
           !page &&
-          RegExp(
-            r'^(?:i|i2|inv|inventory|jsoninv full|score|hp|skills|who|set|look [a-zA-Z0-9_ -]+)$',
-          ).hasMatch(matchedRule?.wireCommand ?? order);
+          (matchedRule?.rule.panel == true ||
+              matchedRule?.rule.builtin == true);
       _ansiRefresh.queuedPanel = () {
         if (_disposed || _generation != generation) {
           return;

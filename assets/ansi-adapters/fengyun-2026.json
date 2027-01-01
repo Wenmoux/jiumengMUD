@@ -17,7 +17,11 @@
     "missions": true
   },
   "commands": {
-    "mission": "task1"
+    "mission": "task1",
+    "status": "score",
+    "inventory": "i",
+    "equipment": "equip",
+    "ampInventory": "jsoninv full"
   },
   "connection": {
     "name": "风云2026",

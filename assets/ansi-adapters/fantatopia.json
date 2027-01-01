@@ -21,6 +21,11 @@
     "url": "wss://mud.kangatnewyork.com/webclientws"
   },
   "projection": "fantatopia",
+  "commands": {
+    "status": "score",
+    "inventory": "inventory",
+    "equipment": "score"
+  },
   "menus": [
     {
       "id": "fantatopia-world",
