@@ -262,7 +262,7 @@ extension _SessionConnection on GameSession {
         : encoding;
     final terminal = _ansiTerminal = AnsiTerminalBuffer();
     _gmcpState.diagnostics.clear();
-    _pkuxkx = ansiCapability('pkuxkx')
+    _pkuxkx = activeAnsiAdapter?.gmcpProjection == 'pkuxkx'
         ? PkuxkxProtocol(_connection!.login.account)
         : null;
     _ansiRoom.clear();

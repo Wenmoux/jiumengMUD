@@ -385,6 +385,7 @@ class AnsiAdapterPackage {
   int get version => json['version'] as int;
   String? get recordEnd => json['recordEnd'] as String?;
   String? get recordEndText => recordEnd?.replaceAll(_recordEndSgr, '');
+  String? get gmcpProjection => json['gmcpProjection'] as String?;
   List<String> get profiles => List<String>.from(json['scope']['profiles']);
   String get preferredProfile =>
       json['scope']['preferredProfile'] as String? ??
@@ -534,6 +535,7 @@ class AnsiAdapterPackage {
       'commands',
       'menuAssets',
       'projection',
+      'gmcpProjection',
       'storage',
       'clientActions',
       'equipmentActions',
@@ -553,6 +555,16 @@ class AnsiAdapterPackage {
     final storage = _storageDefinitions(p['storage']);
     final clientActions = _clientActions(p['clientActions']);
     final equipmentActions = _equipmentActions(p['equipmentActions']);
+    if (p.containsKey('gmcpProjection')) {
+      final projection = adapterString(
+        p['gmcpProjection'],
+        'gmcpProjection',
+        limit: 64,
+      );
+      if (!RegExp(r'^[A-Za-z][A-Za-z0-9_.-]*$').hasMatch(projection)) {
+        throw const FormatException('gmcpProjection 标识无效');
+      }
+    }
     if (p.containsKey('recordEnd')) _checkRecordEnd(p['recordEnd']);
     if (p.containsKey('statusFields')) {
       final slots = adapterList(p['statusFields'], 'statusFields', 7);

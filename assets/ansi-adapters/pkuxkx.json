@@ -11,9 +11,7 @@
       "pkuxkx"
     ]
   },
-  "capabilities": {
-    "pkuxkx": true
-  },
+  "gmcpProjection": "pkuxkx",
   "commands": {
     "status": "score",
     "inventory": "i2",
