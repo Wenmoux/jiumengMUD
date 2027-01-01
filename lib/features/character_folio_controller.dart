@@ -237,7 +237,7 @@ class CharacterFolioController extends ChangeNotifier {
       equipmentCommand:
           adapter?.commandFor('equipment') ?? adapter?.refresh['equipment'],
       attributesCommand: switch (adapter) {
-        null => session.isAnsi ? 'score1' : null,
+        null => null,
         final package =>
           package.match('score1')?.wireCommand ??
               package.match('attributes')?.wireCommand,
