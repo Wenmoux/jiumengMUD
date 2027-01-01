@@ -7,6 +7,19 @@
   "name": "通用 ANSI 文字规则",
   "scope": {"mode": "ansi", "profiles": ["generic"], "preferredProfile": "generic"},
   "commands": {"status": "score", "profile": "score", "inventory": "inventory", "equipment": "equip", "ampInventory": "jsoninv full"},
+  "person": [
+    {"name": "查看描述", "commandTemplate": "look {target}"},
+    {"name": "人物状态", "commandTemplate": "hp {target}"},
+    {"name": "综合属性", "commandTemplate": "score {target}"},
+    {"name": "击杀", "commandTemplate": "kill {target}", "confirm": true, "confirmationPrompt": "确认击杀 {target}？"},
+    {"name": "切磋", "commandTemplate": "fight {target}", "confirm": true, "confirmationPrompt": "确认与 {target} 切磋？"},
+    {"name": "查看技能", "commandTemplate": "skills {target}"},
+    {"name": "购物", "commandTemplate": "list {target}", "vendorOnly": true},
+    {"name": "拜师", "commandTemplate": "apprentice {target}", "confirm": true, "confirmationPrompt": "确认向 {target} 拜师？"}
+  ],
+  "object": [
+    {"name": "查看描述", "commandTemplate": "look {target}"}
+  ],
   "login": {
     "accountPrompt": "^(?:请输入英文名字|请键入英文名字|英文名字|英文名称|英文姓名|角色账号|帐号|账号|代号|id|english name|login|username)\\s*[:：]$",
     "passwordPrompt": "^(?:请输入密码|请键入密码|密码|口令|your password|password)\\s*[:：]$",

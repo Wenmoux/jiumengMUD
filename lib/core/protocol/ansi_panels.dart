@@ -382,8 +382,7 @@ class AnsiPanels {
         ),
       ];
     }
-    if (type == AnsiPanelType.players &&
-        command!.trim().split(RegExp(r'\s+')).first.toLowerCase() == 'who') {
+    if (type == AnsiPanelType.players) {
       final players = AnsiPlayers.events(
         source.split('\n').where((line) => !isPager(line)).join('\n'),
         title,
@@ -539,8 +538,7 @@ class AnsiPanels {
       );
     }
     CatalogSnapshot? catalog;
-    if (type == AnsiPanelType.map &&
-        const {'map', 'map here', 'maphere', 'maphere -m'}.contains(command)) {
+    if (type == AnsiPanelType.map) {
       actions.addAll(exits);
     }
     final copyLines = <String>[];
@@ -570,9 +568,7 @@ class AnsiPanels {
       inventory.addAll(bag.items);
       entries.addAll(bag.items.map((item) => item.entry!));
       copyLines.addAll(bag.copy);
-    } else if (type == AnsiPanelType.skills &&
-            !command!.startsWith('chskill ') ||
-        type == AnsiPanelType.players && !command!.startsWith('look ')) {
+    } else if (type == AnsiPanelType.skills || type == AnsiPanelType.players) {
       final teacher = AnsiActor.skillTeacher(command, source);
       final rows = type == AnsiPanelType.skills
           ? [

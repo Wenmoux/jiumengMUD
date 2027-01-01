@@ -95,12 +95,13 @@ extension GameSessionAnsiRules on GameSession {
   }
 
   List<GameAction> ansiActorActions(String target, {bool vendor = false}) {
-    final defaults = AnsiActor.actions(target, vendor: vendor);
     final configured =
         _effectiveAnsiAdapter?.lines.actions(target, true, vendor: vendor) ??
         const <GameAction>[];
     final merged = <String, GameAction>{
-      for (final action in defaults) AnsiActor.actionKey(action): action,
+      AnsiActor.actionKey(AnsiActor.giveAction(target)): AnsiActor.giveAction(
+        target,
+      ),
       for (final action in configured) AnsiActor.actionKey(action): action,
     };
     return merged.values.toList();
@@ -108,18 +109,7 @@ extension GameSessionAnsiRules on GameSession {
 
   String? ansiActorTarget(String? order) {
     if (order == null) return null;
-    final configured = _effectiveAnsiAdapter?.personTarget(order);
-    if (configured != null) return configured;
-    return AnsiActor.targetOf(order, {
-      'look',
-      'hp',
-      'score',
-      'kill',
-      'fight',
-      'skills',
-      'list',
-      'apprentice',
-    });
+    return _effectiveAnsiAdapter?.personTarget(order);
   }
 
   Future<_AnsiAdapterSelection> _selectAnsiAdapter([
