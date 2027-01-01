@@ -209,6 +209,9 @@ jobs:
           @{ Algorithm = $hash.Algorithm; Hash = $hash.Hash; Path = '旧梦泥巴.zip' } |
             ConvertTo-Json -Compress | Out-File '旧梦泥巴.sha256.json'
 
+      - name: Check Windows archives against the checkout
+        run: python .github/verify_package.py 旧梦泥巴.zip 旧梦泥巴.exe
+
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
@@ -221,7 +224,7 @@ jobs:
           retention-days: 30
 
   android:
-    name: Build Android package with existing signing key
+    name: Check Android signing and prepare matching APK
     needs: analyze
     runs-on: ubuntu-latest
     env:
@@ -261,7 +264,8 @@ jobs:
             gh release download preview -p "mud-$BUILD.apk" --output 旧梦泥巴.apk
             echo 'available=true' >> "$GITHUB_OUTPUT"
           else
-            echo '::notice::Android 签名配置或本次构建的签名包尚未就绪。'
+            echo '::warning::本次未签发 Android APK，发布清单仅包含 Windows。'
+            echo "### Android · 构建 $BUILD 缺少原签名配置或同构建签名包，已跳过 APK 上传。" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Install Flutter
@@ -314,6 +318,7 @@ jobs:
           [[ "$metadata" == *"name='$ANDROID_PACKAGE'"* ]] || { echo '::error::Android 包名不符'; exit 1; }
           [[ "$metadata" == *"versionCode='${{ needs.analyze.outputs.build }}'"* ]] || { echo '::error::Android 构建号不符'; exit 1; }
           [[ "$metadata" == *"versionName='${{ needs.analyze.outputs.version }}'"* ]] || { echo '::error::Android 版本名不符'; exit 1; }
+          python3 .github/verify_package.py 旧梦泥巴.apk
           sha256sum 旧梦泥巴.apk > 旧梦泥巴.sha256
 
       - name: Upload Android artifact
@@ -409,6 +414,10 @@ jobs:
              packages: ({"windows-x64": $windows, "windows-portable": $portable, android: $android} | with_entries(select(.value != null)))}
             ' > "$manifest"
           gh release upload "$tag" "$manifest" --repo "$GITHUB_REPOSITORY" --clobber
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p "$manifest" --output "$RUNNER_TEMP/check-manifest.json"
+          cmp "$manifest" "$RUNNER_TEMP/check-manifest.json"
+          echo "### $VERSION · 构建 $BUILD" >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.packages | to_entries[] | "- [\(.key)](\(.value.url)) · \(.value.size) bytes"' "$manifest" >> "$GITHUB_STEP_SUMMARY"
           gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --title "$title" --draft=false
           if [[ "$CHANNEL" == preview ]]; then
             gh release edit preview --repo "$GITHUB_REPOSITORY" "${options[@]}"
