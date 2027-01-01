@@ -1,8 +1,9 @@
-// [INPUT]: CharacterFolioController 当前分栏列表、模板枚举与区服默认配置。
+// [INPUT]: CharacterFolioController 当前分栏列表、单条指令校验、模板枚举与区服默认配置。
 // [OUTPUT]: 「增改分栏」古风设置弹窗，支持新增自定义分栏、改名改指令改模板、开关显隐、上下调序及一键恢复本服默认。
 // [POS]: 人物志自定义分栏编辑界面；变更经由 controller 持久化到当前区服端点。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
+import 'package:flutter/foundation.dart' show listEquals;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -31,15 +32,16 @@ class _CharacterFolioEditorDialog extends StatefulWidget {
 
 class _CharacterFolioEditorDialogState
     extends State<_CharacterFolioEditorDialog> {
-  late List<CharacterFolioTab> _draft = List<CharacterFolioTab>.from(
-    widget.controller.tabs,
-  );
+  late List<CharacterFolioTab> _initial = widget.controller.tabs;
+  late List<CharacterFolioTab> _draft = List.of(_initial);
   int? _editingIndex;
 
   final _newLabel = TextEditingController();
   final _newCommand = TextEditingController();
   FolioTabTemplate _newTemplate = FolioTabTemplate.attributes;
   String? _formError;
+  String? _editError;
+  static const _invalidCommand = '请输入单条完整游戏指令，最多 240 字。';
 
   final _editLabel = TextEditingController();
   final _editSubtitle = TextEditingController();
@@ -60,6 +62,7 @@ class _CharacterFolioEditorDialogState
     final tab = _draft[index];
     setState(() {
       _editingIndex = _editingIndex == index ? null : index;
+      _editError = null;
       _editLabel.text = tab.label;
       _editSubtitle.text = tab.subtitle;
       _editCommand.text = tab.command;
@@ -70,7 +73,10 @@ class _CharacterFolioEditorDialogState
   void _commitEdit(int index) {
     final label = _editLabel.text.trim();
     final cmd = _editCommand.text.trim();
-    if (label.isEmpty || cmd.isEmpty) return;
+    if (label.isEmpty || !CharacterFolioTab.validCommand(_editCommand.text)) {
+      setState(() => _editError = label.isEmpty ? '请填写分栏名称。' : _invalidCommand);
+      return;
+    }
     final sub = _editSubtitle.text.trim();
     setState(() {
       _draft[index] = _draft[index].copyWith(
@@ -78,7 +84,7 @@ class _CharacterFolioEditorDialogState
         subtitle: sub.isEmpty
             ? cmd.split(RegExp(r'\s+')).first
             : (sub.length > 16 ? sub.substring(0, 16) : sub),
-        command: cmd.length > 120 ? cmd.substring(0, 120) : cmd,
+        command: cmd,
         template: _editTemplate,
       );
       _editingIndex = null;
@@ -92,6 +98,10 @@ class _CharacterFolioEditorDialogState
       setState(() => _formError = '请填写分栏名称与绑定指令（如 天赋 / talent）。');
       return;
     }
+    if (!CharacterFolioTab.validCommand(_newCommand.text)) {
+      setState(() => _formError = _invalidCommand);
+      return;
+    }
     final id = 'custom_${DateTime.now().microsecondsSinceEpoch}';
     final sub = cmd.split(RegExp(r'\s+')).first;
     setState(() {
@@ -101,7 +111,7 @@ class _CharacterFolioEditorDialogState
           id: id,
           label: label.length > 12 ? label.substring(0, 12) : label,
           subtitle: sub.length > 16 ? sub.substring(0, 16) : sub,
-          command: cmd.length > 120 ? cmd.substring(0, 120) : cmd,
+          command: cmd,
           template: _newTemplate,
           enabled: true,
           builtin: false,
@@ -127,7 +137,15 @@ class _CharacterFolioEditorDialogState
   }
 
   Future<void> _save() async {
-    await widget.controller.updateTabs(_draft);
+    final editing = _editingIndex;
+    if (editing != null) {
+      _commitEdit(editing);
+      if (_editingIndex != null) return;
+    }
+    final tabs = _draft.where((tab) => tab.command.isNotEmpty).toList();
+    if (tabs.isNotEmpty && !listEquals(_draft, _initial)) {
+      await widget.controller.updateTabs(tabs);
+    }
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -135,7 +153,8 @@ class _CharacterFolioEditorDialogState
     await widget.controller.resetDefaultTabs();
     if (!mounted) return;
     setState(() {
-      _draft = List<CharacterFolioTab>.from(widget.controller.tabs);
+      _initial = widget.controller.tabs;
+      _draft = List.of(_initial);
       _editingIndex = null;
     });
   }
@@ -377,7 +396,12 @@ class _CharacterFolioEditorDialogState
                       ? null
                       : () => setState(() {
                           _draft.removeAt(index);
-                          if (_editingIndex == index) _editingIndex = null;
+                          final editing = _editingIndex;
+                          if (editing == index) {
+                            _editingIndex = null;
+                          } else if (editing != null && editing > index) {
+                            _editingIndex = editing - 1;
+                          }
                         }),
                   icon: Icon(
                     Icons.delete_outline,
@@ -432,7 +456,8 @@ class _CharacterFolioEditorDialogState
                 Expanded(
                   child: TextField(
                     controller: _editCommand,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
+                      errorText: _editError,
                       labelText: '绑定指令',
                       isDense: true,
                     ),

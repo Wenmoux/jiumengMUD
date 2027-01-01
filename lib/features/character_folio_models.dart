@@ -1,8 +1,9 @@
-// [INPUT]: 档案缺省指令、适配包装备查询、用户分栏与状态、属性和装备快照。
+// [INPUT]: 服务端菜单动作、适配包查询、用户分栏与状态、属性和装备快照。
 // [OUTPUT]: 青竹经卷人物志分栏、区服默认预设、结构化数值/装备与 JSON 序列化。
 // [POS]: 人物属性面板的纯数据模型层；不依赖 Flutter UI，不触碰 lib/core 协议解析。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
+import '../core/ansi_commands.dart';
 import '../core/models.dart';
 
 enum FolioTabTemplate {
@@ -73,36 +74,118 @@ class CharacterFolioTab {
   static CharacterFolioTab? fromJson(Map<String, dynamic> json) {
     final id = (json['id'] as String?)?.trim() ?? '';
     final label = (json['label'] as String?)?.trim() ?? '';
-    final command = (json['command'] as String?)?.trim() ?? '';
+    final command = json['command'] as String? ?? '';
     if (id.isEmpty || label.isEmpty || command.isEmpty) return null;
     final subtitle = (json['subtitle'] as String?)?.trim() ?? '';
     return CharacterFolioTab(
       id: id,
       label: label.length > 12 ? label.substring(0, 12) : label,
       subtitle: subtitle.length > 16 ? subtitle.substring(0, 16) : subtitle,
-      command: command.length > 120 ? command.substring(0, 120) : command,
+      command: validCommand(command) ? command.trim() : command,
       template: FolioTabTemplate.fromName(json['template'] as String?),
       enabled: json['enabled'] != false,
       builtin: json['builtin'] == true,
     );
   }
 
+  static final _unresolved = RegExp(r'[;{}]|\$\w+#');
+  static final _labelDecoration = RegExp(r'[\s【】\[\]]');
+  static final _nonQuery = RegExp(
+    r'^(?:mycmds|use|wear|wield|remove|unwield|drop|sell|give|buy|kill|fight|'
+    r'perform|exert|quit|destroy|discard|put|get)(?:\s|$)|^equip\s',
+    caseSensitive: false,
+  );
+
+  static bool validCommand(String command) {
+    final line = command.trim();
+    return validAnsiCommand(command) &&
+        !line.startsWith('_') &&
+        !hasAnsiCommandMacro(line) &&
+        !_unresolved.hasMatch(line);
+  }
+
+  // ZJ 的菜单父项只打开菜单。仅从叶子动作取完整指令。
+  static Map<String, String> serverCommands(
+    Iterable<GameAction> actions, {
+    Iterable<CharacterValue> status = const [],
+  }) {
+    final commands = <String, String>{};
+    void collect(GameAction action) {
+      if (action.menu.isNotEmpty) {
+        action.menu.forEach(collect);
+        return;
+      }
+      final command = action.command.trim();
+      final label = visibleText(action.label)
+          .replaceAll(_labelDecoration, '')
+          .toLowerCase();
+      final family =
+          _queryFamily(label) ??
+          _queryFamily(action.key.trim().toLowerCase()) ??
+          _queryFamily(command.toLowerCase());
+      if (family == null ||
+          _nonQuery.hasMatch(command) ||
+          !validCommand(action.command)) {
+        return;
+      }
+      commands.putIfAbsent(family, () => command);
+    }
+
+    actions.forEach(collect);
+    // 状态栏的气血等字段也能绑定恢复动作，只接收明确的查询命令。
+    for (final field in status) {
+      final command = field.command;
+      if (command == null || !validCommand(command)) continue;
+      final family = _queryFamily(command.trim().toLowerCase());
+      if (family != null) commands.putIfAbsent(family, () => command.trim());
+    }
+    return commands;
+  }
+
+  static final _queryLabels = <String, RegExp>{
+    'status': RegExp(r'^(?:状态|人物状态|角色状态|查看状态|气血|生命|健康|行气|hp|status)$'),
+    'profile': RegExp(
+      r'^(?:人物|人物志|人物信息|人物资料|角色信息|个人信息|个人资料|基本资料|属性|'
+      r'人物属性|角色属性|个人属性|综合属性|综合|资料|score|profile|character)$',
+    ),
+    'attributes': RegExp(r'^(?:玄机|属性明细|详细属性|属性详情|扩展属性|战斗属性|score1|attributes)$'),
+    'equipment': RegExp(
+      r'^(?:装备|装备栏|装备列表|装备信息|装备展示|查看装备|当前装备|人物装备|'
+      r'兵甲|穿戴|equipment|equip|arm)$',
+    ),
+  };
+
+  static String? _queryFamily(String name) {
+    for (final entry in _queryLabels.entries) {
+      if (entry.value.hasMatch(name)) return entry.key;
+    }
+    return null;
+  }
+
   static List<CharacterFolioTab> defaultsFor({
-    required bool isAnsi,
-    required bool structured,
+    bool isAnsi = false,
+    bool structured = false,
     String? statusCommand,
     String? profileCommand,
     String? equipmentCommand,
     String? attributesCommand,
     Map<String, String> structuredCommands = const {},
   }) {
-    final hpCommand = statusCommand ?? structuredCommands['status'];
-    final scoreCommand = profileCommand ?? structuredCommands['profile'];
-    final equipCommand = equipmentCommand ?? structuredCommands['equipment'];
-    final resolvedAttributes =
-        attributesCommand ?? structuredCommands['attributes'];
+    String? resolve(String? configured, String family) {
+      if (configured != null && validCommand(configured)) {
+        return configured.trim();
+      }
+      if (isAnsi && !structured) return null;
+      final action = structuredCommands[family];
+      return action != null && validCommand(action) ? action.trim() : null;
+    }
+
+    final hpCommand = resolve(statusCommand, 'status');
+    final scoreCommand = resolve(profileCommand, 'profile');
+    final equipCommand = resolve(equipmentCommand, 'equipment');
+    final resolvedAttributes = resolve(attributesCommand, 'attributes');
     final tabs = <CharacterFolioTab>[];
-    if (hpCommand != null && hpCommand.trim().isNotEmpty) {
+    if (hpCommand != null) {
       tabs.add(
         CharacterFolioTab(
           id: 'hp',
@@ -114,7 +197,7 @@ class CharacterFolioTab {
         ),
       );
     }
-    if (scoreCommand != null && scoreCommand.trim().isNotEmpty) {
+    if (scoreCommand != null) {
       tabs.add(
         CharacterFolioTab(
           id: 'score',
@@ -126,7 +209,7 @@ class CharacterFolioTab {
         ),
       );
     }
-    if (resolvedAttributes != null && resolvedAttributes.trim().isNotEmpty) {
+    if (resolvedAttributes != null) {
       final tab = CharacterFolioTab(
         id: 'score1',
         label: '玄机',
@@ -135,13 +218,9 @@ class CharacterFolioTab {
         template: FolioTabTemplate.attributes,
         builtin: true,
       );
-      if (tabs.isEmpty) {
-        tabs.add(tab);
-      } else {
-        tabs.insert(tabs.length - 1, tab);
-      }
+      tabs.add(tab);
     }
-    if (equipCommand != null && equipCommand.trim().isNotEmpty) {
+    if (equipCommand != null) {
       final equipSubtitle = equipCommand.split(RegExp(r'\s+')).first;
       tabs.add(
         CharacterFolioTab(
@@ -341,6 +420,7 @@ class FolioTabSnapshot {
     this.updatedAt,
     this.loading = false,
     this.isDemo = false,
+    this.configuredFields = const {},
     this.inventory = const [],
     this.actions = const [],
   });
@@ -350,6 +430,7 @@ class FolioTabSnapshot {
   final DateTime? updatedAt;
   final bool loading;
   final bool isDemo;
+  final Map<String, String> configuredFields;
   final List<InventoryItem> inventory;
   final List<GameAction> actions;
 
@@ -373,6 +454,7 @@ class FolioTabSnapshot {
     updatedAt: updatedAt ?? this.updatedAt,
     loading: loading ?? this.loading,
     isDemo: isDemo ?? this.isDemo,
+    configuredFields: configuredFields,
     inventory: inventory ?? this.inventory,
     actions: actions ?? this.actions,
   );

@@ -1094,6 +1094,7 @@ class _FolioTabBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = palette;
     if (snapshot.isEmpty) {
+      final canRead = CharacterFolioTab.validCommand(tab.command);
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1105,12 +1106,14 @@ class _FolioTabBody extends StatelessWidget {
               color: p.muted.withValues(alpha: .55),
             ),
             Text(
-              snapshot.loading
+              !canRead
+                  ? (tab.command.isEmpty ? '等待服务端下发人物查询指令' : '请在增改分栏中检查绑定指令')
+                  : snapshot.loading
                   ? '正在向区服请取「${tab.command}」卷宗…'
                   : '尚无「${tab.label}（${tab.command}）」卷宗记录',
               style: TextStyle(fontSize: 12.5, color: p.muted),
             ),
-            if (!snapshot.loading)
+            if (canRead && !snapshot.loading)
               FolioFooterButton(
                 icon: Icons.refresh,
                 label: '立即读取 ${tab.command}',

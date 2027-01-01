@@ -1,4 +1,4 @@
-// [INPUT]: 适配包文本回包、实时状态与行囊装备。
+// [INPUT]: 适配包文本回包、实时状态、装备动作与文本动作推断开关。
 // [OUTPUT]: 统一解析的脉象条、先天后天六维/十维核心属性、五行灵抗分组卡片及兵甲披挂槽位。
 // [POS]: 纯 Dart 解析层，不改服务端回执，无法归类的行保留到补记或原文视图中不丢失。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -499,6 +499,7 @@ class CharacterFolioParser {
 
   /// 解析装备（支持仙侣 AMP InventoryItem、北侠 i2、ZJ 装备动作、通用 equip/arm 原文）。
   static FolioParsedData parseEquipment({
+    bool inferActions = true,
     List<InventoryItem> inventory = const [],
     List<GameAction> actions = const [],
     String rawText = '',
@@ -643,7 +644,7 @@ class CharacterFolioParser {
                     gradeTag: '',
                     desc: rawLine,
                   ),
-                  actions: eqId.isEmpty
+                  actions: !inferActions || eqId.isEmpty
                       ? const []
                       : [
                           GameAction(
@@ -684,7 +685,7 @@ class CharacterFolioParser {
               category: cat,
               rarity: _inferRarity(name: eqName, gradeTag: '', desc: rawLine),
               isSpirit: cat == FolioEquipCategory.spirit,
-              actions: eqId.isEmpty
+              actions: !inferActions || eqId.isEmpty
                   ? const []
                   : [
                       GameAction(
@@ -719,7 +720,7 @@ class CharacterFolioParser {
               category: cat,
               rarity: _inferRarity(name: eqName, gradeTag: '', desc: rawLine),
               isSpirit: cat == FolioEquipCategory.spirit,
-              actions: eqId.isEmpty
+              actions: !inferActions || eqId.isEmpty
                   ? const []
                   : [
                       GameAction(

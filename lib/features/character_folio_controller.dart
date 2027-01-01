@@ -1,5 +1,5 @@
-// [INPUT]: 生效的装备查询规则、会话面板和日志、门派姿态与端点偏好。
-// [OUTPUT]: 青竹经卷人物志状态控制器：多区服分栏加载/保存、实时数据捕获（支持面板与日志双通道）及离线演示数据。
+// [INPUT]: 区服适配包、服务端菜单、会话面板和日志、门派姿态与端点偏好。
+// [OUTPUT]: 青竹经卷人物志状态控制器：自定义分栏、按命令采集回包、按模板分配快照及离线演示。
 // [POS]: 人物志 UI 的独立状态管理层；不修改 lib/core 协议状态，关闭时释放监听与定时器。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -24,6 +24,7 @@ class CharacterFolioController extends ChangeNotifier {
   }) {
     session.addListener(_onSessionChanged);
     cultivation?.addListener(_onCultivationChanged);
+    _generation = session.ansiAdapterContext.generation;
     _tabs = _defaultTabs();
     _activeTabId = _tabs.first.id;
   }
@@ -39,7 +40,11 @@ class CharacterFolioController extends ChangeNotifier {
   String _activeTabId = 'hp';
   String? _loadedScope;
   bool _customTabs = false;
+  late int _generation;
   AnsiAdapterPackage? _tabAdapter;
+  Map<String, String> _serverCommands = const {};
+  bool _loading = false;
+  VoidCallback? _afterLoad;
   String? _customSect;
   CultivationPose? _manualPreviewPose;
   String? _selectedEquipSlotKey;
@@ -49,8 +54,6 @@ class CharacterFolioController extends ChangeNotifier {
   String? _pendingTabId;
   String? _pendingCommand;
   int _captureLogStart = 0;
-  int _capturePanelRevision = -1;
-  GameEvent? _capturePanelRef;
   Timer? _settleTimer;
   Timer? _timeoutTimer;
   Timer? _queueTimer;
@@ -80,9 +83,25 @@ class CharacterFolioController extends ChangeNotifier {
   FolioTabSnapshot snapshotFor(String tabId) =>
       _snapshots[tabId] ?? const FolioTabSnapshot();
 
+  Iterable<FolioParsedData> _parsedFor(FolioTabTemplate template) sync* {
+    final active = activeTab;
+    if (active.template == template) yield activeSnapshot.parsed;
+    for (final tab in visibleTabs) {
+      if (tab.id != active.id && tab.template == template) {
+        yield snapshotFor(tab.id).parsed;
+      }
+    }
+  }
+
+  Iterable<FolioParsedData> get _identity sync* {
+    yield* _parsedFor(FolioTabTemplate.profile);
+    yield* _parsedFor(FolioTabTemplate.attributes);
+    yield* _parsedFor(FolioTabTemplate.vitals);
+  }
+
   String get characterName {
-    for (final id in ['score', 'hp', activeTab.id]) {
-      final parsedName = _snapshots[id]?.parsed.characterName?.trim();
+    for (final data in _identity) {
+      final parsedName = data.characterName?.trim();
       if (parsedName != null && parsedName.isNotEmpty) return parsedName;
     }
     for (final item in session.statusValues) {
@@ -98,14 +117,8 @@ class CharacterFolioController extends ChangeNotifier {
   String? get customSect => _customSect;
 
   String? get matchedSect {
-    for (final id in [
-      'score',
-      'score1',
-      'hp',
-      activeTab.id,
-      ..._snapshots.keys,
-    ]) {
-      final parsedSect = _snapshots[id]?.parsed.sect?.trim();
+    for (final data in _identity) {
+      final parsedSect = data.sect?.trim();
       if (parsedSect != null && parsedSect.isNotEmpty) return parsedSect;
     }
     for (final item in session.statusValues) {
@@ -143,8 +156,10 @@ class CharacterFolioController extends ChangeNotifier {
   }
 
   String get titleLabel {
-    final parsedTitle = _snapshots['score']?.parsed.title?.trim();
-    if (parsedTitle != null && parsedTitle.isNotEmpty) return parsedTitle;
+    for (final data in _identity) {
+      final parsedTitle = data.title?.trim();
+      if (parsedTitle != null && parsedTitle.isNotEmpty) return parsedTitle;
+    }
     for (final item in session.statusValues) {
       final label = item.name.split(RegExp(r'[.：:]')).first.trim();
       if (const {'称号', '头衔', '称谓'}.contains(label)) {
@@ -156,8 +171,8 @@ class CharacterFolioController extends ChangeNotifier {
   }
 
   String? get realmLevelLabel {
-    for (final id in ['score', 'hp']) {
-      final lv = _snapshots[id]?.parsed.realmLevel?.trim();
+    for (final data in _identity) {
+      final lv = data.realmLevel?.trim();
       if (lv != null && lv.isNotEmpty) return lv;
     }
     for (final item in session.statusValues) {
@@ -171,11 +186,13 @@ class CharacterFolioController extends ChangeNotifier {
   }
 
   List<FolioVital> get sidebarVitals {
-    final hpParsed = _snapshots['hp']?.parsed.vitals ?? const <FolioVital>[];
-    final source = hpParsed.isNotEmpty
-        ? hpParsed
-        : CharacterFolioParser.parseVitals(liveStatus: session.statusValues)
-              .vitals;
+    final source =
+        _parsedFor(FolioTabTemplate.vitals)
+            .map((data) => data.vitals)
+            .where((vitals) => vitals.isNotEmpty)
+            .firstOrNull ??
+        CharacterFolioParser.parseVitals(liveStatus: session.statusValues)
+            .vitals;
     if (source.isEmpty) return const [];
     const preferred = ['气血', '内力', '精神', '法力', '精气', '精力'];
     final ordered = <FolioVital>[];
@@ -203,17 +220,13 @@ class CharacterFolioController extends ChangeNotifier {
         put(label, item.value);
       }
     }
-    for (final m
-        in _snapshots['hp']?.parsed.metrics ?? const <FolioAttrPair>[]) {
-      if (const {'修为', '道行', '境界', '等级', '潜能', '经验'}.contains(m.label)) {
-        put(m.label, m.value);
+    for (final data in _identity) {
+      for (final pair in data.metrics) {
+        put(pair.label, pair.value);
       }
-    }
-    for (final g
-        in _snapshots['score']?.parsed.groups ?? const <FolioAttrGroup>[]) {
-      for (final p in g.items) {
-        if (const {'修为', '道行', '境界', '等级', '潜能'}.contains(p.label)) {
-          put(p.label, p.value);
+      for (final group in data.groups) {
+        for (final pair in group.items) {
+          put(pair.label, pair.value);
         }
       }
     }
@@ -228,60 +241,96 @@ class CharacterFolioController extends ChangeNotifier {
     return seals;
   }
 
+  bool get _demo => session.phase == SessionPhase.demo;
+
   List<CharacterFolioTab> _defaultTabs() {
+    if (_demo) {
+      return CharacterFolioTab.defaultsFor(
+        statusCommand: 'hp',
+        profileCommand: 'score',
+        attributesCommand: 'score1',
+        equipmentCommand: 'equipment',
+      );
+    }
     final adapter = session.activeAnsiAdapter;
     _tabAdapter = adapter;
-    final structuredCommands = _structuredFolioCommands();
+    _serverCommands = _readServerCommands();
     return CharacterFolioTab.defaultsFor(
       isAnsi: session.isAnsi,
-      structured: session.usesStructuredTransport,
+      structured: session.isAnsi && session.usesStructuredTransport,
       statusCommand:
           adapter?.commandFor('status') ?? adapter?.refresh['status'],
       profileCommand:
           adapter?.commandFor('profile') ?? adapter?.commandFor('character'),
       equipmentCommand:
           adapter?.commandFor('equipment') ?? adapter?.refresh['equipment'],
-      attributesCommand: switch (adapter) {
-        null => null,
-        final package =>
-          package.commandFor('attributes') ?? package.refresh['attributes'],
-      },
-      structuredCommands: structuredCommands,
+      attributesCommand:
+          adapter?.commandFor('attributes') ?? adapter?.refresh['attributes'],
+      structuredCommands: _serverCommands,
     );
   }
 
-  Map<String, String> _structuredFolioCommands() {
-    if (!session.usesStructuredTransport) return const {};
-    final actions = [...session.shortcuts, ...session.titleActions];
-    String? find(RegExp label) {
-      for (final action in actions) {
-        final command = action.command.trim();
-        if (command.isEmpty || command.startsWith('_')) continue;
-        if (label.hasMatch('${action.label} ${action.key}')) return command;
-      }
-      return null;
-    }
-
-    return {
-      if (find(RegExp(r'状态|气血|生命|健康')) case final command?) 'status': command,
-      if (find(RegExp(r'属性|人物志|综合|资料')) case final command?) 'profile': command,
-      if (find(RegExp(r'装备|兵甲|穿戴')) case final command?) 'equipment': command,
-      if (find(RegExp(r'背包|行囊')) case final command?) 'inventory': command,
-      if (find(RegExp(r'玄机|属性明细|详细属性')) case final command?)
-        'attributes': command,
-    };
+  Map<String, String> _readServerCommands() {
+    return CharacterFolioTab.serverCommands(
+      session.shortcuts.followedBy(session.titleActions),
+      status: session.isAnsi ? const [] : session.statusValues,
+    );
   }
 
-  String _currentScope() {
-    final scope = session.ansiShortcutScope();
-    if (scope.isNotEmpty) return scope;
-    return session.isAnsi ? 'ansi-generic' : 'zj-default';
+  String _currentScope() => _demo ? 'zj-demo' : session.ansiShortcutScope();
+
+  void _replaceTabs(List<CharacterFolioTab> next, {bool fromServer = false}) {
+    if (!fromServer) {
+      _cancelRefreshQueue();
+      _clearCapture();
+    }
+    final previous = {for (final tab in _tabs) tab.id: tab};
+    _tabs = next;
+    _ensureActiveTabValid();
+    final retained = {
+      for (final tab in visibleTabs)
+        if (previous[tab.id]?.command == tab.command) tab.id,
+    };
+    _refreshQueue.removeWhere((id) => !retained.contains(id));
+    if (_pendingTabId != null && !retained.contains(_pendingTabId)) {
+      _cancelRefreshQueue();
+      _clearCapture();
+    }
+    _snapshots.removeWhere((id, _) => !retained.contains(id));
+    for (final tab in visibleTabs) {
+      final old = previous[tab.id];
+      final snapshot = _snapshots[tab.id];
+      if (!_demo && snapshot != null && old?.template != tab.template) {
+        _storeParsedSnapshot(
+          tab,
+          rawText: snapshot.rawText,
+          inventory: snapshot.inventory,
+          actions: snapshot.actions,
+          configuredFields: snapshot.configuredFields,
+          loading: false,
+        );
+      }
+    }
+    if (_demo) {
+      _seedDemoSnapshots();
+    } else {
+      _syncLiveVitals();
+    }
+    _ensureEquipSelection();
   }
 
   Future<void> load() async {
     final revision = ++_loadRevision;
     final scope = _currentScope();
+    if (_loadedScope != scope) {
+      _afterLoad = null;
+      _customTabs = false;
+      _customSect = null;
+      _snapshots.clear();
+      _replaceTabs(_defaultTabs());
+    }
     _loadedScope = scope;
+    _loading = true;
     List<CharacterFolioTab>? restored;
     String? savedSect;
     try {
@@ -299,18 +348,33 @@ class CharacterFolioController extends ChangeNotifier {
         scope,
       );
     } catch (_) {
-      restored = null;
+      if (_disposed || revision != _loadRevision) return;
+      _afterLoad = null;
+      onNotice?.call('人物志设置读取失败，请检查配置目录权限。');
     }
-    if (_disposed || revision != _loadRevision) return;
+    if (_disposed || revision != _loadRevision || scope != _currentScope()) {
+      return;
+    }
+    _loading = false;
     _customTabs = restored != null;
-    _tabs = restored ?? _defaultTabs();
     _customSect = savedSect;
-    _ensureActiveTabValid();
-    if (session.phase == SessionPhase.demo) {
-      _seedDemoSnapshots();
+    _replaceTabs(restored ?? _defaultTabs());
+    final resume = _afterLoad;
+    _afterLoad = null;
+    if (resume != null) {
+      resume();
     } else {
-      _syncLiveVitals();
+      notifyListeners();
     }
+  }
+
+  void _applyUserTabs(List<CharacterFolioTab>? tabs) {
+    ++_loadRevision;
+    _loading = false;
+    _afterLoad = null;
+    _loadedScope = _currentScope();
+    _customTabs = tabs != null;
+    _replaceTabs(tabs ?? _defaultTabs());
     notifyListeners();
   }
 
@@ -320,10 +384,7 @@ class CharacterFolioController extends ChangeNotifier {
     if (!sanitized.any((t) => t.enabled)) {
       sanitized[0] = sanitized[0].copyWith(enabled: true);
     }
-    _customTabs = true;
-    _tabs = sanitized;
-    _ensureActiveTabValid();
-    notifyListeners();
+    _applyUserTabs(sanitized);
     try {
       await ClientPreferences.instance.saveCharacterFolioTabs(_currentScope(), [
         for (final tab in sanitized) tab.toJson(),
@@ -334,10 +395,7 @@ class CharacterFolioController extends ChangeNotifier {
   }
 
   Future<void> resetDefaultTabs() async {
-    _customTabs = false;
-    _tabs = _defaultTabs();
-    _ensureActiveTabValid();
-    notifyListeners();
+    _applyUserTabs(null);
     try {
       await ClientPreferences.instance.saveCharacterFolioTabs(
         _currentScope(),
@@ -348,17 +406,19 @@ class CharacterFolioController extends ChangeNotifier {
     }
   }
 
-  void open({String? tabId, bool refresh = true}) {
-    final scope = _currentScope();
-    if (_loadedScope != scope) {
-      unawaited(load());
-    }
-    if (!_customTabs && session.usesStructuredTransport) {
-      _tabs = _defaultTabs();
-      _ensureActiveTabValid();
-    }
+  bool _deferOpen(VoidCallback resume) {
+    if (_loadedScope != _currentScope()) unawaited(load());
     _isOpen = true;
     _showRaw = false;
+    if (!_loading) return false;
+    _afterLoad = resume;
+    notifyListeners();
+    return true;
+  }
+
+  void open({String? tabId, bool refresh = true}) {
+    if (_deferOpen(() => open(tabId: tabId, refresh: refresh))) return;
+    _syncDefaults();
     if (tabId != null && visibleTabs.any((t) => t.id == tabId)) {
       _activeTabId = tabId;
     } else {
@@ -371,8 +431,13 @@ class CharacterFolioController extends ChangeNotifier {
       return;
     }
     _syncLiveVitals();
+    _ensureEquipSelection();
     notifyListeners();
-    if (refresh && (activeSnapshot.isEmpty || activeTab.id == 'hp')) {
+    if (_isOpen &&
+        refresh &&
+        CharacterFolioTab.validCommand(activeTab.command) &&
+        (activeSnapshot.isEmpty ||
+            activeTab.template == FolioTabTemplate.vitals)) {
       refreshActiveTab();
     }
   }
@@ -384,21 +449,44 @@ class CharacterFolioController extends ChangeNotifier {
     List<InventoryItem> inventory = const [],
     List<GameAction> actions = const [],
   }) {
-    final normalized = normalizeAdapterCommand(command);
-    CharacterFolioTab? target = visibleTabs
-        .where((tab) => normalizeAdapterCommand(tab.command) == normalized)
-        .firstOrNull;
-    if (target == null) {
-      final family = session.matchAnsiAdapter(command)?.rule.family;
-      if (family == 'equipment') {
-        target = visibleTabs.where((t) => t.id == 'equip').firstOrNull;
-      } else if (family == 'status' || family == 'character') {
-        target = visibleTabs
-            .where((t) => t.template == FolioTabTemplate.profile)
-            .firstOrNull;
-      }
+    if (_deferOpen(
+      () => openFromPanel(
+        command: command,
+        rawText: rawText,
+        inventory: inventory,
+        actions: actions,
+      ),
+    )) {
+      return;
     }
-    target ??= visibleTabs.first;
+    _syncDefaults();
+    final normalized = normalizeAdapterCommand(command);
+    final family = session.matchAnsiAdapter(command)?.rule.family;
+    final template = switch (normalized) {
+      'hp' => FolioTabTemplate.vitals,
+      'score' => FolioTabTemplate.profile,
+      'score1' => FolioTabTemplate.attributes,
+      _ => switch (family) {
+        'equipment' => FolioTabTemplate.equipment,
+        'status' => FolioTabTemplate.vitals,
+        'character' || 'score' => FolioTabTemplate.profile,
+        _ => null,
+      },
+    };
+    final exact = visibleTabs.where(
+      (tab) => normalizeAdapterCommand(tab.command) == normalized,
+    );
+    final target =
+        exact.where((tab) => tab.template == template).firstOrNull ??
+        exact.firstOrNull ??
+        visibleTabs.where((tab) => tab.template == template).firstOrNull ??
+        visibleTabs
+            .where((tab) => tab.template == FolioTabTemplate.raw)
+            .firstOrNull;
+    if (target == null) {
+      open(refresh: false);
+      return;
+    }
     _activeTabId = target.id;
     if (rawText.trim().isNotEmpty ||
         inventory.isNotEmpty ||
@@ -417,6 +505,7 @@ class CharacterFolioController extends ChangeNotifier {
   void close() {
     if (!_isOpen) return;
     _isOpen = false;
+    _afterLoad = null;
     _manualPreviewPose = null;
     _cancelRefreshQueue();
     _clearCapture();
@@ -425,11 +514,13 @@ class CharacterFolioController extends ChangeNotifier {
 
   void selectTab(String id, {bool refreshIfEmpty = true}) {
     if (!visibleTabs.any((t) => t.id == id)) return;
+    _afterLoad = null;
     _activeTabId = id;
     _showRaw = false;
     _ensureEquipSelection();
     notifyListeners();
-    if (refreshIfEmpty && activeSnapshot.isEmpty) {
+    if (refreshIfEmpty &&
+        (activeSnapshot.isEmpty || activeSnapshot.updatedAt == null)) {
       refreshActiveTab();
     }
   }
@@ -452,7 +543,20 @@ class CharacterFolioController extends ChangeNotifier {
   /// 触发装备详情卡上的服务端动作（如查看 look / 卸下 remove/unwield）。
   bool runActionCommand(String command) {
     final trimmed = command.trim();
-    if (trimmed.isEmpty) return false;
+    if (!_isOpen ||
+        _loading ||
+        _pendingTabId != null ||
+        session.panel != null) {
+      return false;
+    }
+    if (!CharacterFolioTab.validCommand(command)) return false;
+    if (!activeSnapshot.parsed.equipment.any(
+      (item) =>
+          item.slotKey == _selectedEquipSlotKey &&
+          item.actions.any((action) => action.command == command),
+    )) {
+      return false;
+    }
     if (session.phase == SessionPhase.demo) {
       onNotice?.call('离线体验模式已模拟指令：$trimmed');
       return true;
@@ -470,10 +574,15 @@ class CharacterFolioController extends ChangeNotifier {
     }
     if (trimmed.startsWith('remove ') || trimmed.startsWith('unwield ')) {
       onNotice?.call('已发送卸下指令，正在同步兵甲…');
+      final tab = activeTab;
+      final generation = _generation;
       Timer(const Duration(milliseconds: 800), () {
         if (!_disposed &&
             _isOpen &&
-            activeTab.template == FolioTabTemplate.equipment) {
+            _generation == generation &&
+            identical(activeTab, tab) &&
+            _pendingTabId == null &&
+            !isRefreshingAll) {
           refreshActiveTab();
         }
       });
@@ -503,16 +612,20 @@ class CharacterFolioController extends ChangeNotifier {
       return;
     }
     _cancelRefreshQueue();
-    final ordered = <CharacterFolioTab>[
-      activeTab,
-      for (final t in visibleTabs)
-        if (t.id != activeTab.id && t.command.trim().isNotEmpty) t,
-    ];
-    if (ordered.isEmpty) return;
-    for (var i = 1; i < ordered.length; i++) {
-      _refreshQueue.add(ordered[i].id);
+    final commands = <String>{if (_pendingCommand != null) _pendingCommand!};
+    for (final tab in [activeTab, ...visibleTabs]) {
+      if (CharacterFolioTab.validCommand(tab.command) &&
+          commands.add(tab.command)) {
+        _refreshQueue.add(tab.id);
+      }
     }
-    _refreshTab(ordered.first);
+    if (_pendingTabId != null) return;
+    if (_refreshQueue.isEmpty) {
+      onNotice?.call('等待服务端下发人物查询指令。');
+      return;
+    }
+    final firstId = _refreshQueue.removeAt(0);
+    _refreshTab(visibleTabs.firstWhere((tab) => tab.id == firstId));
   }
 
   void _cancelRefreshQueue() {
@@ -534,7 +647,7 @@ class CharacterFolioController extends ChangeNotifier {
       }
       final nextId = _refreshQueue.removeAt(0);
       final nextTab = visibleTabs.where((t) => t.id == nextId).firstOrNull;
-      if (nextTab == null || nextTab.command.trim().isEmpty) {
+      if (nextTab == null || !CharacterFolioTab.validCommand(nextTab.command)) {
         _scheduleNextQueuedRefresh();
         return;
       }
@@ -543,8 +656,8 @@ class CharacterFolioController extends ChangeNotifier {
   }
 
   void _refreshTab(CharacterFolioTab tab) {
-    if (tab.command.trim().isEmpty) {
-      onNotice?.call('等待服务端下发人物查询指令。');
+    if (!_isOpen || _loading || _loadedScope != _currentScope()) {
+      _cancelRefreshQueue();
       return;
     }
     if (session.phase == SessionPhase.demo) {
@@ -560,22 +673,30 @@ class CharacterFolioController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    _clearCapture();
-    // 清理旧的底层面板避免阻塞发送。
+    if (!CharacterFolioTab.validCommand(tab.command)) {
+      onNotice?.call(tab.command.isEmpty ? '等待服务端下发人物查询指令。' : '请检查分栏绑定指令。');
+      return;
+    }
+    if (_pendingTabId != null) {
+      if (_pendingCommand != tab.command && !_refreshQueue.contains(tab.id)) {
+        _refreshQueue.insert(0, tab.id);
+      }
+      return;
+    }
     if (session.panel != null) {
-      session.dismissPanel();
+      _cancelRefreshQueue();
+      onNotice?.call('请先关闭区服弹窗。');
+      return;
     }
     _pendingTabId = tab.id;
     _pendingCommand = tab.command;
     _captureLogStart = session.log.length;
-    _capturePanelRevision = session.ansiPanels.revision;
-    _capturePanelRef = session.panel;
 
     final prev = _snapshots[tab.id] ?? const FolioTabSnapshot();
     _snapshots[tab.id] = prev.copyWith(loading: true);
-    notifyListeners();
 
     final ok = session.send(tab.command);
+    if (_disposed || _pendingTabId != tab.id) return;
     if (!ok) {
       _snapshots[tab.id] = prev.copyWith(loading: false);
       _clearCapture();
@@ -590,25 +711,34 @@ class CharacterFolioController extends ChangeNotifier {
       if (_disposed || _pendingTabId != tab.id) return;
       _finalizeLogCapture(tab);
     });
+    notifyListeners();
   }
 
   void _onCultivationChanged() {
     if (!_disposed && _isOpen) notifyListeners();
   }
 
+  void _syncDefaults() {
+    if (_customTabs || _demo) return;
+    if (identical(_tabAdapter, session.activeAnsiAdapter) &&
+        mapEquals(_serverCommands, _readServerCommands())) {
+      return;
+    }
+    _replaceTabs(_defaultTabs(), fromServer: true);
+  }
+
   void _onSessionChanged() {
     if (_disposed) return;
-    if (!_customTabs && !identical(_tabAdapter, session.activeAnsiAdapter)) {
-      if (_pendingTabId == 'equip') {
-        _cancelRefreshQueue();
-        _clearCapture();
-      }
-      _tabs = _defaultTabs();
-      _snapshots.remove('equip');
-      _ensureActiveTabValid();
+    final generation = session.ansiAdapterContext.generation;
+    if (_generation != generation || _loadedScope != _currentScope()) {
+      _generation = generation;
+      _loadedScope = null;
+      unawaited(load());
+      notifyListeners();
+      return;
     }
-    if (session.phase == SessionPhase.demo) {
-      if (_snapshots.isEmpty) _seedDemoSnapshots();
+    _syncDefaults();
+    if (_demo) {
       if (_isOpen) notifyListeners();
       return;
     }
@@ -627,19 +757,28 @@ class CharacterFolioController extends ChangeNotifier {
 
     // 通道 1：协议分类面板回包（如 ANSI hp/score/jsoninv/i2/arm 或 ZJ score/hp/wear）
     final panel = session.panel;
-    final panelChanged =
-        panel != null &&
-        (!identical(panel, _capturePanelRef) ||
-            session.ansiPanels.revision != _capturePanelRevision);
-    if (panelChanged) {
+    if (panel != null) {
+      if (panel.confirmation != null ||
+          panel.panelPart == PanelPart.inputTemplate ||
+          panel.panelPart == PanelPart.scroll ||
+          panel.panelPart == PanelPart.map ||
+          (session.panelCommand != null &&
+              session.panelCommand != _pendingCommand)) {
+        _cancelRefreshQueue();
+        _clearCapture();
+        notifyListeners();
+        return;
+      }
       final events = session.panelOutput;
       final body = events
           .where((e) => e.panelPart == PanelPart.body)
           .firstOrNull;
-      final snapshot = session.usesStructuredTransport
-          ? body?.catalog?.raw
-          : null;
-      final rawText = (snapshot ?? body?.text ?? panel.text).trim();
+      final raw = body?.catalog?.raw ?? panel.catalog?.raw;
+      final rawText =
+          (raw != null && raw.trim().isNotEmpty
+                  ? raw
+                  : body?.text ?? panel.text)
+              .trim();
       final inventory =
           panel.inventory ?? body?.inventory ?? const <InventoryItem>[];
       final actions = [for (final e in events) ...e.actions];
@@ -668,7 +807,7 @@ class CharacterFolioController extends ChangeNotifier {
         _clearCapture();
         if (_isOpen) {
           // 收纳到底层经卷后静默收起旧弹窗，避免关闭经卷后叠窗。
-          session.dismissPanel();
+          session.closePanel();
         }
         _scheduleNextQueuedRefresh();
       }
@@ -708,7 +847,10 @@ class CharacterFolioController extends ChangeNotifier {
       final plain = visibleText(text).trim();
       if (plain.isEmpty) continue;
       if (cmd.isNotEmpty &&
-          (plain == '> $cmd' || plain == cmd || plain == '>')) {
+          (plain == '› $cmd' ||
+              plain == '> $cmd' ||
+              plain == cmd ||
+              plain == '>')) {
         continue;
       }
       lines.add(text);
@@ -717,7 +859,9 @@ class CharacterFolioController extends ChangeNotifier {
   }
 
   void _finalizeLogCapture(CharacterFolioTab tab) {
-    final lines = _collectCapturedLogLines();
+    final lines = session.isAnsi && session.ansiPanelType(tab.command) != null
+        ? const <String>[]
+        : _collectCapturedLogLines();
     if (lines.isNotEmpty) {
       _storeParsedSnapshot(tab, rawText: lines.join('\n'), loading: false);
     } else {
@@ -737,57 +881,65 @@ class CharacterFolioController extends ChangeNotifier {
     Map<String, String> configuredFields = const {},
     required bool loading,
   }) {
-    final parsed = switch (tab.template) {
-      FolioTabTemplate.vitals => CharacterFolioParser.parseVitals(
-        liveStatus: session.statusValues,
+    // 同一查询可同时供给多个模板，只在收到完整回包后分发。
+    final targets = !loading && _pendingTabId == tab.id
+        ? visibleTabs.where((item) => item.command == tab.command)
+        : [tab];
+    for (final target in targets) {
+      final parsed = switch (target.template) {
+        FolioTabTemplate.vitals => CharacterFolioParser.parseVitals(
+          liveStatus: session.statusValues,
+          rawText: rawText,
+          configuredFields: configuredFields,
+        ),
+        FolioTabTemplate.profile => CharacterFolioParser.parseAttributes(
+          rawText: rawText,
+          liveStatus: session.statusValues,
+          prioritizeProfile: true,
+          configuredFields: configuredFields,
+        ),
+        FolioTabTemplate.attributes => CharacterFolioParser.parseAttributes(
+          rawText: rawText,
+          liveStatus: session.statusValues,
+          prioritizeProfile: false,
+          configuredFields: configuredFields,
+        ),
+        FolioTabTemplate.equipment => CharacterFolioParser.parseEquipment(
+          inferActions: session.isAnsi,
+          inventory: inventory,
+          actions: actions,
+          rawText: rawText,
+        ),
+        FolioTabTemplate.raw => const FolioParsedData(),
+      };
+      _snapshots[target.id] = FolioTabSnapshot(
         rawText: rawText,
+        parsed: parsed,
+        updatedAt: DateTime.now(),
+        loading: loading,
+        isDemo: false,
         configuredFields: configuredFields,
-      ),
-      FolioTabTemplate.profile => CharacterFolioParser.parseAttributes(
-        rawText: rawText,
-        liveStatus: session.statusValues,
-        prioritizeProfile: true,
-        configuredFields: configuredFields,
-      ),
-      FolioTabTemplate.attributes => CharacterFolioParser.parseAttributes(
-        rawText: rawText,
-        liveStatus: session.statusValues,
-        prioritizeProfile: false,
-        configuredFields: configuredFields,
-      ),
-      FolioTabTemplate.equipment => CharacterFolioParser.parseEquipment(
         inventory: inventory,
         actions: actions,
-        rawText: rawText,
-      ),
-      FolioTabTemplate.raw => const FolioParsedData(),
-    };
-    _snapshots[tab.id] = FolioTabSnapshot(
-      rawText: rawText,
-      parsed: parsed,
-      updatedAt: DateTime.now(),
-      loading: loading,
-      isDemo: false,
-      inventory: inventory,
-      actions: actions,
-    );
-    if (tab.id == activeTab.id) {
-      _ensureEquipSelection();
+      );
     }
+    _ensureEquipSelection();
   }
 
   void _syncLiveVitals() {
-    if (session.statusValues.isEmpty) return;
-    final prev = _snapshots['hp'];
-    if (prev != null && prev.isDemo) return;
-    final parsed = CharacterFolioParser.parseVitals(
-      liveStatus: session.statusValues,
-      rawText: prev?.rawText ?? '',
-    );
-    _snapshots['hp'] = (prev ?? const FolioTabSnapshot()).copyWith(
-      parsed: parsed,
-      updatedAt: prev?.updatedAt ?? DateTime.now(),
-    );
+    final live = session.statusValues;
+    if (live.isEmpty) return;
+    for (final tab in visibleTabs) {
+      if (tab.template != FolioTabTemplate.vitals) continue;
+      final prev = snapshotFor(tab.id);
+      _snapshots[tab.id] = prev.copyWith(
+        parsed: CharacterFolioParser.parseVitals(
+          liveStatus: live,
+          rawText: prev.rawText,
+          configuredFields: prev.configuredFields,
+        ),
+      );
+    }
   }
 
   void _ensureActiveTabValid() {
@@ -811,6 +963,10 @@ class CharacterFolioController extends ChangeNotifier {
   }
 
   void _clearCapture() {
+    final id = _pendingTabId;
+    if (id != null && _snapshots[id]?.loading == true) {
+      _snapshots[id] = _snapshots[id]!.copyWith(loading: false);
+    }
     _pendingTabId = null;
     _pendingCommand = null;
     _settleTimer?.cancel();
@@ -840,7 +996,7 @@ class CharacterFolioController extends ChangeNotifier {
 │ 【修为】 初窥门径                        │ 【道行】 六十四万二千年        │
 │ 【潜能】 320                            │ 【杀气】 0                     │
 ╰──────────────────────────────╯''';
-    _snapshots['hp'] = FolioTabSnapshot(
+    final hp = FolioTabSnapshot(
       rawText: hpRaw,
       parsed: CharacterFolioParser.parseVitals(
         liveStatus: live,
@@ -859,7 +1015,7 @@ class CharacterFolioController extends ChangeNotifier {
 【物理攻击】 4820      【人物防御】 3150  【人物命中】 2980
 【人物闪避】 1840      【暴击率】 28.5%   【破防】 620
 【道行】 64.25万年     【门派贡献】 3,420 【江湖威望】 18,600''';
-    _snapshots['score'] = FolioTabSnapshot(
+    final score = FolioTabSnapshot(
       rawText: scoreRaw,
       parsed: CharacterFolioParser.parseAttributes(
         rawText: scoreRaw,
@@ -878,7 +1034,7 @@ class CharacterFolioController extends ChangeNotifier {
 【火抗】 68%           【土抗】 35%
 【战斗祝福】 +120      【幸运值】 85
 【套装共鸣】 6/6       【门派贡献】 3,420''';
-    _snapshots['score1'] = FolioTabSnapshot(
+    final score1 = FolioTabSnapshot(
       rawText: score1Raw,
       parsed: CharacterFolioParser.parseAttributes(
         rawText: score1Raw,
@@ -1070,7 +1226,7 @@ class CharacterFolioController extends ChangeNotifier {
         ],
       ),
     ];
-    _snapshots['equip'] = FolioTabSnapshot(
+    final equip = FolioTabSnapshot(
       rawText: [
         for (final item in demoEquip)
           '[${item.slotLabel}]: ${item.name} (${item.id}) — ${item.gradeTag}',
@@ -1082,6 +1238,19 @@ class CharacterFolioController extends ChangeNotifier {
       updatedAt: now,
       isDemo: true,
     );
+    for (final tab in visibleTabs) {
+      _snapshots[tab.id] = switch (tab.template) {
+        FolioTabTemplate.vitals => hp,
+        FolioTabTemplate.profile => score,
+        FolioTabTemplate.attributes => score1,
+        FolioTabTemplate.equipment => equip,
+        FolioTabTemplate.raw => FolioTabSnapshot(
+          rawText: scoreRaw,
+          updatedAt: now,
+          isDemo: true,
+        ),
+      };
+    }
   }
 
   @override
