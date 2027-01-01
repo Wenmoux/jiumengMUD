@@ -67,17 +67,10 @@ class _InventoryViewState extends State<_InventoryView> {
 
   bool _openContainer(InventoryItem item) {
     final action = item.actions
-        .where((candidate) => visibleText(candidate.label).trim() == '打开容器')
+        .where((candidate) => candidate.key == 'open-container')
         .firstOrNull;
-    final command = action == null
-        ? AnsiItems.containerCommand('look ${item.id}')
-        : action.command.isNotEmpty
-        ? action.command
-        : action.operation?.parameters.isEmpty == true
-        ? action.operation!.commandTemplate
-        : '';
-    if (command == null || command.isEmpty) return false;
-    return widget.submit([command]);
+    if (action == null || action.command.isEmpty) return false;
+    return widget.submit([action.command]);
   }
 
   @override
@@ -99,7 +92,9 @@ class _InventoryViewState extends State<_InventoryView> {
       );
     }
     if (item != null) {
-      final storageItem = RegExp(r'^[qum]:\d+$').hasMatch(item.id);
+      final storageItem = item.actions.any(
+        (action) => action.key == 'storage-take',
+      );
       return ListView(
         padding: const EdgeInsets.all(14),
         children: [

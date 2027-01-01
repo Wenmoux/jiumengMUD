@@ -43,7 +43,6 @@ import '../core/protocol/zj_terminal.dart'
     show wrapTerminalColumns, zjTerminalLabel;
 import '../core/protocol/ansi_panels.dart';
 import '../core/protocol/ansi_actor.dart';
-import '../core/protocol/ansi_items.dart';
 import '../core/session.dart';
 import '../preferences/automation_storage.dart';
 import '../preferences/multi_account_preferences.dart';

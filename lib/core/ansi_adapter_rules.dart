@@ -15,6 +15,7 @@ import 'protocol/gmcp_protocol.dart';
 
 part 'ansi_adapter_validation.dart';
 part 'ansi_line_rules.dart';
+part 'ansi_storage_rules.dart';
 
 const maxAnsiAdapterBytes = 4 * 1024 * 1024;
 final _recordEndSgr = RegExp(r'\x1b\[[0-9;]*m');
@@ -238,20 +239,6 @@ typedef AnsiAdapterConnection = ({
   String? url,
 });
 
-class AnsiStorageDefinition {
-  const AnsiStorageDefinition({
-    required this.id,
-    required this.name,
-    required this.command,
-    required this.kind,
-  });
-
-  final String id;
-  final String name;
-  final String command;
-  final String kind;
-}
-
 class AnsiEquipmentActions {
   AnsiEquipmentActions(Map<String, Map<String, String>> actions)
     : _actions = {
@@ -298,32 +285,6 @@ AnsiEquipmentActions? _equipmentActions(dynamic raw) {
     if (parsed.isNotEmpty) result[category] = parsed;
   }
   return AnsiEquipmentActions(result);
-}
-
-List<AnsiStorageDefinition> _storageDefinitions(dynamic raw) {
-  return [
-    for (final value in adapterList(raw ?? [], 'storage', 16))
-      () {
-        final item = adapterObject(value, {
-          'id',
-          'name',
-          'command',
-          'kind',
-        }, 'storage');
-        final kind = adapterString(item['kind'], 'storage kind', limit: 8);
-        _choice(kind, {'bag', 'u', 'q', 'm'}, 'storage kind');
-        final command = adapterString(item['command'], 'storage command');
-        if (command.contains(';') || hasAnsiCommandMacro(command)) {
-          throw const FormatException('storage command 须为单条游戏命令');
-        }
-        return AnsiStorageDefinition(
-          id: _id(item['id'], 'storage id'),
-          name: adapterString(item['name'], 'storage name', limit: 64),
-          command: command,
-          kind: kind,
-        );
-      }(),
-  ];
 }
 
 Map<String, List<GameAction>> _clientActions(dynamic raw) {

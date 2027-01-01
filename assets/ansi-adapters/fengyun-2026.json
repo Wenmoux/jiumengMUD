@@ -2,7 +2,7 @@
   "format": "jiumeng-ansi-adapter",
   "schemaVersion": 1,
   "id": "fengyun-2026",
-  "version": 4,
+  "version": 5,
   "name": "风云2026 ANSI 用户规则",
   "engineVersion": 1,
   "scope": {
@@ -22,9 +22,73 @@
     "ampInventory": "jsoninv full"
   },
   "storage": [
-    {"id": "personal", "name": "随身囊", "command": "ulist", "kind": "u"},
-    {"id": "quest", "name": "任务囊", "command": "qlist", "kind": "q"},
-    {"id": "material", "name": "材料囊", "command": "mlist", "kind": "m"}
+    {
+      "id": "personal",
+      "name": "随身囊",
+      "kind": "u",
+      "command": "ulist",
+      "category": "百宝囊·随身",
+      "headingPattern": "^[+＋][─━=\\-]{2,}\\s*随身.*$",
+      "loose": false,
+      "takeCommand": "uget {index}",
+      "putCommand": "uput {target}"
+    },
+    {
+      "id": "quest",
+      "name": "任务囊",
+      "kind": "q",
+      "command": "qlist",
+      "category": "任务囊",
+      "headingPattern": "^[+＋][─━=\\-]{2,}\\s*任务.*$",
+      "loose": false,
+      "takeCommand": "qget {index}",
+      "putCommand": "qput {target}"
+    },
+    {
+      "id": "material",
+      "name": "材料囊",
+      "kind": "m",
+      "command": "mlist",
+      "category": "材料囊",
+      "headingPattern": "^[+＋][─━=\\-]{2,}\\s*材料.*$",
+      "loose": true,
+      "takeCommand": "mget {index}",
+      "putCommand": "mput {target}"
+    },
+    {
+      "id": "bag",
+      "name": "百宝囊",
+      "kind": "bag",
+      "command": "look bag",
+      "itemIds": [
+        "bag",
+        "medium bag"
+      ],
+      "aliases": [
+        "look medium bag"
+      ],
+      "endPattern": "^[*＊〇○]\\s*(?:额外效果|价值|重量).*$"
+    },
+    {
+      "id": "big-bag",
+      "name": "万宝囊",
+      "kind": "bag",
+      "command": "look big bag",
+      "itemIds": [
+        "big bag"
+      ],
+      "endPattern": "^[*＊〇○]\\s*(?:额外效果|价值|重量).*$"
+    },
+    {
+      "id": "red-bag",
+      "name": "红丝囊",
+      "kind": "bag",
+      "command": "look red bag",
+      "itemIds": [
+        "red bag"
+      ],
+      "endPattern": "^[*＊〇○]\\s*(?:额外效果|价值|重量).*$"
+    }
   ],
   "connection": {
     "name": "风云2026",

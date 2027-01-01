@@ -267,7 +267,9 @@ extension GameSessionAnsiPanels on GameSession {
     }
     final sourceRevision = page ? ansiPanels.sourceRoomRevision : roomRevision;
     var related = page ? ansiPanels.relatedActions : relatedActions;
-    final person = ansiActorTarget(source);
+    final person = ansiPanels.storageFor(source) == null
+        ? ansiActorTarget(source)
+        : null;
     if (title == null && person != null) {
       final subject = objects
           .where((a) => a.command == 'look $person')
@@ -320,17 +322,8 @@ extension GameSessionAnsiPanels on GameSession {
       selfNames: _ansiReplyNames,
     );
     _ansiRefresh.ruleMatch = matchedRule;
-    if (matchedRule != null) {
-      ansiPanels.type = switch (matchedRule.rule.presentationKind) {
-        'inventory' => AnsiPanelType.inventory,
-        'fields' => AnsiPanelType.character,
-        'list' => AnsiPanelType.players,
-        _ when matchedRule.rule.family == 'inventory' =>
-          AnsiPanelType.inventory,
-        _ when matchedRule.rule.family == 'status' => AnsiPanelType.character,
-        _ when matchedRule.rule.family == 'skills' => AnsiPanelType.skills,
-        _ => AnsiPanelType.text,
-      };
+    if (matchedRule?.rule.presentationKind == 'inventory') {
+      ansiPanels.type = AnsiPanelType.inventory;
     }
     final wireOrder = page
         ? order

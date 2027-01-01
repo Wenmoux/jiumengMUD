@@ -1,41 +1,37 @@
-// [INPUT]: 完整 ANSI 随身物品清单、表格列及服务器代号。
+// [INPUT]: ANSI 清单、容器规则、表格列和服务器物品编号。
 // [OUTPUT]: 共享行囊、场景量词识别、物品数量和小写操作代号。
 // [POS]: ANSI 行囊与物品详情共用适配器；未知行保留原文。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
+import '../ansi_adapter_rules.dart' show AnsiStorageDefinition;
 import '../chinese_number.dart';
 import '../models.dart';
 
 class AnsiItems {
-  static bool isContainer(String name, String id) {
-    final normalized = id.trim().toLowerCase();
-    return name.contains('宝囊') ||
-        name.contains('丝囊') ||
-        const {'bag', 'medium bag', 'big bag', 'red bag'}.contains(normalized);
-  }
-
-  static String containerTitle(String id, {String fallback = '行囊'}) {
-    return switch (id.trim().toLowerCase()) {
-      'big bag' => '万宝囊',
-      'red bag' => '红丝囊',
-      'bag' || 'medium bag' => '百宝囊',
-      _ => fallback,
-    };
-  }
-
-  /// Returns the canonical command used to open a recognized storage item.
-  ///
-  /// Fengyun names the same action differently for the medium and large bag.
-  /// Keeping that mapping here makes the parser and the UI share one contract.
-  static String? containerCommand(String command) {
-    final normalized = command.trim().toLowerCase();
-    return switch (normalized) {
-      'look bag' ||
-      'look medium bag' ||
-      'look big bag' ||
-      'look red bag' => normalized,
-      _ => null,
-    };
+  static Iterable<CatalogOperation> storageOperations(
+    String target,
+    List<AnsiStorageDefinition> definitions,
+  ) sync* {
+    if (definitions.isEmpty) return;
+    final container = definitions
+        .where((item) => item.containsItem(target))
+        .firstOrNull;
+    if (container != null) {
+      yield CatalogOperation(
+        label: '打开容器',
+        commandTemplate: container.command,
+        opensCatalog: true,
+      );
+      return;
+    }
+    for (final storage in definitions) {
+      if (storage.put case final template?) {
+        yield CatalogOperation(
+          label: '存入${storage.name}',
+          commandTemplate: template.replaceAll('{target}', target),
+        );
+      }
+    }
   }
 
   static bool hasHeading(String source, String target) {
@@ -94,7 +90,10 @@ class AnsiItems {
     return (name: name, count: count);
   }
 
-  static ({List<InventoryItem> items, List<String> copy}) read(String source) {
+  static ({List<InventoryItem> items, List<String> copy}) read(
+    String source, {
+    List<AnsiStorageDefinition> storage = const [],
+  }) {
     final items = <InventoryItem>[], copy = <String>[];
     final counts = <String, int>{}, targets = <String>{};
     for (final raw in source.split('\n')) {
@@ -128,7 +127,7 @@ class AnsiItems {
         if (!targets.add(target.toLowerCase())) {
           throw const FormatException('行囊的物品编号与重复定位冲突，请核对原文');
         }
-        final ops = operations(id, seen - 1, bag: isContainer(name, id));
+        final ops = operations(id, seen - 1, storage: storage);
         final entry = CatalogEntry(
           name: name,
           id: target,
@@ -140,7 +139,11 @@ class AnsiItems {
           InventoryItem(name, id, entry.type, '', entry.count, [
             for (final op in ops)
               GameAction(
-                key: op.commandTemplate.split(RegExp(r'\s+')).first,
+                key:
+                    op.opensCatalog &&
+                        storage.any((item) => item.accepts(op.commandTemplate))
+                    ? 'open-container'
+                    : op.commandTemplate.split(RegExp(r'\s+')).first,
                 label: op.label,
                 command: '',
                 operation: op,
@@ -155,51 +158,54 @@ class AnsiItems {
 
   static ({List<InventoryItem> items, List<String> copy}) readStorage(
     String source,
-    String kind,
+    AnsiStorageDefinition storage,
+    List<AnsiStorageDefinition> definitions,
   ) {
     final items = <InventoryItem>[], copy = <String>[];
     var sequence = 0;
-    var activeKind = kind == 'bag' ? 'u' : kind;
-    var insideStorage = kind != 'bag';
+    AnsiStorageDefinition? active = storage.combined ? null : storage;
     for (final raw in source.split('\n')) {
       final plain = raw.replaceAll(RegExp(r'\x1b\[[0-9;]*m'), '');
       final clean = plain
           .replaceAll(RegExp(r'^[\s｜|┃║]+|[\s｜|┃║]+$'), '')
           .trim();
-      if (kind == 'bag') {
-        final heading = RegExp(r'[+＋][─━\-=]{2,}\s*(任务|材料|随身)')
-            .firstMatch(clean);
+      if (storage.combined) {
+        final heading = clean.length <= 1024
+            ? definitions
+                  .where(
+                    (item) =>
+                        !item.combined && item.heading?.hasMatch(clean) == true,
+                  )
+                  .firstOrNull
+            : null;
         if (heading != null) {
+          active = heading;
           sequence = 0;
-          activeKind = switch (heading[1]) {
-            '任务' => 'q',
-            '材料' => 'm',
-            _ => 'u',
-          };
-          insideStorage = true;
-        } else if (RegExp(r'^[*＊〇○]\s*(?:额外效果|价值|重量)').hasMatch(clean)) {
-          insideStorage = false;
-        }
-        if (heading != null || !insideStorage) {
-          if (heading == null && clean.isNotEmpty) copy.add(raw);
           continue;
         }
+        if (clean.length <= 1024 && storage.end?.hasMatch(clean) == true)
+          active = null;
       }
+      if (active == null) {
+        if (clean.isNotEmpty) copy.add(raw);
+        continue;
+      }
+      final activeKind = active.kind;
       final indexed = _storageCell.firstMatch(clean);
       final loose =
           indexed == null &&
-              (kind != 'bag' || activeKind == 'm') &&
+              (!storage.combined || active.loose) &&
               !border(clean) &&
               !RegExp(r'^[（(]\s*空\s*[）)]$').hasMatch(clean)
           ? RegExp(
-              kind == 'bag'
+              storage.combined
                   ? r'^\s*(.+?)(?:\s*[×x]\s*([1-9]\d{0,8}))?\s*$'
                   : r'^\s{1,8}([^\s].*?)(?:\s*[×x]\s*([1-9]\d{0,8}))?\s*$',
-            ).firstMatch(kind == 'bag' ? clean : plain)
+            ).firstMatch(storage.combined ? clean : plain)
           : null;
       final number = indexed?[1] ?? (loose == null ? null : '${++sequence}');
       var name = indexed?[2]?.trim() ?? loose?[1]?.trim();
-      if (name != null && indexed == null && activeKind == 'm') {
+      if (name != null && indexed == null && active.loose) {
         name = name
             .replaceFirst(RegExp(r'\s*[（(][^（）()]*\/[^（）()]*[）)]\s*$'), '')
             .trim();
@@ -211,14 +217,10 @@ class AnsiItems {
       }
       if (indexed != null) sequence = int.parse(number);
       final count = int.tryParse(amount ?? '');
-      final prefix = switch (activeKind) {
-        'q' => '任务囊',
-        'm' => '材料囊',
-        _ => '百宝囊·随身',
-      };
+      final prefix = active.category;
       final operation = CatalogOperation(
         label: '取出',
-        commandTemplate: '${activeKind}get $number',
+        commandTemplate: active.take!.replaceAll('{index}', number),
       );
       final entry = CatalogEntry(
         name: name,
@@ -230,7 +232,7 @@ class AnsiItems {
       items.add(
         InventoryItem(name, '$activeKind:$number', prefix, '', count, [
           GameAction(
-            key: '${activeKind}get',
+            key: 'storage-take',
             label: '取出',
             command: '',
             operation: operation,
@@ -278,7 +280,7 @@ class AnsiItems {
   static List<CatalogOperation> operations(
     String id,
     int duplicate, {
-    bool bag = false,
+    List<AnsiStorageDefinition> storage = const [],
   }) {
     final target =
         '${id.toLowerCase()}${duplicate == 0 ? '' : ' ${duplicate + 1}'}';
@@ -295,16 +297,7 @@ class AnsiItems {
         ('drop', '丢弃'),
       ])
         CatalogOperation(label: label, commandTemplate: '$verb $target'),
-      CatalogOperation(label: '存入随身格', commandTemplate: 'uput $target'),
-      CatalogOperation(label: '存入任务囊', commandTemplate: 'qput $target'),
-      CatalogOperation(label: '存入材料囊', commandTemplate: 'mput $target'),
-      if (bag)
-        CatalogOperation(
-          label: '打开容器',
-          commandTemplate: id.trim().toLowerCase() == 'medium bag'
-              ? 'look bag'
-              : 'look $target',
-        ),
+      ...storageOperations(target, storage),
       CatalogOperation(
         label: '给予',
         commandTemplate: 'give $target to {人物}',

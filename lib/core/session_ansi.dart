@@ -613,10 +613,7 @@ extension GameSessionAnsi on GameSession {
         return false;
       }
     }
-    final textOnly =
-        _ansiRefresh.manualRaw ||
-        _effectiveAnsiAdapter?.json['panels']?['unmatched'] == 'text';
-    final kind = textOnly ? null : ansiPanelType(input);
+    final kind = _ansiRefresh.manualRaw ? null : ansiPanelType(input);
     if (kind == AnsiPanelType.environment) {
       final match = RegExp(
         r'^(set|unset)\s+([A-Za-z][A-Za-z0-9_/-]*)(?:\s+(.*))?$',

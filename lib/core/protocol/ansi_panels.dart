@@ -84,23 +84,12 @@ class AnsiPanels {
     return classifyCommand?.call(order);
   }
 
-  static String? _storageCommand(String? order) {
-    final command = order == null ? null : AnsiItems.containerCommand(order);
-    return command?.substring('look '.length);
-  }
-
-  AnsiStorageDefinition? _configuredStorage(String? order) {
+  AnsiStorageDefinition? storageFor(String? order) {
     if (order == null) return null;
-    final normalized = normalizeAdapterCommand(order);
     return storageDefinitions
-        .where(
-          (storage) => normalizeAdapterCommand(storage.command) == normalized,
-        )
+        .where((storage) => storage.accepts(order))
         .firstOrNull;
   }
-
-  String? _storageKind(String? order) =>
-      _configuredStorage(order)?.kind ?? _storageCommand(order);
 
   void begin(
     String order, {
@@ -115,16 +104,15 @@ class AnsiPanels {
     );
     _completionRule = rule?.customEnd == true ? rule : null;
     command = order;
-    type = _classify(order) ?? AnsiPanelType.text;
+    final storage = storageFor(order);
+    type = storage != null
+        ? AnsiPanelType.inventory
+        : _classify(order) ?? AnsiPanelType.text;
     title =
         heading ??
         switch (type) {
           AnsiPanelType.environment => '环境变量',
-          AnsiPanelType.inventory =>
-            _configuredStorage(order)?.name ??
-                (_storageKind(order) != null
-                    ? AnsiItems.containerTitle(_storageKind(order)!)
-                    : '行囊'),
+          AnsiPanelType.inventory => storage?.name ?? '行囊',
           AnsiPanelType.character => '人物属性',
           AnsiPanelType.skills => '技能列表',
           AnsiPanelType.players => order.startsWith('look ') ? '查看' : '江湖道友',
@@ -470,11 +458,12 @@ class AnsiPanels {
     }
     final actions = <GameAction>[...relatedActions];
     actions.addAll(clientActions[type.name] ?? const []);
-    final person = targetOfCommand?.call(command);
+    final storage = storageFor(command);
+    final person = storage == null ? targetOfCommand?.call(command) : null;
     final itemInspection =
-        targetOfCommand?.call(command) != null &&
+        person != null &&
         !characterInspection &&
-        AnsiItems.hasHeading(source, person!);
+        AnsiItems.hasHeading(source, person);
     if (!itemInspection) {
       actions.removeWhere((action) => action.key == 'get');
     }
@@ -482,7 +471,11 @@ class AnsiPanels {
         itemInspection &&
         !actions.any((action) => action.entry?.id == person)) {
       final ground = actions.any((action) => action.key == 'get');
-      final operations = AnsiItems.operations(person, 0);
+      final operations = AnsiItems.operations(
+        person,
+        0,
+        storage: storageDefinitions,
+      );
       for (final (index, operation) in operations.indexed) {
         if (ground && index != 0) continue;
         if (actions.any((action) => action.label == operation.label)) continue;
@@ -559,29 +552,25 @@ class AnsiPanels {
       actions.addAll(exits);
     }
     final copyLines = <String>[];
-    final storage = _configuredStorage(command)?.kind;
-    final ownInventory =
-        type == AnsiPanelType.inventory && _storageKind(command) == null;
+    final ownInventory = type == AnsiPanelType.inventory && storage == null;
     if (storage != null) {
-      final bag = AnsiItems.readStorage(source, storage);
+      final bag = AnsiItems.readStorage(source, storage, storageDefinitions);
       inventory.addAll(bag.items);
       entries.addAll(bag.items.map((item) => item.entry!));
       copyLines.addAll(bag.copy);
-    } else if (_storageKind(command) != null) {
-      final bag = AnsiItems.readStorage(source, 'bag');
-      inventory.addAll(bag.items);
-      entries.addAll(bag.items.map((item) => item.entry!));
-      copyLines.addAll(bag.copy);
-      actions.addAll([
-        for (final storage in storageDefinitions)
-          GameAction(
-            key: storage.id,
-            label: storage.name,
-            command: storage.command,
-          ),
-      ]);
+      if (storage.combined) {
+        actions.addAll([
+          for (final category in storageDefinitions)
+            if (!category.combined)
+              GameAction(
+                key: category.id,
+                label: category.name,
+                command: category.command,
+              ),
+        ]);
+      }
     } else if (ownInventory) {
-      final bag = AnsiItems.read(source);
+      final bag = AnsiItems.read(source, storage: storageDefinitions);
       inventory.addAll(bag.items);
       entries.addAll(bag.items.map((item) => item.entry!));
       copyLines.addAll(bag.copy);
@@ -649,8 +638,7 @@ class AnsiPanels {
     } else {
       copyLines.add(source);
     }
-    final structuredInventory =
-        ownInventory || storage != null || _storageCommand(command) != null;
+    final structuredInventory = ownInventory || storage != null;
     if (catalog == null &&
         (structuredInventory ||
             entries.isNotEmpty ||

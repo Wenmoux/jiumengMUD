@@ -118,6 +118,19 @@ ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最
 
 `endPattern` 匹配去色、去首尾空格的完整行，结束行从解析正文剔除。结束标记缺少换行时可开启 `matchTail`。`timeoutMs` 取 500 至 120000，前台默认 5000。后台查询取规则和调用者时限中较短者。解析失败或超时后，`onFailure` 设为 `text` 时收起面板并在正文显示原因，默认 `panel` 保留只读回包。
 
+### 背包中的容器
+
+在 `storage` 中用 `itemIds` 绑定容器的物品编号。`command` 是点击后发送的命令，`aliases` 还可列出手动输入的同类命令。`kind` 为 `bag` 的汇总页按各分栏的 `headingPattern` 切换类别。`category` 决定物品分类，`name` 用作按钮名称。取出使用服务端编号 `{index}`，存入使用物品代号 `{target}`。对于汇总页中省略编号的分栏，设置 `loose` 为 true 按出现顺序编号。
+
+```json
+{
+  "storage": [
+    {"id":"pocket", "name":"随身囊", "kind":"u", "command":"ulist", "headingPattern":"^随身区$", "takeCommand":"uget {index}", "putCommand":"uput {target}"},
+    {"id":"pack", "name":"百宝囊", "kind":"bag", "command":"look bag", "itemIds":["bag","medium bag"], "endPattern":"^结束$"}
+  ]
+}
+```
+
 ### 从一个按钮打开物品详情
 
 在 `menus[].commands` 放入 `{"name":"玩家背包","command":"i"}`。在 `rules` 中用 `match.exact` 选中 `i`，使用 `mode: panel` 和 `completion: prompt`。指定 `parserRef` 引用 `parsers` 中的行解析器。解析器将名称和编号写入 `name`、`id`。配置 `presentation.kind` 为 `inventory`，`entryAction` 为 `look`。在这条规则的 `actions` 中加入以下动作。

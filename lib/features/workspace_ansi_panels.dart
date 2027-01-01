@@ -170,14 +170,10 @@ extension _WorkspaceAnsiPanels on _WorkspaceState {
         footerActions: footer,
         inspect:
             localDetails ||
-                const {
-                  'look bag',
-                  'look medium bag',
-                  'look big bag',
-                  'look red bag',
-                }.contains(session.ansiPanels.command?.trim().toLowerCase()) ||
-                session.ansiStorageCommands.contains(
-                  normalizeAdapterCommand(session.ansiPanels.command ?? ''),
+                session.ansiPanels.storageFor(session.ansiPanels.command) !=
+                    null ||
+                !inventoryItems.any(
+                  (item) => item.actions.any((action) => action.key == 'look'),
                 )
             ? null
             : (item) {

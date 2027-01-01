@@ -367,7 +367,7 @@ extension GameSessionCatalog on GameSession {
     }
     if (operation is AnsiGive) {
       return requestAnsiPanel(
-        'inventory',
+        operation.parameters.first.query ?? ansiInventoryCommand(),
         title: '读取背包',
         origin: request,
         selection: operation,
@@ -469,7 +469,7 @@ extension GameSessionCatalog on GameSession {
       return false;
     }
     return requestAnsiPanel(
-      'inventory',
+      selection.parameters.first.query ?? ansiInventoryCommand(),
       title: '读取背包',
       origin: root,
       selection: selection,
@@ -669,14 +669,12 @@ extension GameSessionCatalog on GameSession {
         objectId: subject?.id,
       );
     }
-    final containerCommand = AnsiItems.containerCommand(command);
-    final opensBag = containerCommand != null;
+    final container = ansiPanels.storageFor(command);
+    final opensBag = container != null;
     return requestAnsiPanel(
       command,
       manual: local,
-      title: opensBag
-          ? AnsiItems.containerTitle(containerCommand.substring('look '.length))
-          : '${operation.label} · 回执',
+      title: container?.name ?? '${operation.label} · 回执',
       origin: opensBag || operation.opensCatalog ? null : request,
       objectId: subject?.id,
       relatedActions: opensBag ? const [] : related,

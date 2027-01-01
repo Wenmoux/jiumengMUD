@@ -28,8 +28,9 @@ extension GameSessionAnsiRules on GameSession {
 
   bool ansiStatusCommand(String order) {
     final family = matchAnsiAdapter(order)?.rule.family;
-    if (family == 'status' || family == 'character')
+    if (family == 'status' || family == 'character') {
       return ansiActorTarget(order) == null;
+    }
     final configured = ansiCommand('status');
     if (configured != null &&
         normalizeAdapterCommand(order) == normalizeAdapterCommand(configured)) {
@@ -41,9 +42,13 @@ extension GameSessionAnsiRules on GameSession {
   AnsiPanelType? ansiPanelType(String order) {
     final rule = matchAnsiAdapter(order)?.rule;
     if (rule != null && !rule.panel && !rule.builtin) return null;
+    if (rule?.panel != true && ansiPanels.storageFor(order) != null) {
+      return AnsiPanelType.inventory;
+    }
     if (rule == null &&
-        _effectiveAnsiAdapter?.json['panels']?['unmatched'] == 'text')
+        _effectiveAnsiAdapter?.json['panels']?['unmatched'] == 'text') {
       return null;
+    }
     final configured = switch (rule?.family) {
       'status' || 'character' => AnsiPanelType.character,
       'inventory' || 'equipment' => AnsiPanelType.inventory,
@@ -67,33 +72,25 @@ extension GameSessionAnsiRules on GameSession {
         command == normalizeAdapterCommand(configuredStatus)) {
       return AnsiPanelType.character;
     }
-    final configuredInventoryCommands = [
-      ansiCommand('inventory'),
-      ansiCommand('equipment'),
-      ansiCommand('ampInventory'),
-      ...?_effectiveAnsiAdapter?.storage.map((storage) => storage.command),
-    ].whereType<String>();
-    if (configuredInventoryCommands.any(
-      (value) => command == normalizeAdapterCommand(value),
-    )) {
-      return AnsiPanelType.inventory;
+    return _isInventoryCommand(command) ? AnsiPanelType.inventory : null;
+  }
+
+  bool _isInventoryCommand(String normalized) {
+    if (ansiPanels.storageFor(normalized) != null) return true;
+    for (final purpose in const ['inventory', 'equipment', 'ampInventory']) {
+      final command = ansiCommand(purpose);
+      if (command != null && normalizeAdapterCommand(command) == normalized) {
+        return true;
+      }
     }
-    return null;
+    return false;
   }
 
   String ansiCatalogKey(String order) {
     final family = matchAnsiAdapter(order)?.rule.family;
-    if (family == 'inventory' || family == 'equipment') return 'inventory';
-    final command = normalizeAdapterCommand(order);
-    final configuredInventoryCommands = [
-      ansiCommand('inventory'),
-      ansiCommand('equipment'),
-      ansiCommand('ampInventory'),
-      ...?_effectiveAnsiAdapter?.storage.map((storage) => storage.command),
-    ].whereType<String>();
-    if (configuredInventoryCommands.any(
-      (value) => command == normalizeAdapterCommand(value),
-    )) {
+    if (family == 'inventory' ||
+        family == 'equipment' ||
+        _isInventoryCommand(normalizeAdapterCommand(order))) {
       return 'inventory';
     }
     return order;
@@ -176,6 +173,19 @@ extension GameSessionAnsiRules on GameSession {
           ? defaults
           : null;
       var effective = imported ?? preset ?? namedPreset ?? generic;
+      if (imported != null &&
+          defaults != null &&
+          imported.id == defaults.id &&
+          imported.version < defaults.version &&
+          imported.storage.isNotEmpty &&
+          !imported.storage.any((item) => item.combined) &&
+          defaults.storage.any((item) => item.combined)) {
+        final storage = imported.inheritStorage(defaults);
+        effective = AnsiAdapterPackage.parse({
+          ...imported.json,
+          'storage': storage,
+        });
+      }
       // 已保存的结构化包可能仅声明投影，沿用同源随包查询，保留用户的独立规则。
       if (imported != null &&
           preset != null &&
@@ -269,10 +279,6 @@ extension GameSessionAnsiRules on GameSession {
   Set<String> get ansiStorageIds => {
     for (final storage in _effectiveAnsiAdapter?.storage ?? const [])
       storage.id,
-  };
-  Set<String> get ansiStorageCommands => {
-    for (final storage in _effectiveAnsiAdapter?.storage ?? const [])
-      normalizeAdapterCommand(storage.command),
   };
 
   void _runConnectCommands() {
@@ -474,6 +480,7 @@ extension GameSessionAnsiRules on GameSession {
     final match = evaluate(adapter);
     final generic = _ansiRefresh.selection.generic;
     if (match != null ||
+        ansiPanels.storageFor(command) != null ||
         generic == null ||
         identical(adapter, generic) ||
         usesStructuredTransport ||
@@ -734,6 +741,17 @@ extension GameSessionAnsiRules on GameSession {
           if (entry['detail'] != null) '${entry['detail']}',
         ].where((s) => s.isNotEmpty).join(' · ');
         final declaredActions = [
+          if (id != null && match.rule.family == 'inventory')
+            for (final operation in AnsiItems.storageOperations(
+              id,
+              match.package.storage,
+            ))
+              GameAction(
+                key: operation.opensCatalog ? 'open-container' : 'storage-put',
+                label: operation.label,
+                command: '',
+                operation: operation,
+              ),
           for (final spec in (match.rule.spec['actions'] as List).cast<Map>())
             if (spec['placement'] == 'entry')
               ..._ansiRuleAction(
@@ -886,7 +904,9 @@ extension GameSessionAnsiRules on GameSession {
                       for (final action
                           in entryActions[entry.id] ?? const <GameAction>[])
                         GameAction(
-                          key: action.key == entryActionId
+                          key: action.key == 'open-container'
+                              ? 'open-container'
+                              : action.key == entryActionId
                               ? 'look'
                               : 'operation-${action.key}',
                           label: action.label,
