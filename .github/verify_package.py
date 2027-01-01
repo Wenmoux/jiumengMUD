@@ -40,7 +40,7 @@ def verify(package: Path) -> None:
             raise ValueError(f'Missing adapters: {sorted(missing)}')
         if broken := archive.testzip():
             raise ValueError(f'CRC mismatch: {broken}')
-        print(f'{package.name}: {len(archive.filelist)} entries, {len(found)} adapters verified')
+        print(f'{package.suffix}: {len(archive.filelist)} entries, {len(found)} adapters verified')
 
 
 if __name__ == '__main__':

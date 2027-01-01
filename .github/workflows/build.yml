@@ -210,7 +210,7 @@ jobs:
             ConvertTo-Json -Compress | Out-File '旧梦泥巴.sha256.json'
 
       - name: Check Windows archives against the checkout
-        run: python .github/verify_package.py 旧梦泥巴.zip 旧梦泥巴.exe
+        run: python -X utf8 .github/verify_package.py 旧梦泥巴.zip 旧梦泥巴.exe
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
