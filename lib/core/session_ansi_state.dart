@@ -57,15 +57,15 @@ class _AnsiRefresh {
     panels.storageDefinitions = selection.package?.storage ?? const [];
     panels.clientActions = selection.package?.clientActions ?? const {};
     panels.actorActions = (target, vendor) {
+      final defaults = AnsiActor.actions(target, vendor: vendor);
       final configured =
           selection.package?.lines.actions(target, true, vendor: vendor) ??
           const <GameAction>[];
-      return [
-        ...configured,
-        if (configured.isNotEmpty &&
-            !configured.any((action) => action.key == 'give'))
-          AnsiActor.giveAction(target),
-      ];
+      final merged = <String, GameAction>{
+        for (final action in defaults) AnsiActor.actionKey(action): action,
+        for (final action in configured) AnsiActor.actionKey(action): action,
+      };
+      return merged.values.toList();
     };
   }
 

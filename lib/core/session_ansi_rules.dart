@@ -35,8 +35,11 @@ extension GameSessionAnsiRules on GameSession {
     final family = matchAnsiAdapter(order)?.rule.family;
     if (family == 'status' || family == 'character') return true;
     final configured = ansiCommand('status');
-    return configured != null &&
-        normalizeAdapterCommand(order) == normalizeAdapterCommand(configured);
+    if (configured != null &&
+        normalizeAdapterCommand(order) == normalizeAdapterCommand(configured)) {
+      return true;
+    }
+    return const {'hp', 'score', 'stat'}.contains(order.trim().toLowerCase());
   }
 
   AnsiPanelType? ansiPanelType(String order) {
@@ -71,10 +74,21 @@ extension GameSessionAnsiRules on GameSession {
       return AnsiPanelType.inventory;
     }
     final verb = order.trim().split(RegExp(r'\s+')).first.toLowerCase();
-    if (verb == 'set' || verb == 'unset') {
-      return AnsiPanelType.environment;
-    }
-    return null;
+    return switch (verb) {
+      'set' || 'unset' => AnsiPanelType.environment,
+      'hp' || 'score' || 'stat' => AnsiPanelType.character,
+      'inventory' ||
+      'inv' ||
+      'i' ||
+      'i2' ||
+      'jsoninv' => AnsiPanelType.inventory,
+      'skills' => AnsiPanelType.skills,
+      'who' => AnsiPanelType.players,
+      'enable' || 'prepare' || 'bei' => AnsiPanelType.activation,
+      'map' || 'maphere' => AnsiPanelType.map,
+      'shop' || 'list' || 'buy' => AnsiPanelType.commerce,
+      _ => null,
+    };
   }
 
   String ansiCatalogKey(String order) {
@@ -96,15 +110,15 @@ extension GameSessionAnsiRules on GameSession {
   }
 
   List<GameAction> ansiActorActions(String target, {bool vendor = false}) {
+    final defaults = AnsiActor.actions(target, vendor: vendor);
     final configured =
         _effectiveAnsiAdapter?.lines.actions(target, true, vendor: vendor) ??
         const <GameAction>[];
-    return [
-      ...configured,
-      if (configured.isNotEmpty &&
-          !configured.any((action) => action.key == 'give'))
-        AnsiActor.giveAction(target),
-    ];
+    final merged = <String, GameAction>{
+      for (final action in defaults) AnsiActor.actionKey(action): action,
+      for (final action in configured) AnsiActor.actionKey(action): action,
+    };
+    return merged.values.toList();
   }
 
   String? ansiActorTarget(String? order) =>

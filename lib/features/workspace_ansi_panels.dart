@@ -64,9 +64,12 @@ extension _WorkspaceAnsiPanels on _WorkspaceState {
     final copy = rawCopy.trim().isEmpty && !hasFields && !hasEntries
         ? (session.ansiPanelReading ? '正在读取完整回包…' : '本次查询没有返回可显示的内容，请刷新重试。')
         : rawCopy;
+    final actorTarget =
+        session.ansiActorTarget(session.ansiPanels.command) ??
+        AnsiActor.targetOf(session.ansiPanels.command, {'hp', 'score'});
     final ownCharacter =
         session.ansiPanels.type == AnsiPanelType.character &&
-        session.ansiActorTarget(session.ansiPanels.command) == null;
+        actorTarget == null;
     final character = ownCharacter ? _CharacterSheet(copy) : null;
     final actions = [for (final e in events) ...e.actions];
     final sections = events
