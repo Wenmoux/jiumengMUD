@@ -26,18 +26,7 @@ class AnsiProfile {
   String get scope => 'ansi';
 
   static const generic = AnsiProfile('generic', '通用 ANSI', '通用');
-  static const xianlv = AnsiProfile('xianlv', '仙侣', '仙侣');
-  static const pkuxkx = AnsiProfile('pkuxkx', '北大侠客行', '北侠');
-  static const fengyun = AnsiProfile('fengyun', '风云2026', '风云');
-  static const fantatopia = AnsiProfile('fantatopia', '幻想國度', '幻想');
-
-  static const values = <AnsiProfile>[
-    generic,
-    xianlv,
-    pkuxkx,
-    fengyun,
-    fantatopia,
-  ];
+  static const values = <AnsiProfile>[generic];
 
   static final _validId = RegExp(r'^[A-Za-z][A-Za-z0-9_.-]{0,63}$');
 
@@ -54,8 +43,6 @@ class AnsiProfile {
 
   static String scopeFor(String mode, Object? profile) =>
       mode == 'ansi' ? lookup(profile)?.scope ?? mode : mode;
-
-  static final ids = Set<String>.unmodifiable(values.map((item) => item.name));
 
   static String badge(String id) {
     final profile = fromId(id);
