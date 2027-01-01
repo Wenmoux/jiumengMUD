@@ -44,8 +44,9 @@ extension GameSessionAnsiQuery on GameSession {
       selfNames: _ansiReplyNames,
     );
     if (query.match != null) query.collector.type = AnsiPanelType.text;
-    _ansiRefresh.ruleOrigins[request] =
-        AnsiPanels.catalogKey(command) == 'inventory' ? 'inventory' : 'query';
+    _ansiRefresh.ruleOrigins[request] = ansiCatalogKey(command) == 'inventory'
+        ? 'inventory'
+        : 'query';
     _ansiRefresh.automationQuery = query;
     _ansiRefresh.look?.cancel();
     query.timeout = Timer(Duration(milliseconds: timeoutMs), () {

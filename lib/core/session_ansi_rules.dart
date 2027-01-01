@@ -42,14 +42,41 @@ extension GameSessionAnsiRules on GameSession {
       'environment' => AnsiPanelType.environment,
       _ => null,
     };
-    return configured ?? AnsiPanels.classify(order);
+    if (configured != null) return configured;
+    final command = normalizeAdapterCommand(order);
+    final configuredStatus = ansiCommand('status');
+    if (configuredStatus != null &&
+        command == normalizeAdapterCommand(configuredStatus)) {
+      return AnsiPanelType.character;
+    }
+    final configuredInventoryCommands = [
+      ansiCommand('inventory'),
+      ansiCommand('equipment'),
+      ansiCommand('ampInventory'),
+    ].whereType<String>();
+    if (configuredInventoryCommands.any(
+      (value) => command == normalizeAdapterCommand(value),
+    )) {
+      return AnsiPanelType.inventory;
+    }
+    return AnsiPanels.classify(order);
   }
 
   String ansiCatalogKey(String order) {
     final family = matchAnsiAdapter(order)?.rule.family;
-    return family == 'inventory' || family == 'equipment'
-        ? 'inventory'
-        : AnsiPanels.catalogKey(order);
+    if (family == 'inventory' || family == 'equipment') return 'inventory';
+    final command = normalizeAdapterCommand(order);
+    final configuredInventoryCommands = [
+      ansiCommand('inventory'),
+      ansiCommand('equipment'),
+      ansiCommand('ampInventory'),
+    ].whereType<String>();
+    if (configuredInventoryCommands.any(
+      (value) => command == normalizeAdapterCommand(value),
+    )) {
+      return 'inventory';
+    }
+    return AnsiPanels.catalogKey(order);
   }
 
   List<GameAction> ansiActorActions(String target, {bool vendor = false}) {
