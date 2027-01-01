@@ -120,55 +120,12 @@ class AnsiActor {
     ).hasMatch(plain);
   }
 
-  static List<GameAction> actions(
-    String target,
-    int revision, {
-    bool vendor = false,
-  }) {
-    if (!validTarget(target)) {
-      throw const FormatException('人物操作须绑定有效的服务端对象代号');
-    }
-    GameAction action(
-      String key,
-      String label,
-      String command, {
-      bool confirm = false,
-      List<CatalogParameter> parameters = const [],
-    }) => GameAction(
-      key: key,
-      label: label,
-      command: parameters.isEmpty && !confirm ? command : '',
-      operation: CatalogOperation(
-        label: label,
-        commandTemplate: command,
-        confirm: confirm,
-        confirmationPrompt: switch (key) {
-          'kill' => '确认击杀 $target？',
-          'fight' => '确认与 $target 切磋？',
-          'apprentice' => '确认向 $target 拜师？',
-          _ => null,
-        },
-        parameters: parameters,
-        opensCatalog: key != 'apprentice',
-      ),
-    );
-    return [
-      action('look', '查看描述', 'look $target'),
-      action('hp', '人物状态', 'hp $target'),
-      action('score', '综合属性', 'score $target'),
-      action('kill', '击杀', 'kill $target', confirm: true),
-      action('fight', '切磋', 'fight $target', confirm: true),
-      GameAction(
-        key: 'give',
-        label: '给予',
-        command: '',
-        operation: AnsiGive(target),
-      ),
-      action('skills', '查看技能', 'skills $target'),
-      if (vendor) action('shopping', '购物', 'list $target'),
-      action('apprentice', '拜师', 'apprentice $target', confirm: true),
-    ];
-  }
+  static GameAction giveAction(String target) => GameAction(
+    key: 'give',
+    label: '给予',
+    command: '',
+    operation: AnsiGive(target),
+  );
 
   static ({String id, String name, String details})? skill(String raw) {
     final plain = raw

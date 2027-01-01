@@ -26,6 +26,16 @@
     "inventory": "inventory",
     "equipment": "arm"
   },
+  "person": [
+    {"name": "查看描述", "commandTemplate": "look {target}"},
+    {"name": "人物状态", "commandTemplate": "hp {target}"},
+    {"name": "综合属性", "commandTemplate": "score {target}"},
+    {"name": "查看技能", "commandTemplate": "skills {target}"},
+    {"name": "击杀", "commandTemplate": "kill {target}", "confirm": true, "confirmationPrompt": "确认击杀 {target}？"},
+    {"name": "切磋", "commandTemplate": "fight {target}", "confirm": true, "confirmationPrompt": "确认与 {target} 切磋？"},
+    {"name": "拜师", "commandTemplate": "apprentice {target}", "confirm": true, "confirmationPrompt": "确认向 {target} 拜师？"},
+    {"name": "购物", "commandTemplate": "list {target}", "vendorOnly": true}
+  ],
   "recordEnd": "\u001b[2;37;0m　\u001b[2;37;0m",
   "menus": [
     {

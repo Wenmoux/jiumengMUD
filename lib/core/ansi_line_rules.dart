@@ -52,9 +52,13 @@ class AnsiLineRules {
           'commandTemplate',
           'confirm',
           'confirmationPrompt',
+          'vendorOnly',
         }, kind);
         if (action['confirm'] != null && action['confirm'] is! bool) {
           throw FormatException('$kind confirm 须为布尔值');
+        }
+        if (action['vendorOnly'] != null && action['vendorOnly'] is! bool) {
+          throw FormatException('$kind vendorOnly 须为布尔值');
         }
         if (action['confirmationPrompt'] != null) {
           if (action['confirm'] != true) {
@@ -74,6 +78,7 @@ class AnsiLineRules {
           _template(action),
           action['confirm'] == true,
           action['confirmationPrompt'] as String?,
+          action['vendorOnly'] == true,
         ));
       }
     }
@@ -110,8 +115,8 @@ class AnsiLineRules {
   final _channels = <(RegExp, ChatCategory)>[];
   final _buttons = <(RegExp, String)>[];
   final _actions = {
-    true: <(String, String, bool, String?)>[],
-    false: <(String, String, bool, String?)>[],
+    true: <(String, String, bool, String?, bool)>[],
+    false: <(String, String, bool, String?, bool)>[],
   };
   static final _target = RegExp(
     r'^[a-zA-Z0-9_\u3400-\u9fff][a-zA-Z0-9_ .\u3400-\u9fff-]{0,100}$',
@@ -188,21 +193,27 @@ class AnsiLineRules {
     return null;
   }
 
-  List<GameAction> actions(String target, bool person) => [
-    for (final (label, template, confirm, prompt) in _actions[person]!)
-      GameAction(
-        key: template,
-        label: label,
-        command: confirm ? '' : template.replaceFirst('{target}', target),
-        operation: confirm
-            ? CatalogOperation(
-                label: label,
-                commandTemplate: template.replaceFirst('{target}', target),
-                confirm: true,
-                confirmationPrompt: prompt?.replaceAll('{target}', target),
-              )
-            : null,
-      ),
+  List<GameAction> actions(
+    String target,
+    bool person, {
+    bool vendor = false,
+  }) => [
+    for (final (label, template, confirm, prompt, vendorOnly)
+        in _actions[person]!)
+      if (!vendorOnly || vendor)
+        GameAction(
+          key: template,
+          label: label,
+          command: confirm ? '' : template.replaceFirst('{target}', target),
+          operation: confirm
+              ? CatalogOperation(
+                  label: label,
+                  commandTemplate: template.replaceFirst('{target}', target),
+                  confirm: true,
+                  confirmationPrompt: prompt?.replaceAll('{target}', target),
+                )
+              : null,
+        ),
   ];
   GameAction? button(String line) {
     for (final (pattern, template) in _buttons) {

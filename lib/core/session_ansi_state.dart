@@ -54,11 +54,14 @@ class _AnsiRefresh {
     panels.clientActions = selection.package?.clientActions ?? const {};
     panels.actorActions = (target, vendor) {
       final configured =
-          selection.package?.lines.actions(target, true) ??
+          selection.package?.lines.actions(target, true, vendor: vendor) ??
           const <GameAction>[];
-      return configured.isNotEmpty
-          ? configured
-          : AnsiActor.actions(target, 0, vendor: vendor);
+      return [
+        ...configured,
+        if (configured.isNotEmpty &&
+            !configured.any((action) => action.key == 'give'))
+          AnsiActor.giveAction(target),
+      ];
     };
   }
 

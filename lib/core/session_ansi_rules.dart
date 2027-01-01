@@ -87,11 +87,14 @@ extension GameSessionAnsiRules on GameSession {
 
   List<GameAction> ansiActorActions(String target, {bool vendor = false}) {
     final configured =
-        _effectiveAnsiAdapter?.lines.actions(target, true) ??
+        _effectiveAnsiAdapter?.lines.actions(target, true, vendor: vendor) ??
         const <GameAction>[];
-    return configured.isNotEmpty
-        ? configured
-        : AnsiActor.actions(target, 0, vendor: vendor);
+    return [
+      ...configured,
+      if (configured.isNotEmpty &&
+          !configured.any((action) => action.key == 'give'))
+        AnsiActor.giveAction(target),
+    ];
   }
 
   Future<_AnsiAdapterSelection> _selectAnsiAdapter([

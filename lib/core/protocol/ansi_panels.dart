@@ -491,12 +491,7 @@ class AnsiPanels {
     }
     if (person != null && characterInspection) {
       actions.addAll(
-        actorActions?.call(person, vendors.contains(person)) ??
-            AnsiActor.actions(
-              person,
-              sourceRoomRevision,
-              vendor: vendors.contains(person),
-            ),
+        actorActions?.call(person, vendors.contains(person)) ?? const [],
       );
     }
     final learn = RegExp(
