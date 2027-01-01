@@ -100,7 +100,13 @@ class GameSession extends _SessionPanelStore {
   final Future<WebSocket> Function(String url, Map<String, String> headers)?
   webSocketDial;
   _EvenniaState? _evennia;
-  bool get usesEvennia => isAnsi && ansiProfile.evennia != null;
+  bool get usesEvennia {
+    if (!isAnsi) return false;
+    final uri = Uri.tryParse(connectionAddress.trim());
+    return {'ws', 'wss'}.contains(uri?.scheme) ||
+        _effectiveAnsiAdapter?.connection?.protocol == 'evennia';
+  }
+
   final bool Function(String identity)? accountInUse;
   String? get connectionIdentity =>
       _connection == null ? null : _identity(_connection!);
@@ -124,9 +130,7 @@ class GameSession extends _SessionPanelStore {
           ? uri.toString()
           : address.toLowerCase(),
       c.endpoint.port,
-      c.profile == AnsiProfile.pkuxkx || c.profile.evennia != null
-          ? c.login.account.trim().toLowerCase()
-          : c.login.account.trim(),
+      c.login.account.trim().toLowerCase(),
     ]);
   }
 
@@ -370,8 +374,8 @@ class GameSession extends _SessionPanelStore {
       _connection?.mode ?? GameConnectionMode.zj;
   bool get isAnsi => connectionMode == GameConnectionMode.ansi;
   AnsiProfile get ansiProfile => _connection?.profile ?? AnsiProfile.generic;
-  bool get allowsXianlvTools => isAnsi &&
-      (_effectiveAnsiAdapter?.hasCapability('xianlvTools') ?? false);
+  bool get allowsXianlvTools =>
+      isAnsi && (_effectiveAnsiAdapter?.hasCapability('xianlvTools') ?? false);
 
   bool ansiCapability(String name) =>
       isAnsi && (_effectiveAnsiAdapter?.hasCapability(name) ?? false);
@@ -721,6 +725,7 @@ class GameSession extends _SessionPanelStore {
         normalized == 'taolu reset' ||
         normalized.startsWith('taolu reset ');
   }
+
   static final _shortcutCell = RegExp(r'^b(?:[1-9]|1[01])$');
   static final _taoluEdit = RegExp(
     r'^taolu (?:reset (?:[1-9]|10) \S|qingchu(?:[1-9]|10)$)',

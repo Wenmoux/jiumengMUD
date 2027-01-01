@@ -160,7 +160,8 @@ extension _WorkspaceAnsiPanels on _WorkspaceState {
     } else if (panel.confirmation != null) {
       content = _ConfirmView.server(session, panel);
     } else if (inventoryItems != null) {
-      final localDetails = session.ansiEquipmentInventory || _isFantatopia;
+      final localDetails =
+          session.ansiEquipmentInventory || _isStructuredTransport;
       final storageCategories = <String, GameAction>{
         for (final action in actions)
           if (const {

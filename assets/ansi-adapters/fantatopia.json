@@ -1,0 +1,99 @@
+{
+  "format": "jiumeng-ansi-adapter",
+  "schemaVersion": 1,
+  "id": "builtin-fantatopia",
+  "version": 1,
+  "name": "幻想國度结构化线路",
+  "engineVersion": 1,
+  "scope": {
+    "mode": "ansi",
+    "preferredProfile": "fantatopia",
+    "profiles": ["fantatopia"]
+  },
+  "connection": {
+    "name": "幻想國度",
+    "host": "mud.kangatnewyork.com",
+    "port": 443,
+    "protocol": "evennia",
+    "encoding": "utf8",
+    "lineEnding": "\r\n",
+    "autoLogin": true,
+    "url": "wss://mud.kangatnewyork.com/webclientws"
+  },
+  "projection": "fantatopia",
+  "menus": [
+    {
+      "id": "fantatopia-world",
+      "name": "江湖",
+      "commands": [
+        {"name": "环顾", "command": "look"},
+        {"name": "人物", "command": "score"},
+        {"name": "行囊", "command": "inventory"},
+        {"name": "武学", "command": "skills"},
+        {"name": "差事", "command": "mission"},
+        {"name": "回家", "command": "home"},
+        {"name": "在线", "command": "who"},
+        {"name": "看板", "command": "bbs"},
+        {"name": "小精灵", "command": "ask 小精靈 about 目錄"},
+        {"name": "帮助", "command": "help"}
+      ]
+    },
+    {
+      "id": "fantatopia-training",
+      "name": "修行",
+      "commands": [
+        {"name": "运功", "command": "exercise"},
+        {"name": "打坐", "command": "meditate"},
+        {"name": "收功", "command": "stop"},
+        {"name": "习武", "command": "train"},
+        {"name": "收势", "command": "train stop"},
+        {"name": "已运起", "command": "stance"},
+        {"name": "学艺", "command": "help learn"},
+        {"name": "研读", "command": "help study"},
+        {"name": "招式", "command": "help enable"},
+        {"name": "战斗", "command": "help combat"},
+        {"name": "逃跑", "command": "flee"}
+      ]
+    },
+    {
+      "id": "fantatopia-travel",
+      "name": "行旅",
+      "commands": [
+        {"name": "货架", "command": "list"},
+        {"name": "打水", "command": "get water"},
+        {"name": "持火把", "command": "wield 火把"},
+        {"name": "点火", "command": "lit 火把"},
+        {"name": "航线", "command": "ask 船家 about 航線"},
+        {"name": "打工", "command": "help work"},
+        {"name": "钓鱼", "command": "help fish"},
+        {"name": "航海", "command": "help 航海"},
+        {"name": "股市", "command": "help stock"}
+      ]
+    },
+    {
+      "id": "fantatopia-guide",
+      "name": "问路",
+      "commands": [
+        {"name": "新手", "command": "ask 小精靈 about 新手"},
+        {"name": "变强", "command": "ask 小精靈 about 變強"},
+        {"name": "拜师", "command": "ask 小精靈 about 拜師"},
+        {"name": "赚钱", "command": "ask 小精靈 about 賺錢"},
+        {"name": "接差事", "command": "ask 小精靈 about 差事"},
+        {"name": "上页", "command": "previous"},
+        {"name": "下页", "command": "next"},
+        {"name": "末页", "command": "end"}
+      ]
+    }
+  ],
+  "parsers": {
+    "raw": {"kind": "raw"}
+  },
+  "rules": [
+    {
+      "id": "structured-command",
+      "family": "structured",
+      "match": {"exact": ["look"]},
+      "mode": "builtin"
+    }
+  ]
+}

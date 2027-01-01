@@ -22,9 +22,7 @@ extension GameSessionGps on GameSession {
             connectionAccount.trim().isEmpty
         ? 'demo'
         : _effectiveAnsiAdapter?.json['gpsWorldKey'] as String? ??
-              (_officialFengyun
-                  ? 'fengyun2026.top:ansi:utf8'
-                  : '$protocolId:${ansiProfile.name}:$endpoint:$connectionPort');
+              '$protocolId:${ansiProfile.name}:$endpoint:$connectionPort';
     final controller = _gps = GpsController(
       worldKey: key,
       storage: MapStorage(

@@ -6,13 +6,13 @@
 part of 'workspace.dart';
 
 extension _WorkspaceChat on _WorkspaceState {
-  Map<String, String> get _channels => _isFantatopia
+  Map<String, String> get _channels => _isStructuredTransport
       ? const {'世': 'chat', '说': 'say'}
       : const {'谣': 'rumor', '宗': 'ultra', '世': 'chat', '同': 'family'};
 
   Widget _chatUtilities() {
     final entries = [
-      if (_isFantatopia) ...const [
+      if (_isStructuredTransport) ...const [
         ('在线', 'who', JianghuUtility.friends),
         ('差事', 'mission', JianghuUtility.mail),
         ('环顾', 'look', JianghuUtility.map),

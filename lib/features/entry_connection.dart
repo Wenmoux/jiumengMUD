@@ -29,7 +29,9 @@ extension _EntryConnection on _EntryState {
     if (realmName.text.trim().isEmpty || realmName.text == previous.label) {
       realmName.text = next.label;
     }
-    host.text = preset.host;
+    host.text = preset.protocol == 'evennia'
+        ? preset.url ?? preset.host
+        : preset.host;
     port.text = preset.port.toString();
     ansiEncoding = AnsiEncoding.values.firstWhere(
       (value) => value.name == preset.encoding,

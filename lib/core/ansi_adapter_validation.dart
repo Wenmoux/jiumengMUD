@@ -14,6 +14,7 @@ AnsiAdapterConnection _connection(dynamic raw) {
     'encoding',
     'lineEnding',
     'autoLogin',
+    'url',
   }, 'connection');
   if (c['name'] != null) {
     adapterString(c['name'], 'connection name', limit: 128);
@@ -33,7 +34,7 @@ AnsiAdapterConnection _connection(dynamic raw) {
   if (port is! int || port < 1 || port > 65535) {
     throw const FormatException('connection port 无效');
   }
-  _choice(c['protocol'], {'ansi'}, 'connection protocol');
+  _choice(c['protocol'], {'ansi', 'evennia'}, 'connection protocol');
   _choice(c['encoding'], {
     'auto',
     'utf8',
@@ -44,6 +45,16 @@ AnsiAdapterConnection _connection(dynamic raw) {
   if (c['autoLogin'] != null && c['autoLogin'] is! bool) {
     throw const FormatException('connection autoLogin 须为布尔值');
   }
+  if (c['url'] != null) {
+    final url = adapterString(c['url'], 'connection url', limit: 512);
+    final parsed = Uri.tryParse(url);
+    if (parsed == null || !{'ws', 'wss'}.contains(parsed.scheme)) {
+      throw const FormatException('connection url 须为 ws 或 wss 地址');
+    }
+  }
+  if (c['protocol'] == 'evennia' && c['url'] == null) {
+    throw const FormatException('evennia 连接必须声明 url');
+  }
   return (
     name: (c['name'] as String?)?.trim(),
     host: host,
@@ -52,6 +63,7 @@ AnsiAdapterConnection _connection(dynamic raw) {
     encoding: c['encoding'] as String,
     lineEnding: c['lineEnding'] as String,
     autoLogin: c['autoLogin'] as bool? ?? true,
+    url: c['url'] as String?,
   );
 }
 

@@ -77,14 +77,18 @@ extension _SessionConnection on GameSession {
     if (restoring) notice = '正在恢复原角色…';
     _notify();
     try {
-      if (connection.profile.evennia case final route?) {
-        if (!usesEvennia ||
-            !route.accepts(
-              endpoint.address,
-              endpoint.port,
-              encoding.name,
-              connection.autoLogin,
-            )) {
+      if (usesEvennia) {
+        final route = EvenniaEndpoint(
+          Uri.tryParse(endpoint.address)?.host ?? endpoint.address,
+          endpoint.port,
+          endpoint.address,
+        );
+        if (!route.accepts(
+          endpoint.address,
+          endpoint.port,
+          encoding.name,
+          connection.autoLogin,
+        )) {
           _failed('区服档案与线路不匹配，请重新选择档案。');
           return;
         }

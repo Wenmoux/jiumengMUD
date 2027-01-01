@@ -246,6 +246,7 @@ class _WorkspaceState extends State<Workspace> {
   List<(String, String)> customShortcuts = const [];
   List<String> statusFields = const [];
   late List<AnsiCommandGroup> ansiGroups = commonAnsiGroups;
+  bool get _isStructuredTransport => widget.session.usesEvennia;
   Set<String> ansiDangerCommands = {};
   int? ansiEditableGroup;
   GameEvent? ansiEditablePanel;

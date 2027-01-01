@@ -36,7 +36,7 @@ extension _EvenniaSession on GameSession {
     int generation,
   ) async {
     final id = login.account.trim();
-    final label = ansiProfile.label;
+    final label = activeAnsiAdapter?.name ?? ansiProfile.label;
     if (id.isEmpty ||
         login.password.isEmpty ||
         RegExp(r'["\x00-\x1f\x7f]').hasMatch(id) ||
@@ -55,9 +55,10 @@ extension _EvenniaSession on GameSession {
     );
     if (socket == null || generation != _generation) return;
     socket.pingInterval = const Duration(seconds: 30);
-    final _EvenniaState state = _evennia = switch (ansiProfile) {
-      AnsiProfile.fantatopia => _FantatopiaState(),
-      _ => throw StateError('没有对应的结构化档案'),
+    final projection = activeAnsiAdapter?.json['projection'];
+    final _EvenniaState state = _evennia = switch (projection) {
+      'fantatopia' => _FantatopiaState(),
+      _ => throw StateError('适配包未声明可用的结构化投影'),
     };
     _gmcpState.diagnostics.clear();
     _ansiEncoding = AnsiEncoding.utf8;

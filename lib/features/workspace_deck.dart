@@ -156,7 +156,7 @@ extension _WorkspaceDeck on _WorkspaceState {
             ],
           ),
           const SizedBox(height: 16),
-          if (_isFantatopia)
+          if (_isStructuredTransport)
             for (final group in ansiGroups.where((group) => !group.listOnly))
               _deckGroup(
                 group.name,

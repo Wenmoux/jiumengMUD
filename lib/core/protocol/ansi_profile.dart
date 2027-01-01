@@ -16,7 +16,8 @@ class EvenniaEndpoint {
   final int port;
 
   bool accepts(String address, int number, String encoding, bool autoLogin) =>
-      address.trim().toLowerCase() == host &&
+      (Uri.tryParse(address.trim())?.host ?? address.trim().toLowerCase()) ==
+          host &&
       number == port &&
       encoding == 'utf8' &&
       autoLogin;

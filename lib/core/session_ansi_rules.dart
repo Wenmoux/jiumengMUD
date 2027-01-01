@@ -230,7 +230,6 @@ extension GameSessionAnsiRules on GameSession {
       if (identical(previousChannels, state.channelOverrides)) {
         state.channelOverrides = channels;
       }
-      if (usesEvennia) return;
       final adapter = await const AnsiAdapterStorage().load(
         context.scope,
         ansiProfile.name,
@@ -257,9 +256,6 @@ extension GameSessionAnsiRules on GameSession {
     List<AnsiCommandGroup>? groups,
   }) async {
     if (!isAnsi) throw const FormatException('ANSI 适配包只能绑定 ANSI 端点');
-    if (usesEvennia) {
-      throw const FormatException('结构化线路使用内置协议，请导入指令分类而非文字适配包。');
-    }
     final context = ansiAdapterContext;
     final adapter = await const AnsiAdapterStorage().install(
       context.scope,

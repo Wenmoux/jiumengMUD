@@ -74,7 +74,7 @@ extension _WorkspaceActions on _WorkspaceState {
       if (!_tryCommand(() => widget.session.send(value))) return false;
       chronicle.recordCommand(line, manual: false);
       if (AnsiPanels.classify(value) != null ||
-          _isFantatopia && widget.session.panel != null ||
+          _isStructuredTransport && widget.session.panel != null ||
           widget.session.isMissionCommand(line) ||
           line.startsWith('_ansi_panel ')) {
         _closeLocal();

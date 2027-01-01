@@ -212,6 +212,7 @@ typedef AnsiAdapterConnection = ({
   String encoding,
   String lineEnding,
   bool autoLogin,
+  String? url,
 });
 
 class AnsiAdapterPackage {
@@ -286,8 +287,10 @@ class AnsiAdapterPackage {
 
   bool declaresEndpoint(String host, int port) {
     final preset = connection;
+    final uri = Uri.tryParse(host.trim());
+    final addressHost = uri?.host ?? host.trim();
     return preset != null &&
-        preset.host.toLowerCase() == host.trim().toLowerCase() &&
+        preset.host.toLowerCase() == addressHost.toLowerCase() &&
         preset.port == port;
   }
 
@@ -403,6 +406,7 @@ class AnsiAdapterPackage {
       'capabilities',
       'commands',
       'menuAssets',
+      'projection',
     }, '适配包');
     if (utf8.encode(jsonEncode(p)).length > maxAnsiAdapterBytes ||
         p['format'] != 'jiumeng-ansi-adapter' ||
@@ -470,7 +474,11 @@ class AnsiAdapterPackage {
       for (final raw in adapterList(p['menuAssets'], 'menuAssets', 16)) {
         final asset = adapterObject(raw, {'id', 'asset', 'title'}, 'menuAsset');
         _id(asset['id'], 'menuAsset id');
-        final path = adapterString(asset['asset'], 'menuAsset asset', limit: 256);
+        final path = adapterString(
+          asset['asset'],
+          'menuAsset asset',
+          limit: 256,
+        );
         adapterString(asset['title'], 'menuAsset title', limit: 64);
         if (!path.startsWith('assets/') || !path.endsWith('.json')) {
           throw const FormatException('menuAsset asset 必须是 assets 下的 JSON 文件');
