@@ -20,6 +20,11 @@
     "equipment": "equip",
     "ampInventory": "jsoninv full"
   },
+  "storage": [
+    {"id": "personal", "name": "随身囊", "command": "ulist", "kind": "u"},
+    {"id": "quest", "name": "任务囊", "command": "qlist", "kind": "q"},
+    {"id": "material", "name": "材料囊", "command": "mlist", "kind": "m"}
+  ],
   "connection": {
     "name": "风云2026",
     "host": "fengyun2026.top",

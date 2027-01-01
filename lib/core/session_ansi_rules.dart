@@ -168,6 +168,10 @@ extension GameSessionAnsiRules on GameSession {
       (_effectiveAnsiAdapter?.json['statusFields'] as List?)?.cast<String>() ??
       const [];
   int get ansiRuleEvaluationCount => _ansiRefresh.ruleEvaluations;
+  Set<String> get ansiStorageIds => {
+    for (final storage in _effectiveAnsiAdapter?.storage ?? const [])
+      storage.id,
+  };
 
   void _runConnectCommands() {
     final state = _ansiRefresh;

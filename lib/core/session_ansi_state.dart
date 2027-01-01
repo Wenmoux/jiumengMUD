@@ -46,6 +46,7 @@ class _AnsiRefresh {
   void refreshChannels() {
     channels = {...?selection.package?.channels, ...channelOverrides};
     panels.channelOf = channelOf;
+    panels.storageDefinitions = selection.package?.storage ?? const [];
     panels.actorActions = (target, vendor) {
       final configured =
           selection.package?.lines.actions(target, true) ??

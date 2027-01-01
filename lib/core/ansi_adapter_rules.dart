@@ -217,6 +217,46 @@ typedef AnsiAdapterConnection = ({
   String? url,
 });
 
+class AnsiStorageDefinition {
+  const AnsiStorageDefinition({
+    required this.id,
+    required this.name,
+    required this.command,
+    required this.kind,
+  });
+
+  final String id;
+  final String name;
+  final String command;
+  final String kind;
+}
+
+List<AnsiStorageDefinition> _storageDefinitions(dynamic raw) {
+  return [
+    for (final value in adapterList(raw ?? [], 'storage', 16))
+      () {
+        final item = adapterObject(value, {
+          'id',
+          'name',
+          'command',
+          'kind',
+        }, 'storage');
+        final kind = adapterString(item['kind'], 'storage kind', limit: 8);
+        _choice(kind, {'bag', 'u', 'q', 'm'}, 'storage kind');
+        final command = adapterString(item['command'], 'storage command');
+        if (command.contains(';') || hasAnsiCommandMacro(command)) {
+          throw const FormatException('storage command 须为单条游戏命令');
+        }
+        return AnsiStorageDefinition(
+          id: _id(item['id'], 'storage id'),
+          name: adapterString(item['name'], 'storage name', limit: 64),
+          command: command,
+          kind: kind,
+        );
+      }(),
+  ];
+}
+
 class AnsiAdapterPackage {
   AnsiAdapterPackage._(
     this.json,
@@ -225,6 +265,7 @@ class AnsiAdapterPackage {
     this.parsers,
     this.rules,
     this.channels,
+    this.storage,
   ) : lines = AnsiLineRules(json) {
     for (final rule in rules) {
       if (rule.refreshCommand != null)
@@ -252,6 +293,7 @@ class AnsiAdapterPackage {
   final List<AnsiCommandGroup> menus;
   final Map<String, Map<String, dynamic>> parsers;
   final List<AnsiAdapterRule> rules;
+  final List<AnsiStorageDefinition> storage;
   final _exact = <String, AnsiAdapterRule>{};
   final _templates = <String, List<AnsiAdapterRule>>{};
   final refresh = <String, String>{};
@@ -409,6 +451,7 @@ class AnsiAdapterPackage {
       'commands',
       'menuAssets',
       'projection',
+      'storage',
     }, '适配包');
     if (utf8.encode(jsonEncode(p)).length > maxAnsiAdapterBytes ||
         p['format'] != 'jiumeng-ansi-adapter' ||
@@ -422,6 +465,7 @@ class AnsiAdapterPackage {
     final connection = p['connection'] == null
         ? null
         : _connection(p['connection']);
+    final storage = _storageDefinitions(p['storage']);
     if (p.containsKey('recordEnd')) _checkRecordEnd(p['recordEnd']);
     if (p.containsKey('statusFields')) {
       final slots = adapterList(p['statusFields'], 'statusFields', 7);
@@ -512,11 +556,7 @@ class AnsiAdapterPackage {
       'preferredProfile',
     }, 'scope');
     if (scope['mode'] != 'ansi') throw const FormatException('适配包只支持 ANSI');
-    final profiles = adapterList(
-      scope['profiles'],
-      'profiles',
-      64,
-    );
+    final profiles = adapterList(scope['profiles'], 'profiles', 64);
     if (profiles.isEmpty || profiles.toSet().length != profiles.length) {
       throw const FormatException('profiles 须非空且无重复');
     }
@@ -605,6 +645,7 @@ class AnsiAdapterPackage {
       Map.unmodifiable(parsers),
       List.unmodifiable(rules),
       p.containsKey('channels') ? parseAnsiChannels(p['channels']) : const {},
+      List.unmodifiable(storage),
     );
   }
 }

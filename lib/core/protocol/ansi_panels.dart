@@ -4,6 +4,7 @@
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import '../models.dart';
+import '../ansi_adapter_rules.dart';
 import 'ansi_rendition.dart';
 import '../ansi_filters.dart';
 import 'ansi_chat.dart';
@@ -33,6 +34,7 @@ enum AnsiPanelType {
 class AnsiPanels {
   ChatCategory? Function(String) channelOf = ansiChatCategory;
   List<GameAction> Function(String target, bool vendor)? actorActions;
+  List<AnsiStorageDefinition> storageDefinitions = const [];
   static bool isSection(GameAction action) => action.key.startsWith('section-');
 
   static const _notifications = AnsiFilterOptions(
@@ -113,6 +115,19 @@ class AnsiPanels {
     return command?.substring('look '.length);
   }
 
+  AnsiStorageDefinition? _configuredStorage(String? order) {
+    if (order == null) return null;
+    final normalized = normalizeAdapterCommand(order);
+    return storageDefinitions
+        .where(
+          (storage) => normalizeAdapterCommand(storage.command) == normalized,
+        )
+        .firstOrNull;
+  }
+
+  String? _storageKind(String? order) =>
+      _configuredStorage(order)?.kind ?? _storageCommand(order);
+
   void begin(
     String order, {
     String? heading,
@@ -130,15 +145,10 @@ class AnsiPanels {
         switch (type) {
           AnsiPanelType.environment => '环境变量',
           AnsiPanelType.inventory =>
-            order.trim().toLowerCase() == 'qlist'
-                ? '任务囊'
-                : order.trim().toLowerCase() == 'mlist'
-                ? '材料囊'
-                : order.trim().toLowerCase() == 'ulist'
-                ? '百宝囊·随身'
-                : _storageCommand(order) != null
-                ? AnsiItems.containerTitle(_storageCommand(order)!)
-                : '行囊',
+            _configuredStorage(order)?.name ??
+                (_storageKind(order) != null
+                    ? AnsiItems.containerTitle(_storageKind(order)!)
+                    : '行囊'),
           AnsiPanelType.character => '人物属性',
           AnsiPanelType.skills => '技能列表',
           AnsiPanelType.players => order.startsWith('look ') ? '查看' : '江湖道友',
@@ -471,7 +481,7 @@ class AnsiPanels {
       ];
     }
     final actions = <GameAction>[...relatedActions];
-    if (command == 'skills') {
+    if (type == AnsiPanelType.skills) {
       actions.addAll(const [
         GameAction(key: 'enable', label: '查看激发', command: 'enable'),
         GameAction(key: 'prepare', label: '查看准备', command: 'prepare'),
@@ -580,28 +590,26 @@ class AnsiPanels {
       actions.addAll(exits);
     }
     final copyLines = <String>[];
+    final storage = _configuredStorage(command)?.kind;
     final ownInventory =
-        type == AnsiPanelType.inventory && _storageCommand(command) == null;
-    final storage = switch (command?.trim().toLowerCase()) {
-      'ulist' => 'u',
-      'qlist' => 'q',
-      'mlist' => 'm',
-      _ => null,
-    };
+        type == AnsiPanelType.inventory && _storageKind(command) == null;
     if (storage != null) {
       final bag = AnsiItems.readStorage(source, storage);
       inventory.addAll(bag.items);
       entries.addAll(bag.items.map((item) => item.entry!));
       copyLines.addAll(bag.copy);
-    } else if (_storageCommand(command) != null) {
+    } else if (_storageKind(command) != null) {
       final bag = AnsiItems.readStorage(source, 'bag');
       inventory.addAll(bag.items);
       entries.addAll(bag.items.map((item) => item.entry!));
       copyLines.addAll(bag.copy);
       actions.addAll([
-        GameAction(key: 'ulist', label: '随身囊', command: 'ulist'),
-        GameAction(key: 'qlist', label: '任务囊', command: 'qlist'),
-        GameAction(key: 'mlist', label: '材料囊', command: 'mlist'),
+        for (final storage in storageDefinitions)
+          GameAction(
+            key: storage.id,
+            label: storage.name,
+            command: storage.command,
+          ),
       ]);
     } else if (ownInventory) {
       final bag = AnsiItems.read(source);
@@ -734,7 +742,7 @@ class AnsiPanels {
           columns: type == AnsiPanelType.skills ? 2 : 4,
           actions: actions,
         ),
-      if (command == 'skills')
+      if (type == AnsiPanelType.skills)
         const GameEvent(
           EventKind.panel,
           '',

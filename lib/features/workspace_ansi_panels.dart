@@ -155,11 +155,7 @@ extension _WorkspaceAnsiPanels on _WorkspaceState {
           session.ansiEquipmentInventory || _isStructuredTransport;
       final storageCategories = <String, GameAction>{
         for (final action in actions)
-          if (const {
-            '随身囊',
-            '任务囊',
-            '材料囊',
-          }.contains(visibleText(action.label).trim()))
+          if (session.ansiStorageIds.contains(action.key))
             visibleText(action.label): action,
       };
       // 行囊自身只保留分类和翻页。物品动作属于卡片详情，不能再复制到
