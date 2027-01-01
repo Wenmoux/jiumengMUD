@@ -447,6 +447,7 @@ class MultiAccountController extends ChangeNotifier {
     s.terminalRevision,
     s.roomRevision,
     s.combatRevision,
+    s.log.length,
     s.chat.length,
     s.connectionAddress,
     s.connectionPort,
@@ -458,6 +459,7 @@ class MultiAccountController extends ChangeNotifier {
     _pinned.contains(s),
     _config.lowHpThreshold,
     _playerAvatar,
+    DateTime.now().millisecondsSinceEpoch ~/ 1000,
   ].join('|');
 
   String _resolveCharacterName(GameSession s) {
