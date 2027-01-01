@@ -45,10 +45,18 @@ class AnsiLineRules {
     }
     for (final kind in ['person', 'object']) {
       for (final raw in adapterList(package[kind] ?? [], kind, 24)) {
-        final action = adapterObject(raw, {'name', 'commandTemplate'}, kind);
+        final action = adapterObject(raw, {
+          'name',
+          'commandTemplate',
+          'confirm',
+        }, kind);
+        if (action['confirm'] != null && action['confirm'] is! bool) {
+          throw FormatException('$kind confirm 须为布尔值');
+        }
         _actions[kind == 'person']!.add((
           adapterString(action['name'], kind, limit: 40),
           _template(action),
+          action['confirm'] == true,
         ));
       }
     }
@@ -84,7 +92,10 @@ class AnsiLineRules {
   final _entities = <(RegExp, bool)>[];
   final _channels = <(RegExp, ChatCategory)>[];
   final _buttons = <(RegExp, String)>[];
-  final _actions = {true: <(String, String)>[], false: <(String, String)>[]};
+  final _actions = {
+    true: <(String, String, bool)>[],
+    false: <(String, String, bool)>[],
+  };
   static final _target = RegExp(
     r'^[a-zA-Z0-9_\u3400-\u9fff][a-zA-Z0-9_ .\u3400-\u9fff-]{0,100}$',
   );
@@ -156,11 +167,18 @@ class AnsiLineRules {
   }
 
   List<GameAction> actions(String target, bool person) => [
-    for (final (label, template) in _actions[person]!)
+    for (final (label, template, confirm) in _actions[person]!)
       GameAction(
         key: template,
         label: label,
-        command: template.replaceFirst('{target}', target),
+        command: confirm ? '' : template.replaceFirst('{target}', target),
+        operation: confirm
+            ? CatalogOperation(
+                label: label,
+                commandTemplate: template.replaceFirst('{target}', target),
+                confirm: true,
+              )
+            : null,
       ),
   ];
   GameAction? button(String line) {
