@@ -53,6 +53,7 @@ class AnsiPanels {
   AnsiPanelType type = AnsiPanelType.text;
   final lines = <String>[];
   bool waiting = false;
+  AnsiAdapterRule? _completionRule;
   bool requireBody = false;
   int revision = 0;
   bool literal = true;
@@ -104,6 +105,7 @@ class AnsiPanels {
   void begin(
     String order, {
     String? heading,
+    AnsiAdapterRule? rule,
     int roomRevision = 0,
     List<GameAction> related = const [],
     Iterable<String> selfNames = const [],
@@ -111,6 +113,7 @@ class AnsiPanels {
     _messages = AnsiMessageFilter(
       _notifications.copyWith(selfNames: selfNames.join(',')),
     );
+    _completionRule = rule?.customEnd == true ? rule : null;
     command = order;
     type = _classify(order) ?? AnsiPanelType.text;
     title =
@@ -215,7 +218,9 @@ class AnsiPanels {
       } while (plain.startsWith('>'));
       if (plain.isEmpty) return null;
     }
-    if (plain.startsWith('>') && plain.trimRight() != '>') {
+    if (_completionRule == null &&
+        plain.startsWith('>') &&
+        plain.trimRight() != '>') {
       if (lines.any((line) => AnsiRendition.text(line).trim().isNotEmpty)) {
         if (finishPrompt) waiting = false;
         return null;
@@ -238,8 +243,19 @@ class AnsiPanels {
     return accepted && channel == null ? raw : null;
   }
 
+  bool _finishAtMarker(String raw, {required bool partial}) {
+    final rule = _completionRule;
+    if (rule == null ||
+        !rule.matchesEnd(AnsiRendition.text(raw).trim(), tail: partial))
+      return false;
+    tail = '';
+    waiting = false;
+    return true;
+  }
+
   bool line(String raw, {String? visible, bool finishPrompt = true}) {
     if (!waiting) return false;
+    if (_finishAtMarker(raw, partial: false)) return true;
     final text = _queryText(
       raw,
       visible: visible,
@@ -249,7 +265,7 @@ class AnsiPanels {
     tail = '';
     if (text == null) return false;
     if (isPrompt(text)) {
-      if (finishPrompt) waiting = false;
+      if (finishPrompt && _completionRule == null) waiting = false;
       return true;
     }
     if (lines.length >= 1200 || _characters + text.length > 1024 * 1024) {
@@ -270,11 +286,12 @@ class AnsiPanels {
 
   bool updateTail(String raw, {bool finishPrompt = true}) {
     if (!waiting) return false;
+    if (_finishAtMarker(raw, partial: true)) return true;
     final text = _queryText(raw, commit: false, finishPrompt: finishPrompt);
     tail = text == null || isPrompt(text) ? '' : text;
     if (text == null) return false;
     _confirmationPrompt = _question(AnsiRendition.text(tail));
-    if ((isPrompt(text) && finishPrompt) ||
+    if ((isPrompt(text) && finishPrompt && _completionRule == null) ||
         isPager(text) ||
         confirmationPrompt != null) {
       paging = isPager(text);
@@ -700,6 +717,7 @@ class AnsiPanels {
     _confirmationPrompt = null;
     _confirmationIncomplete = false;
     _characters = 0;
+    _completionRule = null;
     command = null;
     title = '';
     type = AnsiPanelType.text;

@@ -132,7 +132,23 @@ String normalizeAdapterCommand(String command) {
 }
 
 class AnsiAdapterRule {
-  AnsiAdapterRule._(this.spec, this.exact, this.parameters, this.template);
+  AnsiAdapterRule._(
+    this.spec,
+    this.exact,
+    this.parameters,
+    this.template,
+    this._endPattern,
+  );
+  final RegExp? _endPattern;
+  bool get customEnd => _endPattern != null;
+  bool matchesEnd(String line, {required bool tail}) {
+    if (!customEnd || tail && spec['completion']['matchTail'] != true)
+      return false;
+    return AnsiLineRules._match(_endPattern, line) != null;
+  }
+
+  bool get fallbackToText => spec['onFailure'] == 'text';
+  int? get timeoutMs => spec['timeoutMs'] as int?;
   final Map<String, dynamic> spec;
   final List<String> exact;
   final List<CatalogParameter> parameters;

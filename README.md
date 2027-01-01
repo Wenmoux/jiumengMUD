@@ -111,6 +111,20 @@ ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最
 
  忽略大小写。缺失的提示依次读取随包预设和通用配置。`enterPrompt` 对应 `enter`，发送空行。`takeoverPrompt` 和 `takeoverCommand` 由当前包配对声明，在口令提交后按 `takeover` 转换响应。`waitForEntry` 为真时，客户端等待入境提示、房间或本人 GMCP 确认，再启动游戏交互。
 
+### 收齐面板回包和查询失败
+
+`mode: panel` 的规则使用 `"completion": "prompt"` 等待普通提示符或 Telnet 记录结束。区服提供独立结束行时，用以下字段替换该规则的收包策略。
+
+```json
+{
+  "completion": {"endPattern": "^清单结束$", "matchTail": false},
+  "timeoutMs": 6000,
+  "onFailure": "text"
+}
+```
+
+`endPattern` 匹配去色、去首尾空格的完整行，结束行从解析正文剔除。结束标记缺少换行时可开启 `matchTail`。`timeoutMs` 取 500 至 120000，前台默认 5000。后台查询取规则和调用者时限中较短者。解析失败或超时后，`onFailure` 设为 `text` 时收起面板并在正文显示原因，默认 `panel` 保留只读回包。
+
 ### 从一个按钮打开物品详情
 
 在 `menus[].commands` 放入 `{"name":"玩家背包","command":"i"}`。在 `rules` 中用 `match.exact` 选中 `i`，使用 `mode: panel` 和 `completion: prompt`。指定 `parserRef` 引用 `parsers` 中的行解析器。解析器将名称和编号写入 `name`、`id`。配置 `presentation.kind` 为 `inventory`，`entryAction` 为 `look`。在这条规则的 `actions` 中加入以下动作。

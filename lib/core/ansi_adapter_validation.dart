@@ -389,6 +389,8 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
     'mode',
     'wireCommand',
     'completion',
+    'timeoutMs',
+    'onFailure',
     'parserRef',
     'presentation',
     'actions',
@@ -461,9 +463,26 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
       !exact.contains(normalizeAdapterCommand(r['refreshCommand'] as String))) {
     throw const FormatException('refreshCommand 须属于该规则 exact');
   }
+  RegExp? endPattern;
   if (r['mode'] == 'panel') {
-    if (r['completion'] != 'prompt')
-      throw const FormatException('当前只注册 prompt 完整回包策略');
+    if (r['completion'] != 'prompt') {
+      final completion = adapterObject(r['completion'], {
+        'endPattern',
+        'matchTail',
+      }, 'completion');
+      endPattern = AnsiLineRules._compile(completion['endPattern'], 0);
+      if (completion.containsKey('matchTail') &&
+          completion['matchTail'] is! bool) {
+        throw const FormatException('completion.matchTail 须为布尔值');
+      }
+    }
+    if (r.containsKey('onFailure'))
+      _choice(r['onFailure'], {'panel', 'text'}, 'onFailure');
+    if (r.containsKey('timeoutMs')) {
+      _positive(r['timeoutMs'], 'timeoutMs', 120000);
+      if (r['timeoutMs'] < 500)
+        throw const FormatException('timeoutMs 至少为 500');
+    }
     if (!parsers.containsKey(r['parserRef']))
       throw const FormatException('parserRef 不存在');
     _presentation(r['presentation']);
@@ -493,6 +512,8 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
     }
   } else if (r.containsKey('parserRef') ||
       r.containsKey('presentation') ||
+      r.containsKey('onFailure') ||
+      r.containsKey('timeoutMs') ||
       r.containsKey('completion')) {
     throw const FormatException('仅 panel 规则可声明解析、布局或收包策略');
   }
@@ -532,6 +553,7 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
     List.unmodifiable(exact),
     List.unmodifiable(parameters),
     template,
+    endPattern,
   );
 }
 

@@ -40,6 +40,7 @@ extension GameSessionAnsiQuery on GameSession {
     _ansiRefresh.configureCollector(query.collector);
     query.collector.begin(
       command,
+      rule: matched?.rule,
       roomRevision: roomRevision,
       selfNames: _ansiReplyNames,
     );
@@ -49,7 +50,9 @@ extension GameSessionAnsiQuery on GameSession {
         : 'query';
     _ansiRefresh.automationQuery = query;
     _ansiRefresh.look?.cancel();
-    query.timeout = Timer(Duration(milliseconds: timeoutMs), () {
+    final limit = matched?.rule.timeoutMs;
+    final deadline = limit != null && limit < timeoutMs ? limit : timeoutMs;
+    query.timeout = Timer(Duration(milliseconds: deadline), () {
       _failAnsiAutomationQuery(query, '完整目录查询超时：未收到结束提示符', timedOut: true);
     });
     _ansiRefresh.queryDispatch = true;
@@ -138,6 +141,7 @@ extension GameSessionAnsiQuery on GameSession {
       query.questionReplaced = true;
       read.begin(
         query.request.query,
+        rule: query.match?.rule,
         roomRevision: query.scene,
         selfNames: _ansiReplyNames,
       );
@@ -322,6 +326,7 @@ extension GameSessionAnsiQuery on GameSession {
           : visibleText(query.collector.tail).trim();
       query.collector.begin(
         query.request.query,
+        rule: query.match?.rule,
         roomRevision: query.scene,
         selfNames: _ansiReplyNames,
       );

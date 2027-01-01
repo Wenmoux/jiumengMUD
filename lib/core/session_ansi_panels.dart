@@ -314,6 +314,7 @@ extension GameSessionAnsiPanels on GameSession {
     ansiPanels.begin(
       source,
       heading: title,
+      rule: matchedRule?.rule,
       roomRevision: sourceRevision,
       related: related,
       selfNames: _ansiReplyNames,
@@ -367,11 +368,27 @@ extension GameSessionAnsiPanels on GameSession {
     _publishAnsiPanel();
     _ansiRefresh.panelTimeout?.cancel();
     final generation = _generation;
-    _ansiRefresh.panelTimeout = Timer(const Duration(seconds: 5), () {
+    final timeoutMs = matchedRule?.rule.timeoutMs ?? 5000;
+    _ansiRefresh.panelTimeout = Timer(Duration(milliseconds: timeoutMs), () {
       if (_generation != generation || _disposed || !ansiPanels.waiting) return;
-      _enterAnsiRawMode('5 秒内未收到完整回包，旧编号已撤销。');
+      final reason = '等待回包超时（$timeoutMs 毫秒），已撤销本次操作。';
+      if (matchedRule?.rule.fallbackToText == true &&
+          identical(_ansiRefresh.anchor, panel)) {
+        _fallbackAnsiQuery(reason);
+        return;
+      }
+      _enterAnsiRawMode(reason);
     });
     return true;
+  }
+
+  void _fallbackAnsiQuery(String reason) {
+    final request = _ansiRefresh.catalogRequest;
+    if (request != null) catalogLedger.fail(request, reason);
+    // 查询期间每行已写入正文，关闭面板只追加一次失败原因。
+    notice = reason;
+    _appendLog(GameEvent(EventKind.text, reason));
+    closePanel();
   }
 
   void _publishAnsiPanel({bool linesArrived = false}) {

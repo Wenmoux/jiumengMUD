@@ -623,11 +623,19 @@ extension GameSessionAnsiRules on GameSession {
         _notify();
         return;
       }
+      if (parsed.readOnly && frozen.rule.fallbackToText) {
+        _fallbackAnsiQuery(parsed.failure ?? '无法识别回包，已保留原文。');
+        return;
+      }
       List<GameEvent> events;
       try {
         events = ansiAdapterEvents(frozen, parsed);
         _updateAdapterStatus(frozen, parsed);
       } on FormatException catch (error) {
+        if (frozen.rule.fallbackToText) {
+          _fallbackAnsiQuery(error.message);
+          return;
+        }
         events = [
           GameEvent(
             EventKind.panel,
