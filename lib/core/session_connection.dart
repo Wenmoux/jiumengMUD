@@ -72,12 +72,12 @@ extension _SessionConnection on GameSession {
     final generation = _generation;
     phase = SessionPhase.connecting;
     _notify();
-    if (isAnsi && !usesEvennia) await loadAnsiAdapter();
+    if (isAnsi && !usesStructuredTransport) await loadAnsiAdapter();
     if (_disposed || generation != _generation) return;
     if (restoring) notice = '正在恢复原角色…';
     _notify();
     try {
-      if (usesEvennia) {
+      if (usesStructuredTransport) {
         final route = EvenniaEndpoint(
           Uri.tryParse(endpoint.address)?.host ?? endpoint.address,
           endpoint.port,
@@ -357,7 +357,7 @@ extension _SessionConnection on GameSession {
   void _inspectGenericLogin(String plain, {required bool tail}) {
     if (_ansiRefresh.entered ||
         !isAnsi ||
-        usesEvennia ||
+        usesStructuredTransport ||
         !_connection!.autoLogin ||
         _ansiLogin.passwordSent) {
       return;

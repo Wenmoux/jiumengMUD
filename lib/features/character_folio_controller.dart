@@ -233,7 +233,7 @@ class CharacterFolioController extends ChangeNotifier {
     _tabAdapter = adapter;
     return CharacterFolioTab.defaultsFor(
       isAnsi: session.isAnsi,
-      structured: session.usesEvennia,
+      structured: session.usesStructuredTransport,
       statusCommand:
           adapter?.commandFor('status') ?? adapter?.refresh['status'],
       profileCommand:
@@ -604,7 +604,9 @@ class CharacterFolioController extends ChangeNotifier {
       final body = events
           .where((e) => e.panelPart == PanelPart.body)
           .firstOrNull;
-      final snapshot = session.usesEvennia ? body?.catalog?.raw : null;
+      final snapshot = session.usesStructuredTransport
+          ? body?.catalog?.raw
+          : null;
       final rawText = (snapshot ?? body?.text ?? panel.text).trim();
       final inventory =
           panel.inventory ?? body?.inventory ?? const <InventoryItem>[];

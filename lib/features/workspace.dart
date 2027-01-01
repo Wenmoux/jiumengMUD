@@ -260,7 +260,7 @@ class _WorkspaceState extends State<Workspace> {
   bool chatUtilityButtonsCustomized = false;
   List<String> statusFields = const [];
   late List<AnsiCommandGroup> ansiGroups = commonAnsiGroups;
-  bool get _isStructuredTransport => widget.session.usesEvennia;
+  bool get _isStructuredTransport => widget.session.usesStructuredTransport;
   Set<String> ansiDangerCommands = {};
   int? ansiEditableGroup;
   GameEvent? ansiEditablePanel;
@@ -1014,7 +1014,7 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   String _statusLabel(GameSession session) => switch (session.phase) {
-    SessionPhase.playing when session.usesEvennia => '已连接 · WSS',
+    SessionPhase.playing when session.usesStructuredTransport => '已连接 · WSS',
     SessionPhase.playing => session.isAnsi ? '已连接 · ANSI' : '已入江湖 · ZJ',
     SessionPhase.demo => '离线体验 · 不连接区服',
     SessionPhase.connecting => '正在连接',

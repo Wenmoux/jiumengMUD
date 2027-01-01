@@ -128,7 +128,7 @@ extension GameSessionAnsiPanels on GameSession {
     String? objectId,
     AnsiAdapterMatch? adapterMatch,
   }) {
-    if (usesEvennia) {
+    if (usesStructuredTransport) {
       return !background && !page && send(order, manual: manual);
     }
     _activatePendingAnsiAdapter();

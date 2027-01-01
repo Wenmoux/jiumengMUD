@@ -408,7 +408,9 @@ extension GameSessionAutomation on GameSession {
         ready: () => automationScope == scope && canSend && !ansiLoginPending,
         readyReason: () => automationReadyReason,
         transmitReady: () => !isAnsi || !_ansiQueryBusy,
-        beginQuery: isAnsi && !usesEvennia ? _beginAnsiAutomationQuery : null,
+        beginQuery: isAnsi && !usesStructuredTransport
+            ? _beginAnsiAutomationQuery
+            : null,
         supportsPrompt: isAnsi,
         auxiliaryReady: () =>
             automationScope == scope &&

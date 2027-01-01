@@ -119,7 +119,8 @@ extension GameSessionAnsi on GameSession {
       if (endOfRecord) _finishAnsiTelnetRecord();
       return;
     }
-    final legacyAutoLogin = isAnsi && !usesEvennia && _connection!.autoLogin;
+    final legacyAutoLogin =
+        isAnsi && !usesStructuredTransport && _connection!.autoLogin;
     final loginText = !_ansiRefresh.entered && legacyAutoLogin
         ? StringBuffer()
         : null;
@@ -401,7 +402,7 @@ extension GameSessionAnsi on GameSession {
   }
 
   Future<void> loadAnsiRoomConfiguration() async {
-    if (!isAnsi || usesEvennia) return;
+    if (!isAnsi || usesStructuredTransport) return;
     final generation = _generation;
     Map<String, String> directions;
     try {
@@ -441,7 +442,7 @@ extension GameSessionAnsi on GameSession {
       ansiShortcutScope(),
       ansiDirections,
     );
-    if (!usesEvennia && !_ansiRoom.exitsKnown) {
+    if (!usesStructuredTransport && !_ansiRoom.exitsKnown) {
       exits = _configuredAnsiDirections();
       _notify();
     }
@@ -560,7 +561,7 @@ extension GameSessionAnsi on GameSession {
     }
     if (_isAnsiQueryInput(input)) return _handleAnsiQueryInput(input);
     if (input.startsWith('_catalog_')) return _handleCatalogAction(input);
-    if (usesEvennia) {
+    if (usesStructuredTransport) {
       return _sendEvennia(
         input,
         manual: manual,

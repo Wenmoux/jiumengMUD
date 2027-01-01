@@ -103,7 +103,7 @@ class GameSession extends _SessionPanelStore {
   final Future<WebSocket> Function(String url, Map<String, String> headers)?
   webSocketDial;
   _EvenniaState? _evennia;
-  bool get usesEvennia {
+  bool get usesStructuredTransport {
     if (!isAnsi) return false;
     final uri = Uri.tryParse(connectionAddress.trim());
     return {'ws', 'wss'}.contains(uri?.scheme) ||
@@ -755,7 +755,7 @@ class GameSession extends _SessionPanelStore {
           meta: {'count': commands.length},
         );
       }
-      if (usesEvennia) return _writeEvennia(commands);
+      if (usesStructuredTransport) return _writeEvennia(commands);
       if (connection?.mode == GameConnectionMode.ansi) {
         // 整批先编码再一次写入，后段编码失败时不会先发出前段。
         final sent = _writeAnsiCommand(commands.join(ansiLineEnding));

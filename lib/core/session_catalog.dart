@@ -612,7 +612,7 @@ extension GameSessionCatalog on GameSession {
       },
       directory: _catalogEntries,
     );
-    if (usesEvennia) return send(command);
+    if (usesStructuredTransport) return send(command);
     final equipmentChange = _isAnsiEquipmentChange(command);
     if (operation.sendsOnly && !equipmentChange) {
       return _writeAnsiCommand(
