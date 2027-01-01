@@ -94,6 +94,7 @@ class GameSession extends _SessionPanelStore {
        accountService = accountService ?? AccountService() {
     _ansiRefresh.classifyCommand = ansiPanelType;
     _ansiRefresh.catalogKeyForCommand = ansiCatalogKey;
+    _ansiRefresh.targetOfCommand = ansiActorTarget;
   }
 
   final GameProtocol protocol;

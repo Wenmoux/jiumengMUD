@@ -34,6 +34,7 @@ enum AnsiPanelType {
 class AnsiPanels {
   ChatCategory? Function(String) channelOf = ansiChatCategory;
   List<GameAction> Function(String target, bool vendor)? actorActions;
+  String? Function(String? order)? targetOfCommand;
   AnsiPanelType? Function(String order)? classifyCommand;
   String Function(String order)? catalogKeyForCommand;
   List<AnsiStorageDefinition> storageDefinitions = const [];
@@ -196,8 +197,7 @@ class AnsiPanels {
   bool get documentQuery => command != null && type == AnsiPanelType.text;
 
   bool get characterInspection =>
-      AnsiActor.targetOf(command, {'look', 'hp', 'score'}) != null &&
-      AnsiActor.living(source);
+      targetOfCommand?.call(command) != null && AnsiActor.living(source);
 
   String? _queryText(
     String raw, {
@@ -456,9 +456,9 @@ class AnsiPanels {
     }
     final actions = <GameAction>[...relatedActions];
     actions.addAll(clientActions[type.name] ?? const []);
-    final person = AnsiActor.targetOf(command, {'look', 'hp', 'score'});
+    final person = targetOfCommand?.call(command);
     final itemInspection =
-        AnsiActor.targetOf(command, {'look'}) != null &&
+        targetOfCommand?.call(command) != null &&
         !characterInspection &&
         AnsiItems.hasHeading(source, person!);
     if (!itemInspection) {

@@ -647,8 +647,7 @@ extension GameSessionAnsi on GameSession {
     }
     if (kind != null && kind != AnsiPanelType.environment) {
       final repeat =
-          input == ansiPanels.command &&
-          AnsiActor.targetOf(input, {'look'}) == null;
+          input == ansiPanels.command && ansiActorTarget(input) == null;
       final inspectInventoryItem =
           panel?.inventory != null &&
           RegExp(r'^look\s+\S').hasMatch(input.trim());

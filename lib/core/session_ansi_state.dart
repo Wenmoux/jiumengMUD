@@ -15,6 +15,7 @@ const _noAnsiAdapter = (package: null, imported: false, loginDefaults: null);
 class _AnsiRefresh {
   AnsiPanelType? Function(String order)? classifyCommand;
   String Function(String order)? catalogKeyForCommand;
+  String? Function(String? order)? targetOfCommand;
   bool capturePublicChat = false;
   Map<String, ChatCategory?> channelOverrides = const {};
   Map<String, ChatCategory?> channels = const {};
@@ -50,6 +51,7 @@ class _AnsiRefresh {
     panels.channelOf = channelOf;
     panels.classifyCommand = classifyCommand;
     panels.catalogKeyForCommand = catalogKeyForCommand;
+    panels.targetOfCommand = targetOfCommand;
     panels.storageDefinitions = selection.package?.storage ?? const [];
     panels.clientActions = selection.package?.clientActions ?? const {};
     panels.actorActions = (target, vendor) {

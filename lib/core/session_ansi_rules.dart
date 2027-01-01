@@ -97,6 +97,9 @@ extension GameSessionAnsiRules on GameSession {
     ];
   }
 
+  String? ansiActorTarget(String? order) =>
+      order == null ? null : _effectiveAnsiAdapter?.personTarget(order);
+
   Future<_AnsiAdapterSelection> _selectAnsiAdapter([
     AnsiAdapterPackage? imported,
   ]) async {
@@ -433,7 +436,7 @@ extension GameSessionAnsiRules on GameSession {
     var match = _ansiRefresh.ruleMatch;
     if (match == null && !ansiPanels.waiting && ansiPanels.failure == null) {
       final rule = _effectiveAnsiAdapter?.inspectionItem;
-      final target = AnsiActor.targetOf(ansiPanels.command, {'look'});
+      final target = ansiActorTarget(ansiPanels.command);
       if (rule != null &&
           target != null &&
           !AnsiActor.living(ansiPanels.source) &&

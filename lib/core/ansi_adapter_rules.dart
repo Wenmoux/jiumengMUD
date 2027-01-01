@@ -350,6 +350,8 @@ class AnsiAdapterPackage {
   String? commandFor(String name) =>
       ((json['commands'] as Map?)?[name] as String?)?.trim();
 
+  String? personTarget(String command) => lines.targetOf(command, true);
+
   List<Map<String, String>> get menuAssets => [
     for (final raw in (json['menuAssets'] as List? ?? const []))
       if (raw is Map && raw['asset'] is String && raw['title'] is String)

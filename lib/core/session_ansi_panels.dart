@@ -265,7 +265,7 @@ extension GameSessionAnsiPanels on GameSession {
     }
     final sourceRevision = page ? ansiPanels.sourceRoomRevision : roomRevision;
     var related = page ? ansiPanels.relatedActions : relatedActions;
-    final person = AnsiActor.targetOf(source, {'look', 'hp', 'score'});
+    final person = ansiActorTarget(source);
     if (title == null && person != null) {
       final subject = objects
           .where((a) => a.command == 'look $person')
@@ -450,9 +450,8 @@ extension GameSessionAnsiPanels on GameSession {
                       .toSet()
                 : const {},
             inquiries: _ansiRefresh.actorFactsRevision == roomRevision
-                ? _ansiRefresh.actorTopics[AnsiActor.targetOf(
+                ? _ansiRefresh.actorTopics[ansiActorTarget(
                         ansiPanels.command,
-                        {'look', 'hp', 'score'},
                       )] ??
                       const []
                 : const [],

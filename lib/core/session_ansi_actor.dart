@@ -17,7 +17,7 @@ extension GameSessionAnsiActor on GameSession {
         _ansiRefresh.automationQuery != null) {
       return;
     }
-    final target = AnsiActor.targetOf(ansiPanels.command, {'look'});
+    final target = ansiActorTarget(ansiPanels.command);
     if (target == null ||
         ansiPanels.waiting ||
         !ansiPanels.characterInspection ||

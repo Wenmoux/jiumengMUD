@@ -215,6 +215,25 @@ class AnsiLineRules {
               : null,
         ),
   ];
+
+  String? targetOf(String order, bool person) {
+    final normalized = order.trim();
+    for (final (_, template, _, _, _) in _actions[person]!) {
+      final slot = template.indexOf('{target}');
+      if (slot < 0) continue;
+      final prefix = template.substring(0, slot);
+      final suffix = template.substring(slot + '{target}'.length);
+      if (!normalized.startsWith(prefix) || !normalized.endsWith(suffix)) {
+        continue;
+      }
+      final end = normalized.length - suffix.length;
+      if (end <= prefix.length) continue;
+      final target = normalized.substring(prefix.length, end).trim();
+      if (_target.hasMatch(target)) return target;
+    }
+    return null;
+  }
+
   GameAction? button(String line) {
     for (final (pattern, template) in _buttons) {
       if (_pair(pattern, line) case (final label, final id)) {

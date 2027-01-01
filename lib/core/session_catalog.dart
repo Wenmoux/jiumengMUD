@@ -510,7 +510,7 @@ extension GameSessionCatalog on GameSession {
 
   List<CatalogEntry> _sceneObjectEntries() => [
     for (final object in objects)
-      if (AnsiActor.targetOf(object.command, {'look'}) case final id?)
+      if (ansiActorTarget(object.command) case final id?)
         CatalogEntry(name: visibleText(object.label), id: id),
   ];
 
