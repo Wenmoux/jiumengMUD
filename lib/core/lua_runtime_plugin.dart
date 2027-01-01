@@ -1,5 +1,5 @@
 // [INPUT]: Lua 5.1 兼容环境、模块私有宿主函数与会话快照。
-// [OUTPUT]: 收发钩子、触发器、别名、可取消回调和会话查询接口。
+// [OUTPUT]: 收发钩子、按优先级调度的触发器和别名、可取消回调和会话查询接口。
 // [POS]: Lua 工作进程的插件引导层，闭包留在 VM，宿主按名称调度计时器。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -119,25 +119,31 @@ local function removeRule(rules, name)
   end
   return updated
 end
-local function register(rules, name, pattern, callback)
+local function register(rules, name, pattern, callback, priority)
   if callback == nil then
     name, pattern, callback = '__rule_' .. nextId(), name, pattern
   end
   checkName(name)
   assert(type(pattern) == 'string' and pattern ~= '', '需要 Lua 匹配模式')
-  local rule = {name = name, pattern = pattern, callback = action(callback), active = true}
+  if priority == nil then priority = 0 end
+  assert(type(priority) == 'number' and math.tointeger(priority), '优先级须为整数')
+  local rule = {name = name, pattern = pattern, callback = action(callback), active = true, priority = priority}
   local updated = removeRule(rules, name)
-  updated[#updated + 1] = rule
+  local index = #updated + 1
+  while index > 1 and updated[index - 1].priority < priority do
+    index = index - 1
+  end
+  table.insert(updated, index, rule)
   return updated, name
 end
-function Trigger(name, pattern, callback)
+function Trigger(name, pattern, callback, priority)
   local id
-  triggers, id = register(triggers, name, pattern, callback)
+  triggers, id = register(triggers, name, pattern, callback, priority)
   return id
 end
-function Alias(name, pattern, callback)
+function Alias(name, pattern, callback, priority)
   local id
-  aliases, id = register(aliases, name, pattern, callback)
+  aliases, id = register(aliases, name, pattern, callback, priority)
   return id
 end
 local function fire(rule, line, raw, first, last, ...)

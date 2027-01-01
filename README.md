@@ -189,7 +189,7 @@ Trigger("health", "气血：%s*(%d+)", function(line, captures)
 end)
 ```
 
-- `Trigger` 和 `Alias` 使用 Lua 模式。回调接收可见行、捕获表和原文。第 0 项为匹配全文，分组从 1 开始。别名默认拦截，返回 1 放行。
+- `Trigger(name, pattern, callback, priority)` 和 `Alias(name, pattern, callback, priority)` 使用 Lua 模式。可选整数优先级默认 0，值越大越先执行，同级按注册顺序执行。回调中可用 `Stop(name)` 取消尚未执行的规则。同名替换从下一条消息起生效。回调接收可见行、捕获表和原文。第 0 项为匹配全文，分组从 1 开始。别名默认拦截，返回 1 放行。
 - `OnReceive(visible, raw)` 接收行，`OnSend(command)` 返回 0 拦截。用 `Send("look")` 发令，`Note` 或 `Echo` 写日志。
 - `Get`、`Set`、`Delete` 操作变量。也可使用 `GetVariable` 和 `SetVariable`。`Timer(name, ms, callback, count)` 按次数执行，0 表示持续。用 `Stop(name)` 撤销同名触发器、别名和定时器。
 - `Room.people`、`Room.items`、`Room.exits` 是当前场景列表。`Person.name`、`Attributes["气血"]`、`Inventory[1]` 和 `Session.canSend` 分别读取姓名、属性、背包首项和发令状态。缺少数据时检查空值。
