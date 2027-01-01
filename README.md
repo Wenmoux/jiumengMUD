@@ -120,17 +120,20 @@ end)
 
 ## 构建
 
-当前发布仓库使用 Flutter 3.50.1 和 Dart 3.14.0。Windows 本机执行前先加载项目外的共享 SDK。
+当前仓库使用 Flutter 3.50.1 和 Dart 3.14.0。
 
-    cd E:\打包\mud\.jiumeng-publish-20261229
+本机静态验证使用以下命令。
+
+    Set-Location 'E:\打包\mud\.jiumeng-publish-20261229'
     $env:Path = 'E:\flutter-sdk\bin;E:\flutter-sdk\bin\cache\dart-sdk\bin;' + $env:Path
     flutter pub get
     flutter analyze --no-pub
-    flutter build windows --release
 
-Android 发布构建使用以下命令。
+Windows 本机发布构建需要把源码同步到英文路径，再注入 MSVC、ATL、Windows SDK、LLVM 和 CMake 环境。直接在当前中文路径执行 `flutter build windows` 不能复现昨天的成功构建。完整步骤见 [编译流程.md](编译流程.md)。
 
-    flutter build apk --release
+Android 本机发布构建还需要 JDK 17、Android SDK、Gradle 单 worker 和原签名配置。签名文件只从本机或 GitHub Actions Secrets 注入，不进入仓库。
+
+GitHub Actions 是当前仓库的标准发布入口。推送 `main` 会构建预览包，推送 `v*` Tag 会生成正式发布清单。工作流文件是 [.github/workflows/build.yml](.github/workflows/build.yml)。
 
 格式检查只检查本次提交修改的 Dart 文件。
 
@@ -138,9 +141,7 @@ Android 发布构建使用以下命令。
       Where-Object { $_ -match '\.dart$' }
     dart format --output=none --set-exit-if-changed $files
 
-GitHub Actions 在 main 分支构建旧梦泥巴预览包，在版本 Tag 上生成旧梦泥巴发布清单。Android 构建使用仓库签名 Secrets，签名配置不保存于源码。
-
-`E:\打包\mud\jiumeng\编译流程.md` 描述的是兼容工程入口。它的 `build.ps1` 不属于当前发布仓库，不能作为当前仓库的本机构建入口。
+`E:\打包\mud\jiumeng\编译流程.md` 属于历史兼容工程。它的源码入口、构建登记和 `build.ps1` 不属于当前发布仓库，不能作为当前发布流程。
 
 ## 仓库边界
 
