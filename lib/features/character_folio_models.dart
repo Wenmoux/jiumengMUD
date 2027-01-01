@@ -108,7 +108,7 @@ class CharacterFolioTab {
         template: FolioTabTemplate.vitals,
         builtin: true,
       ),
-      const CharacterFolioTab(
+      CharacterFolioTab(
         id: 'score',
         label: '名录',
         subtitle: scoreCommand,
