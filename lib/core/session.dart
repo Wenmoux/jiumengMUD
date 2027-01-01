@@ -92,6 +92,8 @@ class GameSession extends _SessionPanelStore {
     this.accountInUse,
   }) : protocol = protocol ?? ZjProtocol(),
        accountService = accountService ?? AccountService() {
+    _ansiRefresh.actorActions = (target, vendor) =>
+        ansiActorActions(target, vendor: vendor);
     _ansiRefresh.classifyCommand = ansiPanelType;
     _ansiRefresh.catalogKeyForCommand = ansiCatalogKey;
     _ansiRefresh.targetOfCommand = ansiActorTarget;

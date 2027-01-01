@@ -255,7 +255,9 @@ extension GameSessionAnsiPanels on GameSession {
       _beginAnsiDrain();
       return queue('正在退出旧分页，完成后读取新目录。');
     }
-    if (ansiPanelType(order) == AnsiPanelType.environment && order == 'set') {
+    if (matchedRule == null &&
+        ansiPanelType(order) == AnsiPanelType.environment &&
+        order == 'set') {
       return requestAnsiEnvironment(manual: manual);
     }
     final source = page ? ansiPanels.command ?? order : order;
@@ -541,6 +543,7 @@ extension GameSessionAnsiPanels on GameSession {
     ansiEnvironment.request();
     _ansiRefresh.anchor = null;
     ansiPanels.begin('set', selfNames: _ansiReplyNames);
+    ansiPanels.type = AnsiPanelType.environment;
     _ansiRefresh.look?.cancel();
     _rememberCommand('set');
     _ansiTerminal?.finishInput();

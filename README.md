@@ -19,7 +19,7 @@
 
 可从 [风云2026 配置](assets/ansi-adapters/fengyun-2026.json) 复制一份，修改以下字段。ZJ 的菜单、按钮和输入提示由服务器下发。
 
-未绑定具体端点的 ANSI 连接会自动使用 [通用 ANSI 规则](assets/ansi-adapters/generic.json)。它只提供可编辑的常用命令分类和登录提示，具体区服应通过独立 JSON 覆盖命令、解析器、弹窗和菜单规则。
+ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最后使用[通用 ANSI 规则](assets/ansi-adapters/generic.json)。区服包内精确命令优先于模板。未命中时按 `panels.unmatched` 选择正文或通用规则。人物动作按命令首词覆盖通用动作，给予操作使用当前包的背包查询。
 
 | 字段 | 用法 |
 | --- | --- |

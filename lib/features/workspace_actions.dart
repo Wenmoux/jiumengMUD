@@ -55,7 +55,8 @@ extension _WorkspaceActions on _WorkspaceState {
         ansiPanelPage = 0;
         return true;
       }
-      if (line == '_inv') return _sendCommand('inventory');
+      if (line == '_inv')
+        return _sendCommand(widget.session.ansiInventoryCommand());
       if (line == '_ansi_settings') {
         _refresh(
           () => localPanel = (

@@ -1,5 +1,5 @@
 // [INPUT]: ANSI 端点适配包、个人频道、目录、查询、登录和房间采集状态。
-// [OUTPUT]: 当前及待切换适配包、登录提示默认值、频道归属、使命请求与查询状态。
+// [OUTPUT]: 当前及待切换适配包、通用规则、频道归属与查询状态。
 // [POS]: 与 ANSI 收包、目录、人物和面板 part 共用的生命周期状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -8,11 +8,18 @@ part of 'session.dart';
 typedef _AnsiAdapterSelection = ({
   AnsiAdapterPackage? package,
   bool imported,
+  AnsiAdapterPackage? generic,
   AnsiLineRules? loginDefaults,
 });
-const _noAnsiAdapter = (package: null, imported: false, loginDefaults: null);
+const _noAnsiAdapter = (
+  package: null,
+  imported: false,
+  generic: null,
+  loginDefaults: null,
+);
 
 class _AnsiRefresh {
+  List<GameAction> Function(String target, bool vendor)? actorActions;
   AnsiPanelType? Function(String order)? classifyCommand;
   String Function(String order)? catalogKeyForCommand;
   String? Function(String? order)? targetOfCommand;
@@ -49,6 +56,11 @@ class _AnsiRefresh {
 
   void refreshChannels() {
     channels = {...?selection.package?.channels, ...channelOverrides};
+    configureCollector(panels);
+    inventory.equipmentActions = selection.package?.equipmentActions;
+  }
+
+  void configureCollector(AnsiPanels panels) {
     panels.channelOf = channelOf;
     panels.classifyCommand = classifyCommand;
     panels.catalogKeyForCommand = catalogKeyForCommand;
@@ -56,18 +68,7 @@ class _AnsiRefresh {
     panels.inventoryCommand = inventoryCommand?.call() ?? 'inventory';
     panels.storageDefinitions = selection.package?.storage ?? const [];
     panels.clientActions = selection.package?.clientActions ?? const {};
-    inventory.equipmentActions = selection.package?.equipmentActions;
-    panels.actorActions = (target, vendor) {
-      final defaults = AnsiActor.actions(target, vendor: vendor);
-      final configured =
-          selection.package?.lines.actions(target, true, vendor: vendor) ??
-          const <GameAction>[];
-      final merged = <String, GameAction>{
-        for (final action in defaults) AnsiActor.actionKey(action): action,
-        for (final action in configured) AnsiActor.actionKey(action): action,
-      };
-      return merged.values.toList();
-    };
+    panels.actorActions = actorActions;
   }
 
   String recordSuffix = '';

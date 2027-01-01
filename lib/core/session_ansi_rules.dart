@@ -18,12 +18,7 @@ Future<List<Map<String, dynamic>>> _readAdapterAssets(
       continue;
     final source = await bundle.loadString(path);
     final data = jsonDecode(source) as Map<String, dynamic>;
-    if (data['connection'] != null ||
-        !(data['scope']['profiles'] as List).contains(
-          AnsiProfile.generic.name,
-        )) {
-      result.add(data);
-    }
+    result.add(data);
   }
   return result;
 }
@@ -33,7 +28,8 @@ extension GameSessionAnsiRules on GameSession {
 
   bool ansiStatusCommand(String order) {
     final family = matchAnsiAdapter(order)?.rule.family;
-    if (family == 'status' || family == 'character') return true;
+    if (family == 'status' || family == 'character')
+      return ansiActorTarget(order) == null;
     final configured = ansiCommand('status');
     if (configured != null &&
         normalizeAdapterCommand(order) == normalizeAdapterCommand(configured)) {
@@ -43,12 +39,20 @@ extension GameSessionAnsiRules on GameSession {
   }
 
   AnsiPanelType? ansiPanelType(String order) {
-    final family = matchAnsiAdapter(order)?.rule.family;
-    final configured = switch (family) {
+    final rule = matchAnsiAdapter(order)?.rule;
+    if (rule != null && !rule.panel && !rule.builtin) return null;
+    if (rule == null &&
+        _effectiveAnsiAdapter?.json['panels']?['unmatched'] == 'text')
+      return null;
+    final configured = switch (rule?.family) {
       'status' || 'character' => AnsiPanelType.character,
       'inventory' || 'equipment' => AnsiPanelType.inventory,
       'skills' => AnsiPanelType.skills,
-      'players' || 'person' => AnsiPanelType.players,
+      'players' => AnsiPanelType.players,
+      'person' =>
+        ansiActorTarget(order) == null
+            ? AnsiPanelType.players
+            : AnsiPanelType.text,
       'map' => AnsiPanelType.map,
       'shop' || 'commerce' => AnsiPanelType.commerce,
       'activation' => AnsiPanelType.activation,
@@ -56,6 +60,7 @@ extension GameSessionAnsiRules on GameSession {
       _ => null,
     };
     if (configured != null) return configured;
+    if (rule?.panel == true) return AnsiPanelType.text;
     final command = normalizeAdapterCommand(order);
     final configuredStatus = ansiCommand('status');
     if (configuredStatus != null &&
@@ -95,21 +100,29 @@ extension GameSessionAnsiRules on GameSession {
   }
 
   List<GameAction> ansiActorActions(String target, {bool vendor = false}) {
-    final configured =
-        _effectiveAnsiAdapter?.lines.actions(target, true, vendor: vendor) ??
-        const <GameAction>[];
-    final merged = <String, GameAction>{
-      AnsiActor.actionKey(AnsiActor.giveAction(target)): AnsiActor.giveAction(
-        target,
-      ),
-      for (final action in configured) AnsiActor.actionKey(action): action,
-    };
-    return merged.values.toList();
+    if (!isAnsi || usesStructuredTransport) return const [];
+    final rules = _ansiRefresh.selection;
+    final configured = _effectiveAnsiAdapter?.lines;
+    final defaults = rules.generic?.lines;
+    final actions = <String, GameAction>{};
+    for (final source in {defaults, configured}.whereType<AnsiLineRules>()) {
+      for (final action in source.actions(target, true, vendor: vendor)) {
+        actions[AnsiActor.actionKey(action)] = action;
+      }
+    }
+    if (AnsiActor.validTarget(target)) {
+      actions.putIfAbsent(
+        'give',
+        () => AnsiActor.giveAction(target, query: ansiInventoryCommand()),
+      );
+    }
+    return actions.values.toList();
   }
 
   String? ansiActorTarget(String? order) {
-    if (order == null) return null;
-    return _effectiveAnsiAdapter?.personTarget(order);
+    if (order == null || !isAnsi || usesStructuredTransport) return null;
+    return _effectiveAnsiAdapter?.personTarget(order) ??
+        _ansiRefresh.selection.generic?.personTarget(order);
   }
 
   Future<_AnsiAdapterSelection> _selectAnsiAdapter([
@@ -123,8 +136,23 @@ extension GameSessionAnsiRules on GameSession {
         rootBundle,
         () => _readAdapterAssets(rootBundle),
       );
+      final genericData = bundled
+          .where(
+            (a) =>
+                a['connection'] == null &&
+                (a['scope']['profiles'] as List).contains(
+                  AnsiProfile.generic.name,
+                ),
+          )
+          .singleOrNull;
+      if (genericData == null) throw const FormatException('通用 ANSI 规则缺失或重复');
+      final generic = AnsiAdapterPackage.parse(genericData);
       final candidates = bundled
-          .where((a) => (a['scope']['profiles'] as List).contains(profile.name))
+          .where(
+            (a) =>
+                !identical(a, genericData) &&
+                (a['scope']['profiles'] as List).contains(profile.name),
+          )
           .map(AnsiAdapterPackage.parse)
           .toList();
       final preset =
@@ -132,7 +160,6 @@ extension GameSessionAnsiRules on GameSession {
               .where((a) => a.declaresEndpoint(host, port))
               .singleOrNull ??
           candidates.where((a) => a.connection == null).singleOrNull;
-      // 连接别名和已导入的同源配置可沿用随包登录提示。菜单与面板仍按端点绑定。
       final defaults =
           preset ??
           candidates
@@ -143,10 +170,11 @@ extension GameSessionAnsiRules on GameSession {
                         a.preferredProfile == profile.name,
               )
               .singleOrNull;
-      final effective = imported ?? preset;
+      final effective = imported ?? preset ?? generic;
       return (
         package: effective,
         imported: imported != null,
+        generic: generic,
         loginDefaults: identical(defaults, effective) ? null : defaults?.lines,
       );
     } on FlutterError {
@@ -154,6 +182,7 @@ extension GameSessionAnsiRules on GameSession {
       return (
         package: imported,
         imported: imported != null,
+        generic: null,
         loginDefaults: null,
       );
     }
@@ -388,12 +417,25 @@ extension GameSessionAnsiRules on GameSession {
   AnsiAdapterMatch? matchAnsiAdapter(String command) {
     final adapter = _effectiveAnsiAdapter;
     if (adapter == null) return null;
-    final before = adapter.evaluations;
-    try {
-      return adapter.match(command);
-    } finally {
-      _ansiRefresh.ruleEvaluations += adapter.evaluations - before;
+    AnsiAdapterMatch? evaluate(AnsiAdapterPackage source) {
+      final before = source.evaluations;
+      try {
+        return source.match(command);
+      } finally {
+        _ansiRefresh.ruleEvaluations += source.evaluations - before;
+      }
     }
+
+    final match = evaluate(adapter);
+    final generic = _ansiRefresh.selection.generic;
+    if (match != null ||
+        generic == null ||
+        identical(adapter, generic) ||
+        usesStructuredTransport ||
+        adapter.json['panels']?['unmatched'] == 'text') {
+      return match;
+    }
+    return evaluate(generic);
   }
 
   void _activatePendingAnsiAdapter() {

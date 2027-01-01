@@ -37,7 +37,7 @@ extension GameSessionAnsiQuery on GameSession {
       onReceipt,
       matched,
     );
-    query.collector.channelOf = _ansiRefresh.channelOf;
+    _ansiRefresh.configureCollector(query.collector);
     query.collector.begin(
       command,
       roomRevision: roomRevision,

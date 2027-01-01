@@ -620,7 +620,9 @@ extension GameSessionAnsi on GameSession {
     if (!_ansiRefresh.manualRaw) {
       try {
         final adapterMatch = matchAnsiAdapter(input);
-        if (adapterMatch != null) {
+        if (adapterMatch != null &&
+            !(adapterMatch.rule.builtin &&
+                adapterMatch.rule.family == 'environment')) {
           return routeAnsiAdapterCommand(input, adapterMatch);
         }
       } on FormatException catch (error) {

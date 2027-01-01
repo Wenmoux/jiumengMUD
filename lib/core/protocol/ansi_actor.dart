@@ -6,7 +6,7 @@
 import '../models.dart';
 
 class AnsiGive extends CatalogOperation {
-  AnsiGive(this.recipient)
+  AnsiGive(this.recipient, {String query = 'inventory'})
     : super(
         label: '给予',
         commandTemplate: 'give {数量} {物品} to $recipient',
@@ -15,7 +15,7 @@ class AnsiGive extends CatalogOperation {
             name: '物品',
             source: CatalogSource.server,
             catalogKey: 'inventory',
-            query: 'inventory',
+            query: query,
             kind: CatalogValue.identifier,
           ),
           CatalogParameter(
@@ -120,12 +120,13 @@ class AnsiActor {
     ).hasMatch(plain);
   }
 
-  static GameAction giveAction(String target) => GameAction(
-    key: 'give',
-    label: '给予',
-    command: '',
-    operation: AnsiGive(target),
-  );
+  static GameAction giveAction(String target, {String query = 'inventory'}) =>
+      GameAction(
+        key: 'give',
+        label: '给予',
+        command: '',
+        operation: AnsiGive(target, query: query),
+      );
 
   static List<GameAction> actions(String target, {bool vendor = false}) {
     if (!validTarget(target)) {
