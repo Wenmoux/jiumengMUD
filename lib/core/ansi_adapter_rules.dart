@@ -143,6 +143,8 @@ class AnsiAdapterRule {
   bool get builtin => spec['mode'] == 'builtin';
   bool get attachment => spec['attachment'] != null;
   String? get refreshCommand => spec['refreshCommand'] as String?;
+  String get presentationKind =>
+      (spec['presentation'] as Map?)?['kind'] as String? ?? 'text';
   String get title =>
       (spec['presentation'] as Map?)?['title'] as String? ?? family;
   String get firstWord =>
