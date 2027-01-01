@@ -81,6 +81,13 @@ extension _WorkspaceActions on _WorkspaceState {
       }
       return true;
     }
+    final serverAction = widget.session.shortcuts.where((action) {
+      final command = action.operation?.commandTemplate ?? action.command;
+      return command.trim() == line;
+    }).firstOrNull;
+    if (serverAction != null) {
+      return _openEntry(visibleText(serverAction.label), line);
+    }
     final entry = switch (line) {
       'who -l' => ('道友', 'who -l'),
       'email' => ('信笺', 'email'),
@@ -196,8 +203,7 @@ extension _WorkspaceActions on _WorkspaceState {
     subPanel = null;
     widget.session.closePanel();
     if (commandText == 'equipment') {
-      commandText =
-          widget.session.ansiCommand('equipment') ?? commandText;
+      commandText = widget.session.ansiCommand('equipment') ?? commandText;
     }
     return _tryCommand(() => widget.session.send(commandText));
   }
