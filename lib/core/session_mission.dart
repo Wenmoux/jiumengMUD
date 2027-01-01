@@ -18,20 +18,12 @@ class _MissionRequest {
 }
 
 extension GameSessionMission on GameSession {
-  bool get _officialFengyun =>
-      isAnsi &&
-      connectionAddress.trim().toLowerCase() == fengyunHost &&
-      connectionPort == fengyunPort &&
-      (ansiProfile == AnsiProfile.generic ||
-          ansiProfile == AnsiProfile.fengyun);
-
-  bool get allowsMissions =>
-      isAnsi && (ansiProfile == AnsiProfile.fengyun || _officialFengyun);
+  bool get allowsMissions => ansiCapability('missions');
 
   int get missionGeneration => _generation;
 
   bool isMissionCommand(String command) =>
-      allowsMissions && command.trim() == 'task1';
+      allowsMissions && command.trim() == ansiCommand('mission');
 
   bool _openMission() {
     if (_ansiQueryBusy) {

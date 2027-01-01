@@ -370,7 +370,14 @@ class GameSession extends _SessionPanelStore {
       _connection?.mode ?? GameConnectionMode.zj;
   bool get isAnsi => connectionMode == GameConnectionMode.ansi;
   AnsiProfile get ansiProfile => _connection?.profile ?? AnsiProfile.generic;
-  bool get allowsXianlvTools => isAnsi && ansiProfile == AnsiProfile.xianlv;
+  bool get allowsXianlvTools => isAnsi &&
+      (_effectiveAnsiAdapter?.hasCapability('xianlvTools') ?? false);
+
+  bool ansiCapability(String name) =>
+      isAnsi && (_effectiveAnsiAdapter?.hasCapability(name) ?? false);
+
+  String? ansiCommand(String name) =>
+      isAnsi ? _effectiveAnsiAdapter?.commandFor(name) : null;
   bool _receivingAnsi = false;
   bool _ansiNotificationPending = false;
   void _notify() {
@@ -662,7 +669,7 @@ class GameSession extends _SessionPanelStore {
     if (!canSend || !_validLine(command)) return false;
     if (isAnsi) return _sendAnsi(command, echo: echo, manual: manual);
     _rememberCommand(command);
-    final replacesShortcuts = _shortcutMenus.contains(command);
+    final replacesShortcuts = _replacesServerMenu(command);
     final refreshTaolu =
         _taoluEdit.hasMatch(command) && !command.endsWith(' 自定义');
     if (phase == SessionPhase.demo) {
@@ -708,15 +715,12 @@ class GameSession extends _SessionPanelStore {
         .toList();
   }
 
-  static const _shortcutMenus = {
-    'mycmds ofen',
-    'mycmds skill',
-    'mycmds fight',
-    'mycmds quest',
-    'mycmds help',
-    'mycmds reset',
-    'taolu reset',
-  };
+  static bool _replacesServerMenu(String command) {
+    final normalized = command.trim().toLowerCase();
+    return normalized.startsWith('mycmds ') ||
+        normalized == 'taolu reset' ||
+        normalized.startsWith('taolu reset ');
+  }
   static final _shortcutCell = RegExp(r'^b(?:[1-9]|1[01])$');
   static final _taoluEdit = RegExp(
     r'^taolu (?:reset (?:[1-9]|10) \S|qingchu(?:[1-9]|10)$)',

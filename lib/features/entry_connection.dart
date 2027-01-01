@@ -24,19 +24,19 @@ extension _EntryConnection on _EntryState {
       ansiEncoding = AnsiEncoding.auto;
     }
     ansiProfile = next;
-    final preset = switch (next) {
-      AnsiProfile.pkuxkx => ('mud.pkuxkx.net', 8081),
-      AnsiProfile.fengyun => (fengyunHost, fengyunPort),
-      AnsiProfile.fantatopia => (fantatopiaHost, fantatopiaPort),
-      _ => null,
-    };
+    final preset = builtInAnsiConnections[next.name];
     if (preset == null) return;
     if (realmName.text.trim().isEmpty || realmName.text == previous.label) {
       realmName.text = next.label;
     }
-    host.text = preset.$1;
-    port.text = preset.$2.toString();
-    ansiEncoding = AnsiEncoding.utf8;
+    host.text = preset.host;
+    port.text = preset.port.toString();
+    ansiEncoding = AnsiEncoding.values.firstWhere(
+      (value) => value.name == preset.encoding,
+      orElse: () => AnsiEncoding.auto,
+    );
+    ansiLineEnding = preset.lineEnding;
+    ansiAutoLogin = preset.autoLogin;
   }
 
   void _openNewCustomForm() {

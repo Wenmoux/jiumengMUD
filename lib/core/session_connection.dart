@@ -258,12 +258,12 @@ extension _SessionConnection on GameSession {
         : encoding;
     final terminal = _ansiTerminal = AnsiTerminalBuffer();
     _gmcpState.diagnostics.clear();
-    _pkuxkx = ansiProfile == AnsiProfile.pkuxkx
+    _pkuxkx = ansiCapability('pkuxkx')
         ? PkuxkxProtocol(_connection!.login.account)
         : null;
     _ansiRoom.clear();
     _ansiRefresh.reset(keepAdapter: true);
-    _ansiRefresh.capturePublicChat = ansiProfile == AnsiProfile.xianlv;
+    _ansiRefresh.capturePublicChat = ansiCapability('capturePublicChat');
     _ansiTail = null;
     ansiColumns = 0;
     phase = SessionPhase.playing;
@@ -351,9 +351,9 @@ extension _SessionConnection on GameSession {
 
   // 只读取当前终端可见的完整问题。等待尾行稳定后再提交，避免截断的说明文字被当作提示。
   void _inspectGenericLogin(String plain, {required bool tail}) {
-    if (ansiProfile != AnsiProfile.generic &&
-            ansiProfile != AnsiProfile.fengyun ||
-        _ansiRefresh.entered ||
+    if (_ansiRefresh.entered ||
+        !isAnsi ||
+        usesEvennia ||
         !_connection!.autoLogin ||
         _pkuxkxLogin.passwordSent) {
       return;

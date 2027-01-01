@@ -6,6 +6,7 @@
 import 'package:file_selector/file_selector.dart' show openFile, XTypeGroup;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 
 import '../core/account_service.dart';
 import '../core/ansi_adapter_rules.dart';
@@ -82,6 +83,7 @@ class _EntryState extends State<Entry> {
   ({AnsiAdapterPackage adapter, String source})? pendingRealmAdapter;
   bool readingCustomForm = false;
   bool customProfilesReady = false;
+  Map<String, AnsiAdapterConnection> builtInAnsiConnections = const {};
 
   GameSession get session => widget.session;
   bool get waiting =>
@@ -96,6 +98,7 @@ class _EntryState extends State<Entry> {
   @override
   void initState() {
     super.initState();
+    _loadBuiltInAnsiConnections();
     session.loadCredentials().then((_) {
       if (!mounted) return;
       setState(() {
@@ -149,6 +152,34 @@ class _EntryState extends State<Entry> {
         }
       });
     });
+  }
+
+  Future<void> _loadBuiltInAnsiConnections() async {
+    try {
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      final connections = <String, AnsiAdapterConnection>{};
+      for (final path in manifest.listAssets()) {
+        if (!path.startsWith('assets/ansi-adapters/') ||
+            !path.endsWith('.json')) {
+          continue;
+        }
+        try {
+          final adapter = AnsiAdapterPackage.decode(
+            await rootBundle.loadString(path),
+          );
+          final connection = adapter.connection;
+          if (connection == null) continue;
+          for (final profile in adapter.profiles) {
+            connections.putIfAbsent(profile, () => connection);
+          }
+        } on FormatException {
+          // 单个内置包损坏时不阻塞其他区服入口。
+        }
+      }
+      if (mounted) setState(() => builtInAnsiConnections = connections);
+    } on Object {
+      // 入口仍可使用用户自定义区服表单。
+    }
   }
 
   void _applyCustomConnectionData(

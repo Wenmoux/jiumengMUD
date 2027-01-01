@@ -12,15 +12,10 @@ extension _WorkspaceAnsi on _WorkspaceState {
     final scope = endpoint.scope;
     final menus = session.ansiAdapterMenus;
     final imported = session.ansiAdapterImported;
-    final profile = session.ansiProfile;
+    final adapterAssets = session.activeAnsiAdapter?.menuAssets ?? const [];
     final original = ansiGroups;
     // 端点已保存的分类（包括空列表）优先，随包菜单不写入偏好。
-    final fallback = switch (profile) {
-      AnsiProfile.fantatopia => fantatopiaAnsiGroups,
-      _ when menus.isNotEmpty => menus,
-      AnsiProfile.xianlv when imported => defaultAnsiGroups,
-      _ => commonAnsiGroups,
-    };
+    final fallback = menus.isNotEmpty ? menus : commonAnsiGroups;
     final loadedGroups = await ClientPreferences.instance.loadAnsiGroups(
       scope,
       fallback: fallback,
@@ -29,12 +24,10 @@ extension _WorkspaceAnsi on _WorkspaceState {
     final filters = await ClientPreferences.instance.loadAnsiFilters(scope);
     final lists = <AnsiCommandGroup>[];
     final warnings = <String>{};
-    for (final (id, asset, title) in [
-      if (profile == AnsiProfile.xianlv) ...[
-        ('flight', 'assets/ansi-flight.json', '飞行'),
-        ('tasks', 'assets/ansi-tasks.json', '自动任务'),
-      ],
-    ]) {
+    for (final item in adapterAssets) {
+      final id = item['id']!;
+      final asset = item['asset']!;
+      final title = item['title']!;
       final data = jsonDecode(await rootBundle.loadString(asset)) as List;
       final builtIn = AnsiCommandGroup(
         title,
@@ -65,7 +58,7 @@ extension _WorkspaceAnsi on _WorkspaceState {
     if (!identical(menus, session.ansiAdapterMenus)) {
       return _loadAnsiGroups();
     }
-    final groups = imported || _isFantatopia || menus.isNotEmpty
+    final groups = imported || menus.isNotEmpty
         ? loadedGroups
         : [
             for (final group in loadedGroups)

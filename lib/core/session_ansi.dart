@@ -120,8 +120,7 @@ extension GameSessionAnsi on GameSession {
       if (endOfRecord) _finishAnsiTelnetRecord();
       return;
     }
-    final legacyAutoLogin =
-        ansiProfile == AnsiProfile.xianlv && _connection!.autoLogin;
+    final legacyAutoLogin = isAnsi && !usesEvennia && _connection!.autoLogin;
     final loginText = !_ansiRefresh.entered && legacyAutoLogin
         ? StringBuffer()
         : null;
@@ -690,8 +689,7 @@ extension GameSessionAnsi on GameSession {
     if (_ansiRefresh.entered &&
         !_refreshAfterMove &&
         _effectiveAnsiAdapter?.lines.refreshAfterMove == null &&
-        ansiProfile == AnsiProfile.xianlv &&
-        _connection!.autoLogin &&
+        ansiCapability('refreshAfterMove') &&
         _isAnsiMovement(input.trim())) {
       _scheduleAnsiLook();
     }

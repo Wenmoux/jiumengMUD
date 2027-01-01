@@ -245,12 +245,7 @@ class _WorkspaceState extends State<Workspace> {
   final chatDraft = TextEditingController();
   List<(String, String)> customShortcuts = const [];
   List<String> statusFields = const [];
-  bool get _isFantatopia =>
-      widget.session.isAnsi &&
-      widget.session.ansiProfile == AnsiProfile.fantatopia;
-  late List<AnsiCommandGroup> ansiGroups = _isFantatopia
-      ? fantatopiaAnsiGroups
-      : commonAnsiGroups;
+  late List<AnsiCommandGroup> ansiGroups = commonAnsiGroups;
   Set<String> ansiDangerCommands = {};
   int? ansiEditableGroup;
   GameEvent? ansiEditablePanel;
@@ -1002,7 +997,7 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   String _statusLabel(GameSession session) => switch (session.phase) {
-    SessionPhase.playing when _isFantatopia => '已连接 · 幻想國度 WSS',
+    SessionPhase.playing when session.usesEvennia => '已连接 · WSS',
     SessionPhase.playing => session.isAnsi ? '已连接 · ANSI' : '已入江湖 · ZJ',
     SessionPhase.demo => '离线体验 · 不连接区服',
     SessionPhase.connecting => '正在连接',

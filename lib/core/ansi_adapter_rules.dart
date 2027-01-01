@@ -266,6 +266,24 @@ class AnsiAdapterPackage {
           ? AnsiProfile.generic.name
           : profiles.first);
 
+  /// 区服业务能力只从适配包读取。
+  /// ANSI、Telnet、ZJ 和 WebSocket 的传输能力仍由协议层提供。
+  bool hasCapability(String name) =>
+      (json['capabilities'] as Map?)?[name] == true;
+
+  String? commandFor(String name) =>
+      ((json['commands'] as Map?)?[name] as String?)?.trim();
+
+  List<Map<String, String>> get menuAssets => [
+    for (final raw in (json['menuAssets'] as List? ?? const []))
+      if (raw is Map && raw['asset'] is String && raw['title'] is String)
+        {
+          'id': raw['id'] as String? ?? '',
+          'asset': raw['asset'] as String,
+          'title': raw['title'] as String,
+        },
+  ];
+
   bool declaresEndpoint(String host, int port) {
     final preset = connection;
     return preset != null &&
@@ -382,6 +400,9 @@ class AnsiAdapterPackage {
       'serverCommands',
       'chatChannels',
       'panels',
+      'capabilities',
+      'commands',
+      'menuAssets',
     }, '适配包');
     if (utf8.encode(jsonEncode(p)).length > maxAnsiAdapterBytes ||
         p['format'] != 'jiumeng-ansi-adapter' ||
@@ -410,6 +431,51 @@ class AnsiAdapterPackage {
     }
     if (p.containsKey('metadata') && p['metadata'] is! Map) {
       throw const FormatException('metadata 须为对象');
+    }
+    if (p.containsKey('capabilities')) {
+      final capabilities = adapterObject(
+        p['capabilities'],
+        (p['capabilities'] as Map).keys.map((key) => key.toString()).toSet(),
+        'capabilities',
+      );
+      if (capabilities.length > 64 ||
+          capabilities.keys.any(
+            (key) =>
+                !RegExp(r'^[A-Za-z][A-Za-z0-9_.-]{0,63}$').hasMatch(key) ||
+                capabilities[key] is! bool,
+          )) {
+        throw const FormatException('capabilities 须为布尔能力对象');
+      }
+    }
+    if (p.containsKey('commands')) {
+      final commands = adapterObject(
+        p['commands'],
+        (p['commands'] as Map).keys.map((key) => key.toString()).toSet(),
+        'commands',
+      );
+      if (commands.length > 128) {
+        throw const FormatException('commands 最多声明 128 个命令');
+      }
+      for (final entry in commands.entries) {
+        if (!RegExp(r'^[A-Za-z][A-Za-z0-9_.-]{0,63}$').hasMatch(entry.key)) {
+          throw const FormatException('commands 名称无效');
+        }
+        final command = adapterString(entry.value, 'commands.${entry.key}');
+        if (command.contains(';') || hasAnsiCommandMacro(command)) {
+          throw const FormatException('commands 只能声明单条游戏命令');
+        }
+      }
+    }
+    if (p.containsKey('menuAssets')) {
+      for (final raw in adapterList(p['menuAssets'], 'menuAssets', 16)) {
+        final asset = adapterObject(raw, {'id', 'asset', 'title'}, 'menuAsset');
+        _id(asset['id'], 'menuAsset id');
+        final path = adapterString(asset['asset'], 'menuAsset asset', limit: 256);
+        adapterString(asset['title'], 'menuAsset title', limit: 64);
+        if (!path.startsWith('assets/') || !path.endsWith('.json')) {
+          throw const FormatException('menuAsset asset 必须是 assets 下的 JSON 文件');
+        }
+      }
     }
     if (p.containsKey('panels')) {
       final panels = adapterObject(p['panels'], {'unmatched'}, 'panels');

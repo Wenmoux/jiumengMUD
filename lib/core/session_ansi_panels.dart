@@ -273,7 +273,7 @@ extension GameSessionAnsiPanels on GameSession {
       if (subject != null &&
           source.startsWith('look ') &&
           related.isEmpty &&
-          ansiProfile == AnsiProfile.pkuxkx) {
+          ansiCapability('pkuxkx')) {
         related = [
           GameAction(
             key: 'get',

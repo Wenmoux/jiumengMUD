@@ -20,9 +20,7 @@ class AnsiLineRules {
     _password = _optional(login, 'passwordPrompt');
     _heading = _optional(room, 'headingPattern', 1);
     _exit = _optional(room, 'exitPattern', 1);
-    refreshAfterMove =
-        room['refreshAfterMove'] as bool? ??
-        AnsiProfile.movementFallback(package['id'] as String?);
+    refreshAfterMove = room['refreshAfterMove'] as bool?;
     for (final raw in adapterList(
       package['roomEntities'] ?? [],
       'roomEntities',

@@ -11,6 +11,18 @@
       "pkuxkx"
     ]
   },
+  "capabilities": {
+    "pkuxkx": true
+  },
+  "connection": {
+    "name": "北大侠客行",
+    "host": "mud.pkuxkx.net",
+    "port": 8081,
+    "protocol": "ansi",
+    "encoding": "utf8",
+    "lineEnding": "\r\n",
+    "autoLogin": true
+  },
   "menus": [],
   "parsers": {
     "bag": {
