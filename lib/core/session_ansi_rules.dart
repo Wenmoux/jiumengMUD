@@ -36,10 +36,7 @@ extension GameSessionAnsiRules on GameSession {
     }
     final active = panel;
     if (active?.kind == EventKind.status) return true;
-    final events = <GameEvent>[
-      if (active != null) active,
-      ...panelOutput,
-    ];
+    final events = <GameEvent>[if (active != null) active, ...panelOutput];
     return events.any(
       (event) =>
           event.presentation?.kind == 'character' ||

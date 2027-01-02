@@ -475,7 +475,8 @@ class CharacterFolioController extends ChangeNotifier {
     );
     final exactTab = exact.firstOrNull;
     final family = session.matchAnsiAdapter(command)?.rule.family;
-    final template = exactTab?.template ??
+    final template =
+        exactTab?.template ??
         switch (family) {
           'equipment' => FolioTabTemplate.equipment,
           'status' => FolioTabTemplate.vitals,

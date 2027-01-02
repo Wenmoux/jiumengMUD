@@ -392,14 +392,15 @@ AnsiFolioQueries? _folioQueries(dynamic raw) {
   final result = <String, Set<String>>{};
   for (final entry in input.entries) {
     final family = _id(entry.key, 'folioQueries.aliases key');
-    if (!const {'status', 'profile', 'attributes', 'equipment'}.contains(family)) {
+    if (!const {
+      'status',
+      'profile',
+      'attributes',
+      'equipment',
+    }.contains(family)) {
       throw FormatException('folioQueries.aliases 不支持查询族 $family');
     }
-    final values = adapterList(
-      entry.value,
-      'folioQueries.aliases.$family',
-      64,
-    );
+    final values = adapterList(entry.value, 'folioQueries.aliases.$family', 64);
     result[family] = {
       for (final item in values)
         adapterString(
