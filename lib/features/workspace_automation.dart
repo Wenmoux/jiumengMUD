@@ -411,6 +411,30 @@ class _AutomationSettingsState extends State<_AutomationSettings>
     });
   }
 
+  Future<void> _editLuaPluginVariables(LuaPluginRecord record) async {
+    final next = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (context) => _LuaVariableDialog(
+        pluginName: record.bundle.name,
+        variables: record.variables,
+      ),
+    );
+    if (next == null || !_currentRole) return;
+    final records = [
+      for (final item in luaPlugins)
+        if (item.bundle.id == record.bundle.id)
+          LuaPluginRecord(
+            item.bundle,
+            enabled: item.enabled,
+            validated: item.validated,
+            variables: next,
+          )
+        else
+          item,
+    ];
+    await _saveLua(records);
+  }
+
   Future<void> _setLuaPlugin(LuaPluginRecord record, bool enabled) async {
     await _changeLua(() async {
       if (enabled && !record.validated) {
@@ -1052,6 +1076,11 @@ class _AutomationSettingsState extends State<_AutomationSettings>
             icon: const Icon(Icons.tune_outlined),
           ),
           IconButton(
+            tooltip: '编辑运行变量',
+            onPressed: writable ? () => _editLuaPluginVariables(record) : null,
+            icon: const Icon(Icons.data_object_outlined),
+          ),
+          IconButton(
             tooltip: '离线预检',
             onPressed: writable ? () => _testLuaPlugin(record) : null,
             icon: const Icon(Icons.science_outlined),
@@ -1190,6 +1219,81 @@ class _LuaParameterDialog extends StatefulWidget {
 
   @override
   State<_LuaParameterDialog> createState() => _LuaParameterDialogState();
+}
+
+class _LuaVariableDialog extends StatefulWidget {
+  const _LuaVariableDialog({required this.pluginName, required this.variables});
+
+  final String pluginName;
+  final Map<String, String> variables;
+
+  @override
+  State<_LuaVariableDialog> createState() => _LuaVariableDialogState();
+}
+
+class _LuaVariableDialogState extends State<_LuaVariableDialog> {
+  late final _text = TextEditingController(
+    text: const JsonEncoder.withIndent('  ').convert(widget.variables),
+  );
+  String _error = '';
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    try {
+      final decoded = jsonDecode(_text.text);
+      if (decoded is! Map || decoded.length > 2048) {
+        throw const FormatException('变量必须是最多 2048 项的 JSON 对象');
+      }
+      final variables = <String, String>{};
+      for (final entry in decoded.entries) {
+        if (entry.key is! String ||
+            entry.value is! String ||
+            (entry.key as String).isEmpty ||
+            (entry.key as String).length > 138 ||
+            (entry.value as String).length > 8192) {
+          throw const FormatException('变量名和值必须是有效文字');
+        }
+        variables[entry.key as String] = entry.value as String;
+      }
+      Navigator.pop(context, Map.unmodifiable(variables));
+    } catch (error) {
+      setState(
+        () => _error = error is FormatException ? error.message : '$error',
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('${widget.pluginName} · 运行变量'),
+    content: SizedBox(
+      width: 620,
+      child: TextField(
+        controller: _text,
+        minLines: 12,
+        maxLines: 20,
+        keyboardType: TextInputType.multiline,
+        decoration: InputDecoration(
+          labelText: '变量 JSON',
+          helperText: '键和值都必须是字符串。保存后按当前账号持久化。',
+          errorText: _error.isEmpty ? null : _error,
+          border: const OutlineInputBorder(),
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      FilledButton(onPressed: _save, child: const Text('保存变量')),
+    ],
+  );
 }
 
 class _LuaParameterDialogState extends State<_LuaParameterDialog> {

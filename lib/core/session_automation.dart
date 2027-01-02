@@ -154,6 +154,8 @@ class _SessionLuaLibrary {
             throw FormatException('「${bundle.name}」已保存，启动失败，请检查插件日志');
           }
           if (!current) return;
+        } else {
+          host.setVariables(bundle.id, item.variables);
         }
       }
     } finally {

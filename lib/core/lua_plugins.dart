@@ -272,6 +272,13 @@ class LuaPluginHost {
     _log(_plugins[bundle.id]!, '插件加载成功');
   }
 
+  void setVariables(String id, Map<String, String> variables) {
+    final plugin = _get(id);
+    plugin.variables
+      ..clear()
+      ..addAll(variables);
+  }
+
   Future<void> setEnabled(String id, bool enabled) async {
     final p = _get(id);
     if (!enabled) {
