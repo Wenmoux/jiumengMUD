@@ -1,5 +1,5 @@
 // [INPUT]: ClientPreferences INI、ANSI 区服端点与预检后的文字适配包。
-// [OUTPUT]: 区服预设绑定、自动登录初值、端点频道、分类和方向。
+// [OUTPUT]: 区服预设绑定、自动登录初值、端点频道、适配包菜单与自定分类和方向。
 // [POS]: ANSI 使用独立 section；ZJ shortcuts 与安全存储不迁移。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -95,7 +95,7 @@ extension AnsiPreferences on ClientPreferences {
       }, reportFailure: true);
   Future<List<AnsiCommandGroup>> loadAnsiGroups(
     String scope, {
-    List<AnsiCommandGroup> fallback = defaultAnsiGroups,
+    List<AnsiCommandGroup> fallback = commonAnsiGroups,
   }) async {
     final text = await _load('groups', '', section: ansiSection(scope));
     if (text.isEmpty) return fallback;
@@ -113,8 +113,9 @@ extension AnsiPreferences on ClientPreferences {
   }
 
   Future<void> saveAnsiGroups(String scope, List<AnsiCommandGroup> groups) {
-    final json = [for (final group in groups) group.toJson()];
-    AnsiCommandGroup.parse(json);
+    final json = AnsiCommandGroup.parse([
+      for (final group in groups) group.toJson(),
+    ]);
     return _updateSection(ansiSection(scope), {
       'groups': jsonEncode(json),
       'robotButtons': '1',
@@ -273,6 +274,7 @@ class AnsiAdapterStorage {
   }) async {
     final adapter = AnsiAdapterPackage.decode(source);
     _checkRealm(realm, adapter);
+    await AnsiMenuAssets.load(adapter);
     final prefs = ClientPreferences.instance;
     final section = prefs.ansiSection(prefs._realmScope(realm));
     final digest = await _store(source);
@@ -355,19 +357,26 @@ class AnsiAdapterStorage {
     final binding = await prefs.loadAnsiAdapterBinding(scope);
     AnsiAdapterPackage? previous;
     try {
-      previous = await load(scope, profile);
+      if (groups == null && binding != null) {
+        previous = await load(scope, profile);
+      }
     } on FormatException {
       // 损坏旧包由此次完整预检后的导入修复。
     }
-    final merged = adapter.mergeMenus(
-      groups ?? await prefs.loadAnsiGroups(scope, fallback: commonAnsiGroups),
-      previous: previous,
-    );
+    final resources = await AnsiMenuAssets.load(adapter);
+    // 编辑器提交的是确认过的最终草稿，只有直接导入才需要合并。
+    final merged = groups == null
+        ? adapter.mergeMenus(
+            await prefs.loadAnsiGroups(scope),
+            previous: previous,
+          )
+        : AnsiCommandGroup.parse([for (final group in groups) group.toJson()]);
+    final resolved = resources.resolve(merged);
     final digest = await _store(source);
     await prefs.saveAnsiAdapterConfiguration(
       scope,
       digest,
-      merged,
+      resolved,
       expected: {'groups': baseline, 'adapterBinding': binding ?? ''},
     );
     return adapter;

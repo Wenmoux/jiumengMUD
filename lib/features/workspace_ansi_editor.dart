@@ -1,5 +1,5 @@
 // [INPUT]: ANSI 分类、适配包和单行命令草稿。
-// [OUTPUT]: 分类草稿、适配包预检、端点绑定与频道共用的 JSON 文件读写。
+// [OUTPUT]: 分类草稿、适配包与列表资源预检、端点绑定与频道共用的 JSON 文件读写。
 // [POS]: 保存时校验并写本机配置，不向服务器发送指令。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -267,7 +267,10 @@ class _AnsiGroupsEditorState extends State<_AnsiGroupsEditor> {
       final adapter = AnsiAdapterPackage.decode(source);
       if (!adapter.profiles.contains(widget.profile))
         throw const FormatException('适配包不支持当前区服');
-      final restored = adapter.mergeMenus(groups, previous: widget.adapter);
+      final resources = await AnsiMenuAssets.load(adapter);
+      final restored = resources.resolve(
+        adapter.mergeMenus(groups, previous: widget.adapter),
+      );
       if (!mounted) return;
       setState(() {
         groups
@@ -276,7 +279,7 @@ class _AnsiGroupsEditorState extends State<_AnsiGroupsEditor> {
         adapterSource = source;
         selected = groups
             .indexWhere((g) => g.id == adapter.menus.firstOrNull?.id)
-            .clamp(0, groups.length - 1);
+            .clamp(0, math.max(0, groups.length - 1));
         _load();
         transferMessage =
             '预检通过：${adapter.name}，${adapter.rules.length} 条规则、${adapter.parsers.length} 个解析器、${adapter.menus.length} 个菜单。点击保存后绑定当前区服。';

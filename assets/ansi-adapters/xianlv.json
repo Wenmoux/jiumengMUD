@@ -77,8 +77,8 @@
         {"name": "游戏指南", "command": "help"},
         {"name": "参数设定", "command": "_ansi_settings"},
         {"name": "环境变量", "command": "_ansi_environment"},
-        {"name": "乘雕飞行", "command": "_ansi_flight"},
-        {"name": "自动任务", "command": "_ansi_tasks"}
+        {"name": "乘雕飞行", "command": "_ansi_group flight"},
+        {"name": "自动任务", "command": "_ansi_group tasks"}
       ]
     },
     {
@@ -106,8 +106,8 @@
     }
   ],
   "menuAssets": [
-    {"id": "flight", "asset": "assets/ansi-flight.json", "title": "飞行"},
-    {"id": "tasks", "asset": "assets/ansi-tasks.json", "title": "自动任务"}
+    {"id": "flight", "asset": "assets/ansi-flight.json", "title": "飞行", "hint": "选择目的地，危险区域请谨慎前往。"},
+    {"id": "tasks", "asset": "assets/ansi-tasks.json", "title": "自动任务", "hint": "选择要启动或停止的任务。"}
   ],
   "parsers": {
     "personal-tasks": {

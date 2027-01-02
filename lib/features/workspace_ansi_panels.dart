@@ -1,5 +1,5 @@
 // [INPUT]: ANSI 共享事件、行囊分类、交易分页与端点列表。
-// [OUTPUT]: 信笺内容类型、正文与操作。可编辑列表分流本地任务、完整宏和游戏命令。
+// [OUTPUT]: 信笺内容类型、正文与操作。按列表编号读取提示和警示，分流本地任务、完整宏和游戏命令。
 // [POS]: 所有列表复用正文、按钮网格、输入和固定分页组件，不新增专用窗口。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -22,14 +22,14 @@ extension _WorkspaceAnsiPanels on _WorkspaceState {
               key: order,
               label: label,
               command: order,
-              subtitle: ansiDangerCommands.contains(order) ? '危险区域' : null,
+              subtitle: ansiDangerCommands.contains((group.id, order))
+                  ? '危险区域'
+                  : null,
             ),
         ],
-        copy: switch (group.id) {
-          'tasks' => '任务由服务器执行；选择启动或停止。打开列表不会自动启动。',
-          'flight' => '选择目的地，危险区域请谨慎前往。',
-          _ => '选择操作',
-        },
+        copy:
+            widget.session.activeAnsiAdapter?.menuAssets[group.id]?['hint'] ??
+            '选择操作',
       );
     }
     _closeLocal();

@@ -1,4 +1,4 @@
-// [INPUT]: 应用数据目录、ANSI 档案表、连接查询配置、媒体文件选择器和音频播放器。
+// [INPUT]: 应用数据目录、ANSI 档案表与列表资源、连接查询配置、媒体文件选择器和音频播放器。
 // [OUTPUT]: INI 内容快照与分区索引、角色使命组合、配置卷切换、原子分区写入与媒体缓存。
 // [POS]: 负责 INI 与私有媒体缓存。按需创建播放器，密码由系统安全存储负责。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -19,6 +19,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/models.dart';
 import '../core/ansi_commands.dart';
+import '../core/ansi_menu_assets.dart';
 import '../core/ansi_adapter_rules.dart';
 import '../core/ansi_filters.dart';
 import '../core/protocol/ansi_chat.dart';

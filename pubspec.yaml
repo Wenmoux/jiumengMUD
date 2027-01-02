@@ -69,6 +69,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - assets/ansi-menu-migration.json
     - assets/ansi-flight.json
     - assets/ansi-tasks.json
     - assets/ansi-adapters/

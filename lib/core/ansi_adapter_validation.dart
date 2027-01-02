@@ -1,5 +1,5 @@
 // [INPUT]: 适配包的连接预设、菜单、解析描述、展示、规则及动作声明。
-// [OUTPUT]: ANSI 连接预设、菜单引用图和只读解析、展示、操作契约。
+// [OUTPUT]: ANSI 连接预设、菜单资源与引用图和只读解析、展示、操作契约。
 // [POS]: ANSI 适配包编译器的结构校验，与运行态线路隔离。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -84,11 +84,38 @@ AnsiAdapterConnection _connection(dynamic raw) {
   );
 }
 
-void _checkMenus(List raw, List<AnsiCommandGroup> menus) {
+void _checkMenus(List raw, List<AnsiCommandGroup> menus, List assets) {
   final targets = {
     for (final menu in menus)
       if (menu.id != null) menu.id!: menu,
   };
+  final assetIds = <String>{};
+  for (final raw in assets) {
+    final asset = adapterObject(raw, {
+      'id',
+      'asset',
+      'title',
+      'hint',
+    }, 'menuAsset');
+    final id = _id(asset['id'], 'menuAsset id');
+    if (targets.containsKey(id) || !assetIds.add(id)) {
+      throw FormatException('菜单资源编号重复：$id');
+    }
+    if (!validAnsiName(asset['title'])) throw FormatException('菜单资源 $id 标题无效');
+    if (asset.containsKey('hint')) {
+      adapterString(asset['hint'], 'menuAsset hint');
+    }
+    final file = adapterString(asset['asset'], 'menuAsset asset');
+    if (!file.startsWith('assets/') ||
+        !file.endsWith('.json') ||
+        file.contains('\\') ||
+        file.split('/').any((s) => s.isEmpty || s == '..' || s == '.')) {
+      throw const FormatException('menuAsset asset 必须是 assets 下的 JSON 文件');
+    }
+  }
+  if (menus.length + assetIds.length > 64) {
+    throw const FormatException('分类和列表合计最多 64 个');
+  }
   for (final menu in raw) {
     adapterObject(menu, {
       'id',
@@ -105,24 +132,22 @@ void _checkMenus(List raw, List<AnsiCommandGroup> menus) {
       adapterObject(tab, {'name', 'commands'}, '菜单页签');
     }
   }
-  void visit(AnsiCommandGroup menu, Set<String> path) {
-    for (final command in [
-      ...menu.commands.map((c) => c.$2),
-      for (final tab in menu.tabs)
-        ...tab.operations.map((o) => o.commandTemplate),
-    ]) {
-      if (!command.startsWith('_ansi_group ')) continue;
-      final target = command.substring(12);
-      if (!targets.containsKey(target) || path.contains(target)) {
-        throw const FormatException('菜单引用缺失或循环');
-      }
-      visit(targets[target]!, {...path, target});
+  final visiting = <AnsiCommandGroup>{};
+  final checked = <AnsiCommandGroup>{};
+  void visit(AnsiCommandGroup menu) {
+    if (checked.contains(menu)) return;
+    if (!visiting.add(menu)) throw const FormatException('菜单引用缺失或循环');
+    for (final target in menu.listTargets) {
+      if (assetIds.contains(target)) continue;
+      final child = targets[target];
+      if (child == null) throw const FormatException('菜单引用缺失或循环');
+      visit(child);
     }
+    visiting.remove(menu);
+    checked.add(menu);
   }
 
-  for (final menu in menus) {
-    visit(menu, {if (menu.id != null) menu.id!});
-  }
+  menus.forEach(visit);
 }
 
 Map<String, dynamic> _parser(dynamic raw) {

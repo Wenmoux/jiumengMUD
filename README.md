@@ -32,6 +32,7 @@ ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最
 | `gmcpProjection` | 声明 `id`、主题和字段映射。已保存的字符串标识读取同名随包声明。[北侠示例](assets/ansi-adapters/pkuxkx.json) |
 | `login`、`connectCommands` | `accountPrompt` 和 `passwordPrompt` 匹配完整提示行。确认入境后依次执行单行指令，例如 `["hp"]`。账号口令在登录页填写。 |
 | `menus` 或 `commandGroups` | 二者任选其一。每组配置 `id`、`name`、`commands`。子列表设 `listOnly: true`，父按钮用 `_ansi_group 子列表ID` 打开。 |
+| `menuAssets` | 引用安装包内的按钮列表。每项填 `id`、`title`、`asset`，可填 `hint`。按钮用 `_ansi_group 列表ID` 打开。自建列表直接写入 `menus` 并设置 `listOnly: true`。参见[仙侣配置](assets/ansi-adapters/xianlv.json)。 |
 | `channels`、`chatChannels` | 频道标签映射到 `player`、`system`、`rumor`、`activity` 或 `log`。自定义行可用 `{"pattern":"^密语：.+$","category":"player"}`。 |
 | `room` | `headingPattern` 和 `exitPattern` 的第一组分别捕获房名与出口正文。`refreshAfterMove` 控制移动后是否补发观察。 |
 | `roomEntities` | 数组项指定 `kind` 为 `person` 或 `object`。`pattern` 前两组捕获名称和目标 ID，如 `^人：([^/]+)/([a-z ]+)$`。 |

@@ -1,0 +1,12 @@
+[
+  {"name": "常用指令", "commands": [{"name": "查看环境", "command": "look"}, {"name": "健康状态", "command": "hp"}, {"name": "综合属性", "command": "score"}, {"name": "查看背包", "command": "inventory"}, {"name": "查看地图", "command": "map"}, {"name": "游戏指南", "command": "help"}, {"name": "参数设定", "command": "_ansi_settings"}, {"name": "环境变量", "command": "_ansi_environment"}, {"name": "乘雕飞行", "command": "_ansi_flight"}, {"name": "自动任务", "command": "_ansi_tasks"}]},
+  {"name": "战斗相关", "commands": [{"name": "内力回血", "command": "exert recover"}, {"name": "激发武功", "command": "enable"}]},
+  {"name": "技能相关", "commands": [{"name": "查看技能", "command": "skills"}, {"name": "日常练功", "command": "practice"}]},
+  {"name": "聊天频道", "commands": [{"name": "在线玩家", "command": "who"}]},
+  {"name": "常用", "commands": [{"name": "看环境", "command": "look"}, {"name": "看状态", "command": "hp"}, {"name": "人物", "command": "score"}, {"name": "行囊", "command": "inventory"}, {"name": "看地图", "command": "map"}, {"name": "帮助", "command": "help"}, {"name": "参数设置", "command": "_ansi_settings"}, {"name": "环境变量", "command": "_ansi_environment"}]},
+  {"name": "常用", "commands": [{"name": "看环境", "command": "look"}, {"name": "看状态", "command": "hp"}, {"name": "人物", "command": "score"}, {"name": "行囊", "command": "inventory"}, {"name": "看地图", "command": "map"}, {"name": "帮助", "command": "help"}, {"name": "参数设置", "command": "_ansi_settings"}, {"name": "环境变量", "command": "_ansi_environment"}, {"name": "飞行", "command": "_ansi_flight"}, {"name": "自动任务", "command": "_ansi_tasks"}]},
+  {"name": "战斗", "commands": [{"name": "恢复", "command": "exert recover"}, {"name": "激发", "command": "enable"}]},
+  {"name": "学习", "commands": [{"name": "武学", "command": "skills"}]},
+  {"name": "学习", "commands": [{"name": "武学", "command": "skills"}, {"name": "练习", "command": "practice"}]},
+  {"name": "社交", "commands": [{"name": "在线", "command": "who"}]}
+]

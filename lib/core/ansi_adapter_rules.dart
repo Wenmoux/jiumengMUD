@@ -1,5 +1,5 @@
 // [INPUT]: 适配包 JSON、档案表、菜单、只读条目、武学和正则契约。
-// [OUTPUT]: 连接预设、首选档案、端点匹配、频道、菜单、结束串与命令路由。
+// [OUTPUT]: 连接预设、首选档案、端点匹配、频道、菜单资源、结束串与命令路由。
 // [POS]: ANSI 规则编译入口；不读取线路、不保存配置、不执行游戏命令。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -404,15 +404,10 @@ class AnsiAdapterPackage {
 
   String? personTarget(String command) => lines.targetOf(command, true);
 
-  List<Map<String, String>> get menuAssets => [
+  late final menuAssets = Map<String, Map<String, String>>.unmodifiable({
     for (final raw in (json['menuAssets'] as List? ?? const []))
-      if (raw is Map && raw['asset'] is String && raw['title'] is String)
-        {
-          'id': raw['id'] as String? ?? '',
-          'asset': raw['asset'] as String,
-          'title': raw['title'] as String,
-        },
-  ];
+      raw['id'] as String: (raw as Map).cast<String, String>(),
+  });
 
   bool declaresEndpoint(String host, int port) {
     final preset = connection;
@@ -422,10 +417,43 @@ class AnsiAdapterPackage {
         preset.port == port;
   }
 
+  bool _sameDefaults(
+    List<AnsiCommandGroup> groups,
+    List<AnsiCommandGroup> defaults,
+  ) {
+    if (groups.length != defaults.length) return false;
+    for (final (index, group) in groups.indexed) {
+      final original = defaults[index];
+      if (sameAnsiGroupContents(group, original)) continue;
+      if (original.id != null ||
+          !isGeneratedGroupId(group.id) ||
+          !sameAnsiGroupContents(group, original.copyWith(id: group.id))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   List<AnsiCommandGroup> mergeMenus(
     List<AnsiCommandGroup> existing, {
     AnsiAdapterPackage? previous,
   }) {
+    if (menus.isEmpty) return List.unmodifiable(existing);
+    if (existing.isEmpty) return menus;
+    if (_sameDefaults(existing, commonAnsiGroups) ||
+        previous != null && _sameDefaults(existing, previous.menus)) {
+      if (!menus.any(
+        (g) => !g.listOnly && currentAnsiDefaultName(g.name) == '常用指令',
+      )) {
+        return menus;
+      }
+      return addAnsiRobotButtons(
+        menus,
+        buttons: existing
+            .expand((g) => g.commands)
+            .where(ansiRobotButtons.contains),
+      );
+    }
     final merged = [...existing];
     final retained = <(String, String)>{};
     bool matches(AnsiCommandGroup current, AnsiCommandGroup original) =>
@@ -437,21 +465,27 @@ class AnsiAdapterPackage {
     }
 
     for (final menu in menus) {
-      final current = merged.where((g) => g.id == menu.id).firstOrNull;
+      final current = menu.id == null
+          ? null
+          : merged.where((g) => g.id == menu.id).firstOrNull;
       if (current != null) {
         if (!matches(current, menu)) {
           final original = previous?.menus
               .where((g) => g.id == menu.id)
               .firstOrNull;
-          if (original == null)
+          if (original == null) {
             throw FormatException('适配包菜单 ${menu.id} 与本机菜单冲突，原菜单已保留');
+          }
           if (matches(current, original)) {
             replace(merged.indexOf(current), menu);
           }
         }
       } else {
         final defaultIndex = merged.indexWhere(
-          (group) => group.name == menu.name && isBuiltinAnsiGroup(group),
+          (group) =>
+              group.name == menu.name &&
+              (isBuiltinAnsiGroup(group) ||
+                  menu.id == null && sameAnsiGroupContents(group, menu)),
         );
         if (defaultIndex >= 0) {
           replace(defaultIndex, menu);
@@ -625,21 +659,6 @@ class AnsiAdapterPackage {
         }
       }
     }
-    if (p.containsKey('menuAssets')) {
-      for (final raw in adapterList(p['menuAssets'], 'menuAssets', 16)) {
-        final asset = adapterObject(raw, {'id', 'asset', 'title'}, 'menuAsset');
-        _id(asset['id'], 'menuAsset id');
-        final path = adapterString(
-          asset['asset'],
-          'menuAsset asset',
-          limit: 256,
-        );
-        adapterString(asset['title'], 'menuAsset title', limit: 64);
-        if (!path.startsWith('assets/') || !path.endsWith('.json')) {
-          throw const FormatException('menuAsset asset 必须是 assets 下的 JSON 文件');
-        }
-      }
-    }
     if (p.containsKey('panels')) {
       final panels = adapterObject(p['panels'], {'unmatched'}, 'panels');
       _choice(panels['unmatched'], {'text', 'builtin'}, 'panels.unmatched');
@@ -685,7 +704,11 @@ class AnsiAdapterPackage {
       p['menus'] = p.remove('commandGroups');
     }
     final menus = AnsiCommandGroup.parse(p['menus']);
-    _checkMenus(p['menus'] as List, menus);
+    _checkMenus(
+      p['menus'] as List,
+      menus,
+      adapterList(p['menuAssets'] ?? const [], 'menuAssets', 16),
+    );
     if (p['parsers'] is! Map ||
         (p['parsers'] as Map).length > 128 ||
         (p['parsers'] as Map).isEmpty) {

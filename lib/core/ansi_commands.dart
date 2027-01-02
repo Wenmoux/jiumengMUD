@@ -1,5 +1,5 @@
 // [INPUT]: ANSI 分类、独立菜单包、按键面板数据和共享目录契约。
-// [OUTPUT]: 可编辑分类与页签、停用按钮迁移、本地机器人入口、宏序列展开及稳定编号菜单合并。
+// [OUTPUT]: 可编辑分类与页签、精确识别历史分类与停用按钮、本地机器人入口、宏序列展开及稳定编号菜单合并。
 // [POS]: ANSI 专用按钮模型；不读取或迁移 ZJ 服务端菜单。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -325,6 +325,19 @@ class AnsiCommandGroup {
   final String? id;
   final List<AnsiCommandTab> tabs;
   String get entry => '_ansi_group ${id ?? name}';
+  Iterable<String> get listTargets sync* {
+    for (final button in commands) {
+      final target = ansiListTarget(button.$2);
+      if (target != null) yield target;
+    }
+    for (final tab in tabs) {
+      for (final operation in tab.operations) {
+        final target = ansiListTarget(operation.commandTemplate);
+        if (target != null) yield target;
+      }
+    }
+  }
+
   AnsiCommandGroup copyWith({
     String? name,
     List<(String, String)>? commands,
@@ -418,10 +431,7 @@ class AnsiCommandGroup {
     }
     if (result == null) return groups;
     // 数字跳转依赖位置，按编号和名称引用的目标也保留。
-    final targets = <String>{
-      for (final group in result)
-        for (final item in group.commands) ?ansiListTarget(item.$2),
-    };
+    final targets = <String>{for (final group in result) ...group.listTargets};
     if (targets.any((key) => int.tryParse(key) != null)) {
       return List.unmodifiable(result);
     }
@@ -475,10 +485,18 @@ AnsiCommandGroup withoutDefaultRobotButtons(AnsiCommandGroup group) =>
       ],
     );
 
-bool isBuiltinAnsiGroup(AnsiCommandGroup group) {
+bool isGeneratedGroupId(String? id) =>
+    id != null && RegExp(r'^group_[a-z0-9]+_\d+$').hasMatch(id);
+
+bool isBuiltinAnsiGroup(
+  AnsiCommandGroup group, {
+  List<AnsiCommandGroup> historical = const [],
+}) {
   // 编辑器为无编号的内置分类分配临时编号。仅精确匹配原始内容时可替换。
-  if (group.id != null &&
-      !RegExp(r'^group_[a-z0-9]+_\d+$').hasMatch(group.id!)) {
+  if (group.listOnly ||
+      group.popup ||
+      group.tabs.isNotEmpty ||
+      group.id != null && !isGeneratedGroupId(group.id)) {
     return false;
   }
   final firstLocal = group.commands.indexWhere(ansiRobotButtons.contains);
@@ -496,8 +514,7 @@ bool isBuiltinAnsiGroup(AnsiCommandGroup group) {
   return [
     if (firstLocal == 0) const AnsiCommandGroup('常用指令', []),
     ...commonAnsiGroups,
-    ...defaultAnsiGroups,
-    ...legacyDefaultAnsiGroups,
+    ...historical,
   ].any(
     (candidate) => sameAnsiGroupContents(
       withoutDefaultRobotButtons(candidate),
@@ -735,47 +752,6 @@ const commonAnsiGroups = [
   AnsiCommandGroup('常用指令', [..._ansiBasicCommands, ...ansiRobotButtons]),
   AnsiCommandGroup('技能相关', [('查看技能', 'skills')]),
   AnsiCommandGroup('聊天频道', [('在线玩家', 'who')]),
-];
-
-const defaultAnsiGroups = [
-  AnsiCommandGroup('常用指令', [
-    ..._ansiBasicCommands,
-    ('乘雕飞行', '_ansi_flight'),
-    ('自动任务', '_ansi_tasks'),
-    ...ansiRobotButtons,
-  ]),
-  AnsiCommandGroup('战斗相关', [('内力回血', 'exert recover'), ('激发武功', 'enable')]),
-  AnsiCommandGroup('技能相关', [('查看技能', 'skills'), ('日常练功', 'practice')]),
-  AnsiCommandGroup('聊天频道', [('在线玩家', 'who')]),
-];
-
-const legacyDefaultAnsiGroups = [
-  AnsiCommandGroup('常用', [
-    ('看环境', 'look'),
-    ('看状态', 'hp'),
-    ('人物', 'score'),
-    ('行囊', 'inventory'),
-    ('看地图', 'map'),
-    ('帮助', 'help'),
-    ('参数设置', '_ansi_settings'),
-    ('环境变量', '_ansi_environment'),
-  ]),
-  AnsiCommandGroup('常用', [
-    ('看环境', 'look'),
-    ('看状态', 'hp'),
-    ('人物', 'score'),
-    ('行囊', 'inventory'),
-    ('看地图', 'map'),
-    ('帮助', 'help'),
-    ('参数设置', '_ansi_settings'),
-    ('环境变量', '_ansi_environment'),
-    ('飞行', '_ansi_flight'),
-    ('自动任务', '_ansi_tasks'),
-  ]),
-  AnsiCommandGroup('战斗', [('恢复', 'exert recover'), ('激发', 'enable')]),
-  AnsiCommandGroup('学习', [('武学', 'skills')]),
-  AnsiCommandGroup('学习', [('武学', 'skills'), ('练习', 'practice')]),
-  AnsiCommandGroup('社交', [('在线', 'who')]),
 ];
 
 String currentAnsiDefaultName(String name) =>

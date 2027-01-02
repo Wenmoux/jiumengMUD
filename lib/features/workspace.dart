@@ -1,5 +1,5 @@
 // [INPUT]: ZJ/ANSI 会话、行迹采集器、终端列宽、结构化档案与端点分类。
-// [OUTPUT]: 工作台、终端、远程访问、指令槽、GPS、脚本编辑和任务监控。
+// [OUTPUT]: 工作台、终端、远程访问、端点指令槽、GPS、脚本编辑和任务监控。
 // [POS]: 组合工作台与会话浮层。见闻与顶部传音独立保存阅读和跟随状态，指令区共用分类选择状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -22,6 +22,7 @@ import 'package:flutter/services.dart';
 import '../core/automation.dart';
 import '../core/android_background.dart';
 import '../core/ansi_commands.dart';
+import '../core/ansi_menu_assets.dart';
 import '../core/ansi_adapter_rules.dart';
 import '../core/ansi_filters.dart';
 import '../core/chinese_number.dart';
@@ -264,9 +265,12 @@ class _WorkspaceState extends State<Workspace> {
   List<(String, String)> chatUtilityButtons = _defaultChatUtilityButtons;
   bool chatUtilityButtonsCustomized = false;
   List<String> statusFields = const [];
-  late List<AnsiCommandGroup> ansiGroups = commonAnsiGroups;
+  List<AnsiCommandGroup> ansiGroups = commonAnsiGroups;
+  AnsiAdapterPackage? _menuAdapter;
+  String? _menuScope;
+  int _menuLoadRevision = 0;
   bool get _isStructuredTransport => widget.session.usesStructuredTransport;
-  Set<String> ansiDangerCommands = {};
+  Set<(String?, String)> ansiDangerCommands = {};
   int? ansiEditableGroup;
   GameEvent? ansiEditablePanel;
   AnsiFilterOptions ansiFilters = const AnsiFilterOptions();
@@ -481,7 +485,8 @@ class _WorkspaceState extends State<Workspace> {
             });
           }
         });
-    if (widget.session.isAnsi) _loadAnsiGroups();
+    widget.session.addListener(_syncAnsiMenu);
+    _syncAnsiMenu();
     _loadStatusFields();
     widget.session.loadAutomationAliases().catchError((Object error) {
       if (mounted) _commandRejected(_automationError(error));
@@ -535,6 +540,10 @@ class _WorkspaceState extends State<Workspace> {
       _followedEvent = null;
     }
     if (oldWidget.session != widget.session) {
+      oldWidget.session.removeListener(_syncAnsiMenu);
+      widget.session.addListener(_syncAnsiMenu);
+      _resetAnsiMenu();
+      _syncAnsiMenu();
       oldWidget.session.removeListener(_javascriptSessionListener);
       oldWidget.session.removeListener(_syncTerminalPrompt);
       widget.session.addListener(_syncTerminalPrompt);
@@ -557,6 +566,7 @@ class _WorkspaceState extends State<Workspace> {
 
   @override
   void dispose() {
+    widget.session.removeListener(_syncAnsiMenu);
     widget.session.removeListener(_javascriptSessionListener);
     widget.session.removeListener(_syncTerminalPrompt);
     _javascriptInputRuntime?.removeListener(_javascriptInputListener);
