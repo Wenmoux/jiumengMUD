@@ -18,11 +18,20 @@ class AnsiMenuAssets {
 
   static const empty = AnsiMenuAssets._([], {});
 
-  static Future<AnsiMenuAssets> load(AnsiAdapterPackage adapter) async {
+  static Future<AnsiMenuAssets> load(
+    AnsiAdapterPackage adapter, {
+    List<AnsiCommandGroup>? groups,
+  }) async {
     if (adapter.menuAssets.isEmpty) return empty;
+    final references = groups == null
+        ? null
+        : <String>{for (final group in groups) ...group.listTargets};
+    final assets = adapter.menuAssets.entries.where(
+      (entry) => references == null || references.contains(entry.key),
+    );
     final warnings = <(String?, String)>{};
     final lists = await Future.wait(
-      adapter.menuAssets.entries.map((entry) async {
+      assets.map((entry) async {
         final id = entry.key;
         final asset = entry.value;
         final path = asset['asset']!;

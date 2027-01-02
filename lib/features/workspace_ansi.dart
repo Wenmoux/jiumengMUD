@@ -54,7 +54,7 @@ extension _WorkspaceAnsi on _WorkspaceState {
     var resources = AnsiMenuAssets.empty;
     try {
       if (adapter != null && adapter.menuAssets.isNotEmpty) {
-        resources = await AnsiMenuAssets.load(adapter);
+        resources = await AnsiMenuAssets.load(adapter, groups: groups);
         groups = resources.resolve(groups);
       } else if (adapter != null &&
           !session.ansiAdapterImported &&
