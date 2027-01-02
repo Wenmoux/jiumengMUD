@@ -58,6 +58,8 @@ class _AnsiRefresh {
     configureCollector(panels);
     inventory.equipmentActions = selection.package?.equipmentActions;
     inventory.equipmentRules = selection.package?.equipmentRules;
+    status.rules =
+        selection.package?.statusRules ?? selection.generic?.statusRules;
   }
 
   void configureCollector(AnsiPanels panels) {

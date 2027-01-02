@@ -1,44 +1,40 @@
-// [INPUT]: 本人 hp/score 状态行与通过适配包校验的本人属性字段。
-// [OUTPUT]: 属性采集状态、本人属性、等级、称号和中文道行原文。
-// [POS]: 只采集本人查询。武学归为经验，缺项用已返回状态补足。
+// [INPUT]: 本人状态查询、适配包 statusRules 和 ANSI 彩色行。
+// [OUTPUT]: 属性采集状态、本人属性、等级、称号和通用主属性。
+// [POS]: ANSI 状态观察器。字段集合、别名和主属性顺序由适配包提供。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import '../models.dart';
+import '../ansi_adapter_rules.dart';
 import 'ansi_rendition.dart';
 
 class AnsiStatusObserver {
+  AnsiStatusObserver({AnsiStatusRules? rules}) : _rules = rules ?? _legacyRules;
+
   final _values = <String, CharacterValue>{};
+  AnsiStatusRules _rules;
   bool _reading = false;
+
+  set rules(AnsiStatusRules? value) => _rules = value ?? _legacyRules;
   bool get reading => _reading;
   CharacterValue? field(String name) => _values[name];
   List<CharacterValue> get values => _values.values.toList();
+
   List<CharacterValue> get primaryValues => [
-    for (final name in const [
-      '气血',
-      '内力',
-      '法力',
-      '经验',
-      '道行',
-      '潜能',
-      '精神',
-      '精力',
-      '修为',
-      '体力',
-      '修炼',
-    ])
-      ?_values[name],
+    for (final name in _rules.primary) ?_values[_rules.aliases[name] ?? name],
   ].take(6).toList();
-  static const _labels =
-      r'中文姓名|中文名|姓名|名字|昵称|角色名|玩家名|等级|级别|称号|头衔|气血|体力|内力|精神|心神|精力|法力|潜能|战斗经验|经验|武学|修为|道行|修炼|食物|饮水|福缘|根骨|悟性|身法|臂力';
-  static final _fields = RegExp(
-    '[〖【]\\s*($_labels)\\s*[〗】]\\s*[：:]?\\s*'
-    '|(?:^|[\\s┃║│｜])(姓\\s*名|$_labels)(?:\\s*[：:]\\s*|\\s+)',
-  );
+
+  RegExp get _fields {
+    final labels = _rules.labels.map(RegExp.escape).join('|');
+    return RegExp(
+      '[〖【]\\s*($labels)\\s*[〗】]\\s*[：:]?\\s*'
+      '|(?:^|[\\s┃║│｜])($labels)(?:\\s*[：:]\\s*|\\s+)',
+    );
+  }
+
   static const _number = r'[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?';
-  static final _vital = RegExp(
-    '^$_number(?:\\s*/\\s*$_number)?(?!\\s*[/.,\\d])(?=\\s|[（(【\\[]|\$)',
-  );
-  void begin(String order, {required bool statusQuery}) {
+  static final _vital = RegExp('^' + _number + r'(?:\s*/\s*' + _number + r')?');
+
+  void begin(String order, {bool statusQuery = true}) {
     _reading = statusQuery;
   }
 
@@ -61,20 +57,12 @@ class AnsiStatusObserver {
           .split(RegExp('[┃║│]'))
           .first
           .trim();
-      if (const {
-        '中文姓名',
-        '中文名',
-        '姓名',
-        '名字',
-        '昵称',
-        '角色名',
-        '玩家名',
-      }.contains(name)) {
+      if (_rules.identityLabels.contains(name)) {
         value = value.replaceFirst(RegExp(r'^\['), '').split(']').first.trim();
-        value = value.split(RegExp(r'\s{2,}|\s+I\s*D\s*[：:]')).first;
+        value = value.split(RegExp(r'\s{2,}|\\s+I\\s*D\\s*[：:]')).first;
         name = '姓名';
-      } else if (const {'道行', '修为', '称号', '头衔', '等级', '级别'}.contains(name)) {
-        value = value.split(RegExp(r'\s{2,}|[〖【]')).first.trim();
+      } else if (_rules.textLabels.contains(name)) {
+        value = value.split(RegExp(r'\s{2,}|[〖【]|\r?\n')).first.trim();
       } else {
         final number = _vital.firstMatch(value);
         if (number == null) continue;
@@ -87,13 +75,7 @@ class AnsiStatusObserver {
         }
       }
       if (value.isEmpty) continue;
-      name = switch (name) {
-        '武学' || '战斗经验' => '经验',
-        '心神' => '精神',
-        '级别' => '等级',
-        '头衔' => '称号',
-        _ => name,
-      };
+      name = _rules.aliases[name] ?? name;
       _update(name, value);
     }
   }
@@ -122,4 +104,45 @@ class AnsiStatusObserver {
     _reading = false;
     _values.clear();
   }
+
+  static const _legacyRules = AnsiStatusRules(
+    labels: [
+      '中文姓名',
+      '中文名',
+      '姓名',
+      '名字',
+      '昵称',
+      '角色名',
+      '玩家名',
+      '等级',
+      '级别',
+      '称号',
+      '头衔',
+      '气血',
+      '体力',
+      '内力',
+      '精神',
+      '心神',
+      '精力',
+      '法力',
+      '潜能',
+      '战斗经验',
+      '经验',
+      '武学',
+      '修为',
+      '道行',
+      '修炼',
+      '食物',
+      '饮水',
+      '福缘',
+      '根骨',
+      '悟性',
+      '身法',
+      '臂力',
+    ],
+    identityLabels: {'中文姓名', '中文名', '姓名', '名字', '昵称', '角色名', '玩家名'},
+    textLabels: {'道行', '修为', '称号', '头衔', '等级', '级别'},
+    aliases: {'武学': '经验', '战斗经验': '经验', '心神': '精神', '级别': '等级', '头衔': '称号'},
+    primary: ['气血', '内力', '法力', '经验', '道行', '潜能', '精神', '精力', '修为', '体力', '修炼'],
+  );
 }

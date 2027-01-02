@@ -44,6 +44,7 @@ ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最
 | `equipmentRules` | 配置行囊分类、装备槽位、字段名、属性词条、装备标记、消耗品判断和符文命令。未声明时沿用通用 ANSI 规则，区服包可覆盖。 |
 | `serverCommands` | 每项用 `pattern` 捕获按钮名和目标 ID，再用 `commandTemplate` 生成点击命令。 |
 | `statusFields` | 第一项是昵称旁的属性，其后六项填左侧属性名。对应 `family: status` 查询中的字段名。 |
+| `statusRules` | 配置状态字段名、身份字段、文本字段、别名和左侧主属性顺序。ANSI 状态观察器按适配包规则读取。 |
 | `parsers` | `fields` 提取属性，`rows` 提取背包、装备或商店列表。`regions` 支持 `startPattern`、`endPattern` 和 `contentGroup`。字段通过 `group` 取值，`transforms` 支持 `trim`、`collapseSpaces`、`lowerAscii` 和 `positiveInt`。 |
 | `rules` | `match.exact` 或 `match.template` 匹配命令。`mode` 选 `send` 直接发送、`builtin` 使用客户端解析器或 `panel` 按 `parserRef`、`presentation` 与 `actions` 生成面板。二次操作参考 [北侠物品详情](assets/ansi-adapters/pkuxkx.json)。 |
 | `panels.unmatched` | 设为 `text` 时未匹配的查询显示原文。设为 `builtin` 时启用通用查询识别。终端使用行内输入和操作栏。 |

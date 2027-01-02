@@ -297,6 +297,77 @@ class AnsiEquipmentRules {
   );
 }
 
+class AnsiStatusRules {
+  const AnsiStatusRules({
+    required this.labels,
+    required this.identityLabels,
+    required this.textLabels,
+    required this.aliases,
+    required this.primary,
+  });
+
+  final List<String> labels;
+  final Set<String> identityLabels;
+  final Set<String> textLabels;
+  final Map<String, String> aliases;
+  final List<String> primary;
+
+  static const empty = AnsiStatusRules(
+    labels: [],
+    identityLabels: {},
+    textLabels: {},
+    aliases: {},
+    primary: [],
+  );
+}
+
+AnsiStatusRules? _statusRules(dynamic raw) {
+  if (raw == null) return null;
+  final value = adapterObject(raw, {
+    'labels',
+    'identityLabels',
+    'textLabels',
+    'aliases',
+    'primary',
+  }, 'statusRules');
+  List<String> list(Object? input, String at, int limit) {
+    final rows = adapterList(input ?? const [], at, limit);
+    return List.unmodifiable([
+      for (final item in rows) adapterString(item, '$at item', limit: 32),
+    ]);
+  }
+
+  final labels = list(value['labels'], 'statusRules.labels', 128);
+  if (labels.isEmpty) throw const FormatException('statusRules.labels 不能为空');
+  final identityLabels = list(
+    value['identityLabels'],
+    'statusRules.identityLabels',
+    32,
+  ).toSet();
+  final textLabels = list(
+    value['textLabels'],
+    'statusRules.textLabels',
+    64,
+  ).toSet();
+  final primary = list(value['primary'], 'statusRules.primary', 16);
+  final aliasesInput = value['aliases'] ?? const {};
+  if (aliasesInput is! Map) {
+    throw const FormatException('statusRules.aliases 须为对象');
+  }
+  final aliases = <String, String>{};
+  for (final entry in aliasesInput.entries) {
+    aliases[adapterString(entry.key, 'statusRules.aliases key', limit: 32)] =
+        adapterString(entry.value, 'statusRules.aliases value', limit: 32);
+  }
+  return AnsiStatusRules(
+    labels: labels,
+    identityLabels: Set.unmodifiable(identityLabels),
+    textLabels: Set.unmodifiable(textLabels),
+    aliases: Map.unmodifiable(aliases),
+    primary: primary,
+  );
+}
+
 AnsiEquipmentRules? _equipmentRules(dynamic raw) {
   if (raw == null) return null;
   final value = adapterObject(raw, {
@@ -481,6 +552,7 @@ class AnsiAdapterPackage {
     this.clientActions,
     this.equipmentActions,
     this.equipmentRules,
+    this.statusRules,
     this.skillCommands,
     this.autoMoves,
     this.evenniaMapping,
@@ -516,6 +588,7 @@ class AnsiAdapterPackage {
   final Map<String, List<GameAction>> clientActions;
   final AnsiEquipmentActions? equipmentActions;
   final AnsiEquipmentRules? equipmentRules;
+  final AnsiStatusRules? statusRules;
   final AnsiSkillCommands? skillCommands;
   final AnsiAutoMoves? autoMoves;
   final _exact = <String, AnsiAdapterRule>{};
@@ -722,6 +795,7 @@ class AnsiAdapterPackage {
       'clientActions',
       'equipmentActions',
       'equipmentRules',
+      'statusRules',
       'actorQueries',
       'skillCommands',
       'autoMoves',
@@ -742,6 +816,7 @@ class AnsiAdapterPackage {
     final clientActions = _clientActions(p['clientActions']);
     final equipmentActions = _equipmentActions(p['equipmentActions']);
     final equipmentRules = _equipmentRules(p['equipmentRules']);
+    final statusRules = _statusRules(p['statusRules']);
     final projection = p['projection'];
     final evennia = projection is Map ? EvenniaMapping.parse(projection) : null;
     if (evennia == null && p.containsKey('projection')) {
@@ -947,6 +1022,7 @@ class AnsiAdapterPackage {
       Map.unmodifiable(clientActions),
       equipmentActions,
       equipmentRules,
+      statusRules,
       p.containsKey('skillCommands')
           ? AnsiSkillCommands.parse(p['skillCommands'])
           : null,
