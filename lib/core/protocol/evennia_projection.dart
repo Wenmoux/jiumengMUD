@@ -1,99 +1,57 @@
-// [INPUT]: 幻想國度 Evennia 房间、实体、人物和战斗消息。
+// [INPUT]: Evennia 映射及房间、实体、人物和战斗消息。
 // [OUTPUT]: 投影场景与状态。NPC 主操作直达查看，信笺按目标读取交互动作。
 // [POS]: 单连接投影，复用旧梦的方向、场景动作与属性契约。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import '../models.dart';
+import '../ansi_adapter_rules.dart';
 import 'ansi_room.dart';
 import 'gmcp_protocol.dart';
-
-const fantatopiaAttributes = {
-  'vitality': '体魄',
-  'strength': '臂力',
-  'agility': '身法',
-  'constitution': '根骨',
-  'spirit': '灵性',
-  'comprehension': '悟性',
-  'willpower': '心志',
-  'perception': '感知',
-  'presence': '魅力',
-  'dexterity': '技巧',
-};
-
-const fantatopiaIdentity = {
-  'origin': '出身',
-  'personality': '性格',
-  'talent': '天赋',
-  'sect': '门派',
-  'sect_role': '门派地位',
-  'master': '师父',
-  'alignment': '正邪',
-  'reputation': '声望',
-  'age': '年龄',
-};
 
 String _text(Object? value) =>
     value is String && value.length <= 256 ? GmcpMessage.cleanText(value) : '';
 
 final _command = RegExp(
-  r'^(?:look|ask|list|learn|work|consider|study|wield|unwield|wear|unwear|remove|lit|read|examine|skills|help|get|buy)(?: [A-Za-z0-9_#\-\u3400-\u9fff]+)*$',
+  r'^[A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_#\-\u3400-\u9fff]+)*$',
 );
 
-bool _allowed(Object? command) =>
-    command is String && command.length <= 256 && _command.hasMatch(command);
-
-List<GameAction> fantatopiaActions(Object? raw) {
-  final actions = <String, GameAction>{};
-  void collect(Object? list, String prefix) {
-    if (list is! List) return;
-    for (final item in list.take(64).whereType<Map>()) {
-      if (actions.length == 64) return;
-      final label = _text(item['label']);
-      if (label.isEmpty) continue;
-      final kind = item['kind'];
-      if (kind == 'submenu' && prefix.isEmpty) {
-        collect(item['submenu'], '$label · ');
-      } else if (kind == 'safe' || kind == null) {
-        final command = item['cmd'];
-        if (command is! String || !_allowed(command)) continue;
-        actions[command] = GameAction(
-          key: command,
-          label: '$prefix$label',
-          command: command,
-        );
+extension EvenniaActions on EvenniaMapping {
+  bool allowed(String command) =>
+      command.length <= 256 &&
+      _command.hasMatch(command) &&
+      verbs.contains(command.split(' ').first);
+  List<GameAction> actionsFrom(Object? raw) {
+    final actions = <String, GameAction>{};
+    void collect(Object? list, String prefix) {
+      if (list is! List) return;
+      for (final rawItem in list.take(64).whereType<Map>()) {
+        final item = fields('action', rawItem);
+        if (actions.length == 64) return;
+        final label = _text(item['label']);
+        if (label.isEmpty) continue;
+        final kind = item['kind'];
+        if (kind == 'submenu' && prefix.isEmpty) {
+          collect(item['submenu'], '$label · ');
+        } else if (kind == 'safe' || kind == null) {
+          final command = item['cmd'];
+          if (command is! String || !allowed(command)) continue;
+          actions[command] = GameAction(
+            key: command,
+            label: '$prefix$label',
+            command: command,
+          );
+        }
       }
     }
-  }
 
-  collect(raw, '');
-  return actions.values.toList(growable: false);
+    collect(raw, '');
+    return actions.values.toList(growable: false);
+  }
 }
 
-class FantatopiaProjection {
-  static const _resources = {
-    'hp': '气血',
-    'neili': '内力',
-    'fali': '法力',
-    'focus': '精神',
-    'stamina': '体力',
-    'satiety': '食物',
-    'hydration': '饮水',
-  };
-  static const _attributes = {
-    'name': '姓名',
-    'name_en': '英文名',
-    'level': '等级',
-    'insight': '潜能',
-    'wealth': '钱财（铜）',
-    ...fantatopiaAttributes,
-  };
-  static const _conditions = {
-    'wound_level': '外伤',
-    'internal_injury': '内伤',
-    'mind_drain': '心神耗损',
-    'cold_injury': '寒伤',
-  };
-
+class EvenniaProjection {
+  EvenniaProjection(this.mapping);
+  EvenniaMapping mapping;
   final _status = <String, CharacterValue>{};
   final _maxima = <String, num>{};
   final _entities = <String, List<({String ref, GameAction action})>>{};
@@ -116,15 +74,15 @@ class FantatopiaProjection {
     return _entities['npcs']?.where((row) {
       final actor = row.action;
       return actor.command.toLowerCase() == target ||
-          'look ${actor.label.toLowerCase()}' == target ||
-          row.ref.isNotEmpty && 'look ${row.ref}' == target;
+          '${mapping.inspect} ${actor.label}'.toLowerCase() == target ||
+          row.ref.isNotEmpty &&
+              '${mapping.inspect} ${row.ref}'.toLowerCase() == target;
     }).singleOrNull;
   }
 
   List<CharacterValue> get statusValues => _status.values.toList();
   List<CharacterValue> get primaryPlayerStatus => [
-    for (final label in const ['气血', '内力', '法力', '精神', '体力', '潜能'])
-      ?_status[label],
+    for (final label in mapping.primary) ?_status[label],
   ];
 
   void reset() {
@@ -146,21 +104,21 @@ class FantatopiaProjection {
 
   bool apply(String topic, List<dynamic> args, Map<String, dynamic> data) {
     switch (topic) {
-      case 'room_info':
+      case 'room':
         return _roomInfo(data);
-      case 'room_exits':
+      case 'exits':
         _setExits(args);
-      case 'room_entities':
+      case 'entities':
         _roomEntities(data);
-      case 'char_stats':
-        _mergeFields(data, _attributes);
+      case 'status':
+        _mergeFields(data, mapping.attributes);
         if (data['identity'] case final Map identity) {
-          _mergeFields(identity, fantatopiaIdentity);
+          _mergeFields(mapping.fields('identity', identity), mapping.identity);
         }
-      case 'char_vitals':
+      case 'vitals':
         _vitals(data);
-        _mergeFields(data, _conditions);
-      case 'char_combat':
+        _mergeFields(data, mapping.conditions);
+      case 'combat':
         _combat(data);
       default:
         return false;
@@ -192,7 +150,9 @@ class FantatopiaProjection {
       _exitsDetail.clear();
       for (final direction in ansiDirectionLabels.keys) {
         if (details[direction] case final Map destination) {
-          final title = _text(destination['name']);
+          final title = _text(
+            mapping.fields('destination', destination)['name'],
+          );
           if (title.isNotEmpty) _exitsDetail[direction] = title;
         }
       }
@@ -224,7 +184,8 @@ class FantatopiaProjection {
       if (rows is! List) continue;
       final entries = <({String ref, GameAction action})>[];
       final seen = <String>{};
-      for (final row in rows.take(200).whereType<Map>()) {
+      for (final raw in rows.take(200).whereType<Map>()) {
+        final row = mapping.fields('entity', raw);
         final key = _text(row['key']);
         final ref = _text(row['ref']);
         final shortName = _text(row['name_zh']);
@@ -232,15 +193,17 @@ class FantatopiaProjection {
         if (name.isEmpty || key.isEmpty) continue;
         final id = seen.add(key) ? key : ref;
         if (id.isEmpty) continue;
-        final menu = fantatopiaActions(row['actions']);
-        final look = menu.where((item) => item.command.startsWith('look '));
-        final command = look.firstOrNull?.command ?? 'look $key';
+        final menu = mapping.actionsFrom(row['actions']);
+        final look = menu.where(
+          (item) => item.command.startsWith('${mapping.inspect} '),
+        );
+        final command = look.firstOrNull?.command ?? '${mapping.inspect} $key';
         entries.add((
           ref: ref,
           action: GameAction(
             key: id,
             label: name,
-            command: _allowed(command) ? command : '',
+            command: mapping.allowed(command) ? command : '',
             menu: menu,
           ),
         ));
@@ -285,7 +248,7 @@ class FantatopiaProjection {
   }
 
   void _vitals(Map<String, dynamic> data) {
-    for (final resource in _resources.entries) {
+    for (final resource in mapping.resources.entries) {
       final label = resource.value;
       final maximum = data['${resource.key}_max'];
       if (maximum is num && maximum.isFinite) _maxima[label] = maximum;
@@ -321,18 +284,21 @@ class FantatopiaProjection {
     if (!fighting) return;
     if (data['busy'] case final bool value) busy = value;
     if (data.containsKey('mode')) combatMode = _text(data['mode']);
-    final target = data['target'];
+    final rawTarget = data['target'];
+    final target = rawTarget is Map
+        ? mapping.fields('opponent', rawTarget)
+        : null;
     final attackers = data['attackers'];
     if (data.containsKey('target')) {
-      targetName = target is Map
+      targetName = target != null
           ? _text(target['name_zh'] ?? target['name'])
           : '';
-      _target = target is Map ? _opponent(target) : null;
+      _target = target != null ? _opponent(target) : null;
     }
     if (attackers is List) {
       _attackers = [
         for (final actor in attackers.take(64).whereType<Map>())
-          ?_opponent(actor),
+          ?_opponent(mapping.fields('opponent', actor)),
       ];
     }
     _linkVitals();

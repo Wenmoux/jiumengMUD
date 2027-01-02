@@ -2,7 +2,7 @@
   "format": "jiumeng-ansi-adapter",
   "schemaVersion": 1,
   "id": "builtin-fantatopia",
-  "version": 2,
+  "version": 3,
   "name": "幻想國度结构化线路",
   "engineVersion": 1,
   "scope": {
@@ -20,7 +20,29 @@
     "autoLogin": true,
     "url": "wss://mud.kangatnewyork.com/webclientws"
   },
-  "projection": "fantatopia",
+  "projection": {
+    "id": "fantatopia",
+    "topics": {"room": "room_info", "exits": "room_exits", "entities": "room_entities", "status": "char_stats", "vitals": "char_vitals", "combat": "char_combat", "chat": "core_chat"},
+    "aliases": {},
+    "resources": {"hp": "气血", "neili": "内力", "fali": "法力", "focus": "精神", "stamina": "体力", "satiety": "食物", "hydration": "饮水"},
+    "attributes": {"name": "姓名", "name_en": "英文名", "level": "等级", "insight": "潜能", "wealth": "钱财（铜）", "vitality": "体魄", "strength": "臂力", "agility": "身法", "constitution": "根骨", "spirit": "灵性", "comprehension": "悟性", "willpower": "心志", "perception": "感知", "presence": "魅力", "dexterity": "技巧"},
+    "identity": {"origin": "出身", "personality": "性格", "talent": "天赋", "sect": "门派", "sect_role": "门派地位", "master": "师父", "alignment": "正邪", "reputation": "声望", "age": "年龄"},
+    "conditions": {"wound_level": "外伤", "internal_injury": "内伤", "mind_drain": "心神耗损", "cold_injury": "寒伤"},
+    "primary": ["气血", "内力", "法力", "精神", "体力", "潜能"],
+    "categories": {"weapon": "武器", "armor": "护甲", "food": "食物", "medicine": "药品", "book": "书籍", "material": "材料", "consumable": "消耗品"},
+    "allowedVerbs": ["look", "ask", "list", "learn", "work", "consider", "study", "wield", "unwield", "wear", "unwear", "remove", "lit", "read", "examine", "skills", "help", "get", "buy"],
+    "inspect": "look",
+    "skillInfo": "skills",
+    "activate": "enable",
+    "exitPrefix": "出口:",
+    "promptPattern": "^氣血\\(.*>$",
+    "rosterHeader": "^在[線线]\\s*[門门]派\\s*[帳账][號号]\\s*角色.*$",
+    "rosterEnd": "^共\\s*\\d+\\s*位玩家在[線线].*$",
+    "rosterRow": "^([0-9時时]+分)\\s+(\\S+)\\s+(\\S+)\\s+(.+?)\\s*[(（]([A-Za-z0-9_ -]{1,64})[)）]$",
+    "loginErrors": ["密碼錯誤", "登入失敗", "帳號不存在", "incorrect", "invalid", "does not exist", "too many"],
+    "currency": {"field": "wealth", "name": "钱财", "unit": "铜", "majorUnit": "两", "ratio":1000},
+    "loadUnit": "克"
+  },
   "commands": {
     "status": "score",
     "profile": "score",
@@ -96,15 +118,7 @@
   "parsers": {
     "raw": {"kind": "raw"}
   },
-  "clientActions": [
-    {"family": "skills", "id": "enable", "name": "查看激发", "command": "enable"},
-    {"family": "skills", "id": "prepare", "name": "查看准备", "command": "prepare"},
-    {"family": "skills", "id": "auto", "name": "自动招式", "command": "_ansi_skill_auto"},
-    {"family": "activation", "id": "enable", "name": "查看激发", "command": "enable"},
-    {"family": "activation", "id": "available", "name": "可用激发", "command": "enable ?"},
-    {"family": "activation", "id": "prepare", "name": "查看准备", "command": "prepare"},
-    {"family": "activation", "id": "skills", "name": "返回技能列表", "command": "skills"}
-  ],  "rules": [
+  "rules": [
     {
       "id": "bag",
       "family": "inventory",

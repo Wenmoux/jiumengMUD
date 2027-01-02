@@ -16,6 +16,7 @@ import 'protocol/gmcp_protocol.dart';
 part 'ansi_adapter_validation.dart';
 part 'ansi_line_rules.dart';
 part 'ansi_skill_rules.dart';
+part 'evennia_mapping.dart';
 part 'ansi_storage_rules.dart';
 
 const maxAnsiAdapterBytes = 4 * 1024 * 1024;
@@ -334,6 +335,7 @@ class AnsiAdapterPackage {
     this.equipmentActions,
     this.skillCommands,
     this.autoMoves,
+    this.evenniaMapping,
     this.gmcpMapping,
   ) : lines = AnsiLineRules(json) {
     for (final rule in rules) {
@@ -377,6 +379,9 @@ class AnsiAdapterPackage {
   int get version => json['version'] as int;
   String? get recordEnd => json['recordEnd'] as String?;
   String? get recordEndText => recordEnd?.replaceAll(_recordEndSgr, '');
+  final EvenniaMapping? evenniaMapping;
+  String? get projectionId =>
+      evenniaMapping?.id ?? json['projection'] as String?;
   final GmcpMapping? gmcpMapping;
   String? get gmcpProjection => gmcpMapping == null
       ? json['gmcpProjection'] as String?
@@ -552,8 +557,10 @@ class AnsiAdapterPackage {
     final storage = _storageDefinitions(p['storage']);
     final clientActions = _clientActions(p['clientActions']);
     final equipmentActions = _equipmentActions(p['equipmentActions']);
-    if (p.containsKey('projection')) {
-      _id(p['projection'], 'projection');
+    final projection = p['projection'];
+    final evennia = projection is Map ? EvenniaMapping.parse(projection) : null;
+    if (evennia == null && p.containsKey('projection')) {
+      _id(projection, 'projection');
     }
     final gmcp = p['gmcpProjection'];
     final mapping = gmcp is Map ? GmcpMapping.parse(gmcp) : null;
@@ -721,6 +728,11 @@ class AnsiAdapterPackage {
       if (connection?.protocol != 'evennia' || p['projection'] == null) {
         throw const FormatException('snapshotTopic 需要 Evennia 线路和 projection');
       }
+      final event = evennia?.topics[topic];
+      if (EvenniaMapping.reservedTopics.contains(topic) ||
+          event != null && event != rule.family) {
+        throw FormatException('快照主题 $topic 与结构化事件冲突');
+      }
       if (topicFamilies.putIfAbsent(topic, () => rule.family) != rule.family) {
         throw FormatException('同一快照主题 $topic 只能使用一个解析器');
       }
@@ -764,6 +776,7 @@ class AnsiAdapterPackage {
           ? AnsiSkillCommands.parse(p['skillCommands'])
           : null,
       p.containsKey('autoMoves') ? AnsiAutoMoves.parse(p['autoMoves']) : null,
+      evennia,
       mapping,
     );
   }

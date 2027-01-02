@@ -68,6 +68,14 @@ ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最
 
 ### 结构化 WebSocket 查询
 
+`projection.id` 是投影标识。已保存的字符串标识从同名随包配置读取映射。自定义投影使用对象，`topics` 将 `room`、`exits`、`entities`、`status`、`vitals`、`combat`、`chat` 对应到服务端主题。脚本仍按服务端主题接收事件。
+
+`aliases` 按消息或子对象将原始字段映射到解析器字段。例如 `{"room":{"place":"name","paths":"exits"},"inventory":{"things":"items"},"item":{"title":"name"}}`。原始消息同时包含两个字段时优先取目标字段。子对象还支持 `destination`、`entity`、`action`、`identity`、`equipment`、`opponent` 和 `skill`。
+
+`resources` 把数值字段和对应的 `_max` 上限显示为进度条。`attributes`、`identity`、`conditions` 将人物、身份、状态字段映射为显示名。`primary` 指定侧栏的最多六个显示名。`categories` 设置背包分类，`currency` 与 `loadUnit` 配置货币换算和负重单位。
+
+`allowedVerbs` 限制下发按钮的动词，`inspect` 指定查看动词，`skillInfo` 和 `activate` 指定技能详情和激发命令。`promptPattern` 匹配提示行，`exitPrefix` 标记出口段。`rosterHeader`、`rosterEnd` 和 `rosterRow` 匹配名册，行规则依次捕获在线时间、门派、账号、角色名和查看目标。`loginErrors` 声明登录失败关键词。
+
 [幻想國度配置](assets/ansi-adapters/fantatopia.json) 使用 `connection.protocol` 的 `evennia` 选项。`url` 的主机和端口须与连接预设一致。`projection` 选择帧格式，`rules` 描述命令与快照。下面的规则将两个本地别名送到同一个查询入口。
 
 ```json

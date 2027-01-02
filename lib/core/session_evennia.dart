@@ -5,21 +5,22 @@
 
 part of 'session.dart';
 
-mixin _EvenniaState {
-  List<CharacterValue> get statusValues;
-  List<CharacterValue> get primaryPlayerStatus;
-  bool get inInstance;
-  String get roomId;
-  String get area;
-  Set<String> get itemKeys;
-  void receive(GameSession session, EvenniaFrame frame);
-  void onTextOrder(GameSession session, String order, AnsiAdapterMatch? route);
-  void dispose();
-  List<GameEvent> project(String family, Map<String, dynamic> data);
+class _EvenniaState extends EvenniaProjection with _EvenniaEvents {
+  _EvenniaState(super.mapping);
   final panelFamilies = <String, String>{};
   final snapshots = <String, Map<String, dynamic>>{};
 
   void bindPanels(AnsiAdapterPackage? adapter) {
+    final next = adapter?.evenniaMapping;
+    if (next != null && !identical(mapping, next)) {
+      dispose();
+      reply = null;
+      lastRoomText = '';
+      _lastChat = null;
+      reset();
+      mapping = next;
+    }
+    panels = EvenniaPanels(mapping);
     pending = null;
     snapshots.clear();
     panelFamilies.clear();
@@ -56,11 +57,12 @@ extension _EvenniaSession on GameSession {
     _ansiRefresh.reset(keepAdapter: true);
     _ansiRefresh.capturePublicChat = false;
     final adapter = activeAnsiAdapter!;
-    final projection = adapter.json['projection'];
-    final _EvenniaState state = _evennia = switch (projection) {
-      'fantatopia' => _FantatopiaState(),
-      _ => throw StateError('适配包未声明可用的结构化投影'),
-    };
+    final projection = adapter.evenniaMapping;
+    if (projection == null) {
+      _failed('适配包缺少可用的结构化投影。', retryable: false);
+      return;
+    }
+    final state = _evennia = _EvenniaState(projection);
     state.bindPanels(adapter);
     final socket = await _openWebSocket(
       route.url,
@@ -101,10 +103,9 @@ extension _EvenniaSession on GameSession {
                 _restoreLuaOnEntry();
                 _notify();
               } else if (frame.topic == 'text' &&
-                  RegExp(
-                    '密碼錯誤|登入失敗|帳號不存在|incorrect|invalid|does not exist|too many',
-                    caseSensitive: false,
-                  ).hasMatch(frame.text)) {
+                  state.mapping.loginErrors.any(
+                    frame.text.toLowerCase().contains,
+                  )) {
                 _failed('$label登录失败，请核对账号、口令及登录限制。');
               }
               return;
@@ -114,7 +115,7 @@ extension _EvenniaSession on GameSession {
               closed();
               return;
             }
-            state.receive(this, frame);
+            _receiveEvennia(state, frame);
             if (state.panelFamilies.containsKey(frame.topic) &&
                 generation == _generation) {
               _storeEvenniaSnapshot(state, frame);
@@ -129,7 +130,11 @@ extension _EvenniaSession on GameSession {
   }
 
   void _storeEvenniaSnapshot(_EvenniaState state, EvenniaFrame frame) {
-    state.snapshots[frame.topic] = frame.data;
+    final data = state.mapping.fields(
+      state.panelFamilies[frame.topic]!,
+      frame.data,
+    );
+    state.snapshots[frame.topic] = data;
     final pending = state.pending;
     final order = ansiPanels.command;
     if (pending != null && pending.topic == frame.topic) {
@@ -137,13 +142,13 @@ extension _EvenniaSession on GameSession {
       if (panel == null &&
           pending.room == roomRevision &&
           DateTime.now().isBefore(pending.expires)) {
-        _openEvenniaPanel(pending.order, frame.topic, frame.data);
+        _openEvenniaPanel(pending.order, frame.topic, data);
       }
     } else if (order != null &&
         panel != null &&
         identical(panel, _ansiRefresh.anchor) &&
         matchAnsiAdapter(order)?.rule.snapshotTopic == frame.topic) {
-      if (!_openEvenniaPanel(order, frame.topic, frame.data)) closePanel();
+      if (!_openEvenniaPanel(order, frame.topic, data)) closePanel();
     }
     _notify();
   }
@@ -232,7 +237,7 @@ extension _EvenniaSession on GameSession {
   ) {
     final family = _evennia!.panelFamilies[topic];
     if (family == null) return false;
-    return _presentEvenniaPanel(order, _evennia!.project(family, data));
+    return _presentEvenniaPanel(order, _evennia!.panels.project(family, data));
   }
 
   bool _presentEvenniaPanel(String order, List<GameEvent> events) {

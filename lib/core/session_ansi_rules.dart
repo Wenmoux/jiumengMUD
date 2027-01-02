@@ -202,11 +202,7 @@ extension GameSessionAnsiRules on GameSession {
                         a.preferredProfile == profile.name,
               )
               .singleOrNull;
-      final namedPreset =
-          profile != AnsiProfile.generic &&
-              defaults?.connection?.protocol == 'ansi'
-          ? defaults
-          : null;
+      final namedPreset = profile != AnsiProfile.generic ? defaults : null;
       var effective = imported ?? preset ?? namedPreset ?? generic;
       if (imported != null &&
           defaults != null &&
@@ -225,7 +221,7 @@ extension GameSessionAnsiRules on GameSession {
       if (imported != null &&
           preset != null &&
           imported.connection?.protocol == 'evennia' &&
-          imported.json['projection'] == preset.json['projection'] &&
+          imported.projectionId == preset.projectionId &&
           imported.rules.every((r) => r.snapshotTopic == null)) {
         final ids = imported.rules.map((r) => r.id).toSet();
         final routes = (preset.json['rules'] as List).where(
@@ -260,6 +256,19 @@ extension GameSessionAnsiRules on GameSession {
           ...effective.json,
           'autoMoves': defaults.json['autoMoves'],
         });
+      }
+      if (effective.evenniaMapping == null && effective.projectionId != null) {
+        final known = bundled
+            .map((a) => a['projection'])
+            .whereType<Map>()
+            .where((p) => p['id'] == effective.projectionId)
+            .singleOrNull;
+        if (known != null) {
+          effective = AnsiAdapterPackage.parse({
+            ...effective.json,
+            'projection': known,
+          });
+        }
       }
       var gmcp = effective.gmcpMapping;
       final projectionId = effective.gmcpProjection;
@@ -478,6 +487,17 @@ extension GameSessionAnsiRules on GameSession {
   }) async {
     if (!isAnsi) throw const FormatException('ANSI 适配包只能绑定 ANSI 端点');
     final context = ansiAdapterContext;
+    if (_evennia != null) {
+      final candidate = AnsiAdapterPackage.decode(source);
+      final selection = await _selectAnsiAdapter(candidate);
+      if (_disposed || context != ansiAdapterContext)
+        throw const FormatException('连接已切换，请在当前区服重新导入');
+      if (selection.package?.evenniaMapping == null ||
+          candidate.connection?.protocol != 'evennia' ||
+          !candidate.declaresEndpoint(connectionAddress, connectionPort)) {
+        throw const FormatException('请选择当前结构化线路的适配包');
+      }
+    }
     final adapter = await const AnsiAdapterStorage().install(
       context.scope,
       ansiProfile.name,
@@ -508,6 +528,16 @@ extension GameSessionAnsiRules on GameSession {
     if (_disposed ||
         context != ansiAdapterContext ||
         revision != _ansiRefresh.adapterRevision) {
+      return;
+    }
+    if (_evennia != null &&
+        (builtin.package?.evenniaMapping == null ||
+            builtin.package?.declaresEndpoint(
+                  connectionAddress,
+                  connectionPort,
+                ) !=
+                true)) {
+      _failed('结构化线路的适配包已移除，请重新选择区服。');
       return;
     }
     _ansiRefresh.pendingAdapter = builtin;
@@ -569,7 +599,17 @@ extension GameSessionAnsiRules on GameSession {
         !identical(previousMapping, _ansiRefresh.selection.gmcp)) {
       _bindGmcpProjection();
     }
-    _evennia?.bindPanels(activeAnsiAdapter);
+    final scene = _evennia;
+    if (scene != null) {
+      scene.bindPanels(activeAnsiAdapter);
+      _gmcpState.clearActive();
+      _objectVitals.clear();
+      exits = objects = const [];
+      _inventory = const [];
+      room = description = roomNotice = '';
+      roomRevision++;
+      _syncCatalogScope();
+    }
     shortcuts = [];
     _cancelAnsiPanel();
     if (panel != null) {

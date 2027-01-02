@@ -62,7 +62,16 @@ extension _SessionConnection on GameSession {
     final generation = _generation;
     phase = SessionPhase.connecting;
     _notify();
-    if (isAnsi) await loadAnsiAdapter();
+    if (isAnsi) {
+      await loadAnsiAdapter();
+    } else if (connection.profile != AnsiProfile.generic) {
+      final selection = await _selectAnsiAdapter();
+      if (_disposed || generation != _generation) return;
+      if (selection.package?.connection?.protocol == 'evennia') {
+        _failed('区服档案与线路不匹配，请重新选择档案。');
+        return;
+      }
+    }
     if (_disposed || generation != _generation) return;
     if (restoring) notice = '正在恢复原角色…';
     _notify();
