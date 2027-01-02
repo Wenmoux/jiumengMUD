@@ -1,5 +1,5 @@
 // [INPUT]: 本人 hp/score 状态行与通过适配包校验的本人属性字段。
-// [OUTPUT]: 本人属性、等级和称号，保留负值、零值和中文道行原文。
+// [OUTPUT]: 属性采集状态、本人属性、等级、称号和中文道行原文。
 // [POS]: 只采集本人查询。武学归为经验，缺项用已返回状态补足。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -9,6 +9,7 @@ import 'ansi_rendition.dart';
 class AnsiStatusObserver {
   final _values = <String, CharacterValue>{};
   bool _reading = false;
+  bool get reading => _reading;
   CharacterValue? field(String name) => _values[name];
   List<CharacterValue> get values => _values.values.toList();
   List<CharacterValue> get primaryValues => [

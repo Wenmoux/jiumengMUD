@@ -437,110 +437,169 @@ extension _WorkspaceScene on _WorkspaceState {
     );
   }
 
-  Widget _eventLog({
-    bool portrait = false,
-    bool terminal = false,
-  }) => ListenableBuilder(
-    listenable: _messages,
-    builder: (context, _) {
-      final events = terminal
-          ? widget.session.terminalLog
-          : widget.session.isAnsi
-          ? _ansiVisible(widget.session.log, (e) => e.text)
-          : widget.session.log;
-      final latest = events.isEmpty ? null : events.last;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        final hasNewEvent = !identical(_followedEvent, latest);
-        if (follow && hasNewEvent && scroll.positions.length == 1) {
-          final position = scroll.position;
-          if ((position.maxScrollExtent - position.pixels).abs() > 1) {
-            scroll.jumpTo(position.maxScrollExtent);
-          }
-        }
-        _followedEvent = latest;
-      });
-      return NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          if (notification.depth == 0 &&
-              // 横竖布局交接的一帧里，旧、新阅读页可同时绑定；等待交接完毕。
-              scroll.positions.length == 1 &&
-              (notification is UserScrollNotification ||
-                  scroll.position.userScrollDirection !=
-                      ScrollDirection.idle)) {
-            final atBottom = notification.metrics.extentAfter <= 2;
-            if (follow != atBottom) _refresh(() => follow = atBottom);
-          }
-          return false;
-        },
-        child: ListView.builder(
-          key: const ValueKey('room-event-log'),
-          controller: scroll,
-          padding: EdgeInsets.symmetric(
-            horizontal: portrait ? 6 : 12,
-            vertical: portrait ? 5 : 8,
-          ),
-          itemCount: events.length,
-          itemBuilder: (context, index) {
-            final event = events[index];
-            if (terminal) {
-              return _terminalLine(event);
+  Widget _eventLog({bool portrait = false, bool terminal = false}) =>
+      ListenableBuilder(
+        listenable: _messages,
+        builder: (context, _) {
+          final events = terminal
+              ? widget.session.terminalLog
+              : widget.session.isAnsi
+              ? _ansiVisible(widget.session.log, (e) => e.text)
+              : widget.session.log;
+          final firstLine = events is SessionLog ? events.firstLine : 0;
+          final latest = events.isEmpty ? null : events.last;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final hasNewEvent = !identical(_followedEvent, latest);
+            if (follow && hasNewEvent && scroll.positions.length == 1) {
+              final position = scroll.position;
+              if ((position.maxScrollExtent - position.pixels).abs() > 1) {
+                scroll.jumpTo(position.maxScrollExtent);
+              }
             }
-            if (event.kind == EventKind.panel ||
-                event.kind == EventKind.map ||
-                event.kind == EventKind.requestCommand) {
-              return const SizedBox.shrink();
-            }
-            return Container(
-              // 连续阅读流：普通见闻不再逐条画线，战斗消息以朱砂边条强调。
-              padding: EdgeInsets.symmetric(vertical: portrait ? 1.2 : 2.5),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: event.kind == EventKind.combat
-                    ? DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Color.alphaBlend(
-                            const Color(0xffb94a3e).withValues(alpha: .12),
-                            Jianghu.raised(context),
-                          ),
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border(
-                            left: const BorderSide(
-                              color: Color(0xffc95b55),
-                              width: 2.5,
-                            ),
-                            top: BorderSide(color: Jianghu.line(context)),
-                            right: BorderSide(color: Jianghu.line(context)),
-                            bottom: BorderSide(color: Jianghu.line(context)),
-                          ),
-                        ),
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: portrait ? 7 : 9,
-                            vertical: portrait ? 3.5 : 5,
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.bolt,
-                                size: portrait ? 13.5 : 15,
-                                color: const Color(0xffd9736b),
-                              ),
-                              SizedBox(width: portrait ? 4.5 : 6),
-                              Flexible(
-                                child: _rich(event.text, portrait: portrait),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : _rich(event.text, portrait: portrait),
+            _followedEvent = latest;
+          });
+          return NotificationListener<ScrollNotification>(
+            onNotification: (notification) {
+              if (notification.depth == 0 &&
+                  // 横竖布局交接的一帧里，旧、新阅读页可同时绑定；等待交接完毕。
+                  scroll.positions.length == 1 &&
+                  (notification is UserScrollNotification ||
+                      scroll.position.userScrollDirection !=
+                          ScrollDirection.idle)) {
+                final atBottom = notification.metrics.extentAfter <= 2;
+                if (follow != atBottom) _refresh(() => follow = atBottom);
+              }
+              return false;
+            },
+            child: ListView.builder(
+              key: const ValueKey('room-event-log'),
+              controller: scroll,
+              padding: EdgeInsets.symmetric(
+                horizontal: portrait ? 6 : 12,
+                vertical: portrait ? 5 : 8,
               ),
-            );
-          },
-        ),
+              itemCount: events.length,
+              findChildIndexCallback: (key) {
+                if (key is! ValueKey<int>) return null;
+                final index = key.value - firstLine;
+                return index >= 0 && index < events.length ? index : null;
+              },
+              itemBuilder: (context, index) => _JournalLine(
+                this,
+                events[index],
+                key: ValueKey(firstLine + index),
+                portrait: portrait,
+                terminal: terminal,
+                ansi: widget.session.isAnsi,
+              ),
+            ),
+          );
+        },
       );
-    },
-  );
+}
+
+// 滚动时按逻辑行号移动已有行。颜色、字体和窗口尺寸由行自身订阅。
+class _JournalLine extends StatefulWidget {
+  const _JournalLine(
+    this.workspace,
+    this.event, {
+    required super.key,
+    required this.portrait,
+    required this.terminal,
+    required this.ansi,
+  });
+  final _WorkspaceState workspace;
+  final GameEvent event;
+  final bool portrait, terminal, ansi;
+
+  @override
+  State<_JournalLine> createState() => _JournalLineState();
+}
+
+class _JournalLineState extends State<_JournalLine> {
+  late Widget content = Builder(builder: _render);
+
+  @override
+  void didUpdateWidget(_JournalLine oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.event, widget.event) ||
+        oldWidget.portrait != widget.portrait ||
+        oldWidget.terminal != widget.terminal ||
+        oldWidget.ansi != widget.ansi) {
+      content = Builder(builder: _render);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => content;
+
+  Widget _render(BuildContext context) {
+    final event = widget.event;
+    final portrait = widget.portrait;
+    final workspace = widget.workspace;
+    if (widget.terminal) {
+      return workspace._terminalLine(event);
+    }
+    if (event.kind == EventKind.panel ||
+        event.kind == EventKind.map ||
+        event.kind == EventKind.requestCommand) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      // 连续阅读流：普通见闻不再逐条画线，战斗消息以朱砂边条强调。
+      padding: EdgeInsets.symmetric(vertical: portrait ? 1.2 : 2.5),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: event.kind == EventKind.combat
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Color.alphaBlend(
+                    const Color(0xffb94a3e).withValues(alpha: .12),
+                    Jianghu.raised(context),
+                  ),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border(
+                    left: const BorderSide(
+                      color: Color(0xffc95b55),
+                      width: 2.5,
+                    ),
+                    top: BorderSide(color: Jianghu.line(context)),
+                    right: BorderSide(color: Jianghu.line(context)),
+                    bottom: BorderSide(color: Jianghu.line(context)),
+                  ),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: portrait ? 7 : 9,
+                    vertical: portrait ? 3.5 : 5,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.bolt,
+                        size: portrait ? 13.5 : 15,
+                        color: const Color(0xffd9736b),
+                      ),
+                      SizedBox(width: portrait ? 4.5 : 6),
+                      Flexible(
+                        child: workspace._rich(
+                          event.text,
+                          portrait: portrait,
+                          textContext: context,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : workspace._rich(
+                event.text,
+                portrait: portrait,
+                textContext: context,
+              ),
+      ),
+    );
+  }
 }

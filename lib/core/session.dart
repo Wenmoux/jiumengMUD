@@ -1,11 +1,12 @@
-// [INPUT]: 账号服务、ZJ、Telnet 与 Evennia 传输、环境刷新、档案、自动化别名和插件库。
-// [OUTPUT]: 入境、房间、GPS 观测、分类传音、彩色终端记录、插件日志、目录代次和整批发令。
+// [INPUT]: 账号服务、协议传输、角色档案、插件库和 QueueList 环形队列。
+// [OUTPUT]: 入境、场景变更、分类传音、终端与插件日志、目录代次和整批发令。
 // [POS]: 按身份隔离触发监听；主动离开撤销待启程机器人，重连保留同角色等待。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:collection/collection.dart' show QueueList;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -82,6 +83,28 @@ typedef _Connection = ({
   AnsiProfile profile,
   bool autoLogin,
 });
+
+// 每次淘汰一行时原点递增，阅读页按逻辑行号跟随同一事件。
+class SessionLog extends QueueList<GameEvent> {
+  int _start = 0;
+  int get firstLine => _start;
+
+  void append(GameEvent event) {
+    addLast(event);
+    if (length > 900) {
+      removeFirst();
+      _start++;
+    }
+  }
+
+  @override
+  void clear() {
+    _start += length;
+    super.clear();
+  }
+}
+
+enum _SessionChange { messages, workspace }
 
 class GameSession extends _SessionPanelStore {
   GameSession({
@@ -383,12 +406,12 @@ class GameSession extends _SessionPanelStore {
   String? shortcutMenu;
   List<GameAction> titleActions = [];
   final commandHistory = <String>[];
-  final log = <GameEvent>[];
-  final terminalLog = <GameEvent>[];
+  final log = SessionLog();
+  final terminalLog = SessionLog();
 
   void _appendLog(GameEvent event) {
-    _append(log, event, 900);
-    _append(terminalLog, event, 900);
+    log.append(event);
+    terminalLog.append(event);
   }
 
   final chat = <ChatMessage>[];
@@ -404,10 +427,24 @@ class GameSession extends _SessionPanelStore {
   String? ansiCommand(String name) =>
       isAnsi ? _effectiveAnsiAdapter?.commandFor(name) : null;
   bool _receivingAnsi = false;
-  bool _ansiNotificationPending = false;
-  void _notify() {
+  _SessionChange? _pendingAnsiChange;
+  final _workspaceRevision = ValueNotifier<int>(0);
+  Listenable get workspaceChanges => _workspaceRevision;
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    if (!_disposed) _workspaceRevision.value++;
+  }
+
+  // 会话订阅者始终收到消息。纯正文只需更新见闻或终端。
+  void _notify([_SessionChange change = _SessionChange.workspace]) {
     if (_receivingAnsi) {
-      _ansiNotificationPending = true;
+      if (_pendingAnsiChange != _SessionChange.workspace) {
+        _pendingAnsiChange = change;
+      }
+    } else if (change == _SessionChange.messages) {
+      super.notifyListeners();
     } else {
       notifyListeners();
     }
@@ -716,7 +753,11 @@ class GameSession extends _SessionPanelStore {
           _apply(event);
         }
       }
-      notifyListeners();
+      _notify(
+        preview.isEmpty && !replacesShortcuts
+            ? _SessionChange.messages
+            : _SessionChange.workspace,
+      );
       if (refreshTaolu) send('taolu');
       return true;
     }
@@ -820,7 +861,7 @@ class GameSession extends _SessionPanelStore {
     final message =
         event.kind == EventKind.text || event.kind == EventKind.combat;
     if (isAnsi) {
-      if (message && event.text.isNotEmpty) _append(terminalLog, event, 900);
+      if (message && event.text.isNotEmpty) terminalLog.append(event);
       return;
     }
     if (!canSend && !message) return;
@@ -836,7 +877,7 @@ class GameSession extends _SessionPanelStore {
         );
       }
     }
-    _append(terminalLog, GameEvent(event.kind, text), 900);
+    terminalLog.append(GameEvent(event.kind, text));
   }
 
   void _apply(GameEvent event, {ChatCategory? chatCategory}) {
@@ -950,7 +991,7 @@ class GameSession extends _SessionPanelStore {
       case EventKind.text || EventKind.combat:
         if (event.kind == EventKind.combat) combatRevision++;
         if (event.text.isNotEmpty) {
-          _append(log, event, 900);
+          log.append(event);
         }
         break;
       default:
@@ -1040,6 +1081,7 @@ class GameSession extends _SessionPanelStore {
     _disposeAnsiTasks();
     disconnect();
     _pluginLogRevision.dispose();
+    _workspaceRevision.dispose();
     _luaPluginFiles.close();
     for (final runtime in _automationScopes.values) {
       runtime.dispose();

@@ -1,5 +1,5 @@
-// [INPUT]: Telnet 事件、ANSI 解码、AMP 装备帧和房间观察。
-// [OUTPUT]: 分流结构化指令；按序提交场景、GPS 回执、登录提示与逻辑行。
+// [INPUT]: Telnet 事件、ANSI 解码、AMP 装备帧、环形日志与房间观察。
+// [OUTPUT]: 按序提交场景、GPS 回执、登录提示及可覆写的日志尾行。
 // [POS]: ANSI 传输入口；声明分隔交给 session_ansi_rules，查询发布交给 session_ansi_panels。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -119,6 +119,7 @@ extension GameSessionAnsi on GameSession {
       if (endOfRecord) _finishAnsiTelnetRecord();
       return;
     }
+    final updatingStatus = !_ansiRefresh.entered || _ansiRefresh.status.reading;
     final previousExtended = terminal.hasExtendedLine;
     final completed = terminal.pushLines(text);
     if (completed.isEmpty &&
@@ -199,6 +200,7 @@ extension GameSessionAnsi on GameSession {
         _ansiRefresh.actorProbe?.reply.line(line);
         _replaceAnsiTail(null);
         _append(chat, ChatMessage(row.display, category, DateTime.now()), 200);
+        _notify();
         automation.receive(
           GameEvent(EventKind.chat, line.replaceFirst(_ansiPromptPrefix, '')),
         );
@@ -206,7 +208,7 @@ extension GameSessionAnsi on GameSession {
       }
       if (_readAnsiActorProbe(line)) {
         _replaceAnsiTail(null);
-        _append(terminalLog, GameEvent(EventKind.text, row.display), 900);
+        terminalLog.append(GameEvent(EventKind.text, row.display));
         actorResponse = true;
         continue;
       }
@@ -236,6 +238,7 @@ extension GameSessionAnsi on GameSession {
         if (button != null) {
           final remaining = shortcuts.where((item) => item.key != button.key);
           shortcuts = [...remaining.take(63), button];
+          _notify();
           automation.receive(
             GameEvent(EventKind.shortcuts, line, actions: [button]),
           );
@@ -358,7 +361,9 @@ extension GameSessionAnsi on GameSession {
     if (prompt) _runConnectCommands();
     ansiColumns = mathMax(ansiColumns, terminal.widestColumn);
     terminalRevision++;
-    _notify();
+    _notify(
+      updatingStatus ? _SessionChange.workspace : _SessionChange.messages,
+    );
   }
 
   void _commitAnsiLine(String text) =>
@@ -366,14 +371,14 @@ extension GameSessionAnsi on GameSession {
 
   void _replaceAnsiTail(GameEvent? next, {bool committed = false}) {
     final old = _ansiTail;
-    void update(List<GameEvent> output) {
+    void update(SessionLog output) {
       final index = old == null ? -1 : output.lastIndexOf(old);
       if (next == null) {
         if (index >= 0) output.removeAt(index);
       } else if (index >= 0) {
         output[index] = next;
       } else {
-        _append(output, next, 900);
+        output.append(next);
       }
     }
 
@@ -706,6 +711,11 @@ extension GameSessionAnsi on GameSession {
     }
     if (observed.exits case final actions? when !_gmcpState.exitsKnown) {
       exits = actions;
+    }
+    if (observed.room != null ||
+        observed.exits != null ||
+        observed.objects != null ||
+        observed.description != null) {
       _notify();
     }
     if (observed.description case final text?) description = text;

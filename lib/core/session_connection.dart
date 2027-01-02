@@ -1,5 +1,5 @@
 // [INPUT]: 端点、区服凭据、ANSI 登录提示规则和 ZJ 连接配置。
-// [OUTPUT]: 连接代次、WebSocket 超时、协议登录、插件恢复和按线路顺序分发的事件。
+// [OUTPUT]: 连接代次、协议登录、插件恢复及按帧合并的正文与场景通知。
 // [POS]: GameSession 的连接与协议登录实现。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -203,7 +203,11 @@ extension _SessionConnection on GameSession {
                 text: safe,
               );
               final events = protocol.decode(safe);
+              var change = _SessionChange.messages;
               for (final event in events) {
+                if (event.kind != EventKind.text) {
+                  change = _SessionChange.workspace;
+                }
                 if (phase == SessionPhase.signingIn &&
                     event.kind == EventKind.control) {
                   if (!authenticated) continue;
@@ -229,7 +233,7 @@ extension _SessionConnection on GameSession {
                 _apply(event);
                 if (phase == SessionPhase.playing) automation.receive(event);
               }
-              _notify();
+              _notify(change);
             },
             onError: (Object error) {
               if (generation == _generation) _failed('读取连接失败', retryable: true);
@@ -289,9 +293,9 @@ extension _SessionConnection on GameSession {
         } finally {
           _receivingAnsi = false;
           if (_ansiRefresh.entered) _restoreLuaOnEntry();
-          if (_ansiNotificationPending) {
-            _ansiNotificationPending = false;
-            if (!_disposed) _notify();
+          if (_pendingAnsiChange case final change?) {
+            _pendingAnsiChange = null;
+            if (!_disposed) _notify(change);
           }
         }
       },

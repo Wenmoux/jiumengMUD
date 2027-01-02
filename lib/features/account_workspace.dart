@@ -35,10 +35,10 @@ class _AccountWorkspaceState extends State<AccountWorkspace> {
   void _forwardMessages() => _messages.value++;
   void _listen(bool visible) {
     if (visible) {
-      widget.session.addListener(_refresh);
+      widget.session.workspaceChanges.addListener(_refresh);
       widget.session.logChanges.addListener(_forwardMessages);
     } else {
-      widget.session.removeListener(_refresh);
+      widget.session.workspaceChanges.removeListener(_refresh);
       widget.session.logChanges.removeListener(_forwardMessages);
     }
   }
@@ -74,10 +74,12 @@ class _AccountWorkspaceState extends State<AccountWorkspace> {
     if (widget.visible) {
       _view = widget.builder(widget.session, _tracker, _messages);
     }
+    final view = _view;
+    if (view == null) return const SizedBox.shrink();
     return Visibility(
       visible: widget.visible,
       maintainState: true,
-      child: _view ?? const SizedBox.shrink(),
+      child: RepaintBoundary(child: view),
     );
   }
 }

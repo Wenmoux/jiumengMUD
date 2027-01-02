@@ -1,4 +1,4 @@
-// [INPUT]: Workspace 的聊天偏好、媒体持久化和会话状态。
+// [INPUT]: 工作台偏好、媒体持久化、会话状态和阅读行的布局上下文。
 // [OUTPUT]: 自适应设置字段、媒体表单与共用面板、清晰阅读标题。
 // [POS]: 共用设置控件。背景与音乐分组，共用直链草稿和导入状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -146,41 +146,43 @@ extension _WorkspaceControls on _WorkspaceState {
     chatFilterController.clear();
   }
 
-  Widget _sectionHeading(
-    String title,
-    IconData icon, {
-    bool compact = false,
-  }) => Row(
-    children: [
-      Icon(icon, size: compact ? 13 : 15, color: Jianghu.gold(context)),
-      SizedBox(width: compact ? 4 : 6),
-      Text(
-        title,
-        style: TextStyle(
-          fontSize: compact ? 11 : 13,
-          color: Jianghu.gold(context),
-          fontWeight: FontWeight.w500,
-          letterSpacing: .3,
-        ),
-      ),
-      SizedBox(width: compact ? 5 : 7),
-      Expanded(
-        child: Divider(
-          height: compact ? 1 : null,
-          color: Jianghu.line(context).withValues(alpha: .55),
-        ),
-      ),
-    ],
-  );
+  Widget _sectionHeading(String title, IconData icon, {bool compact = false}) =>
+      Row(
+        children: [
+          Icon(icon, size: compact ? 13 : 15, color: Jianghu.gold(context)),
+          SizedBox(width: compact ? 4 : 6),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: compact ? 11 : 13,
+              color: Jianghu.gold(context),
+              fontWeight: FontWeight.w500,
+              letterSpacing: .3,
+            ),
+          ),
+          SizedBox(width: compact ? 5 : 7),
+          Expanded(
+            child: Divider(
+              height: compact ? 1 : null,
+              color: Jianghu.line(context).withValues(alpha: .55),
+            ),
+          ),
+        ],
+      );
 
   Widget _surface(Widget child, {Color? color}) => DecoratedBox(
     decoration: Jianghu.panelDecoration(context, color: color),
     child: child,
   );
 
-  Widget _rich(String text, {bool portrait = false}) {
+  Widget _rich(
+    String text, {
+    bool portrait = false,
+    BuildContext? textContext,
+  }) {
     final fontSize = portrait
-        ? ((MediaQuery.sizeOf(context).width * 17.8) / 590.0).clamp(11.0, 12.6)
+        ? ((MediaQuery.sizeOf(textContext ?? context).width * 17.8) / 590.0)
+              .clamp(11.0, 12.6)
         : 13.5;
     return GameRichText(
       text,

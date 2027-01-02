@@ -124,6 +124,45 @@ extension _WorkspaceChat on _WorkspaceState {
     );
   }
 
+  Widget _chatHistory(BuildContext context, {required bool mobile}) {
+    final source = widget.session.isAnsi
+        ? _ansiVisible(widget.session.chat, (item) => item.text)
+        : widget.session.chat;
+    final items = source
+        .where(
+          (item) =>
+              (filter == ChatCategory.all || item.category == filter) &&
+              !widget.chatFilters.categories.contains(item.category) &&
+              !widget.chatFilters.words.any((word) => item.text.contains(word)),
+        )
+        .toList();
+    if (items.isEmpty) {
+      return Center(
+        child: Text(
+          '暂无传音',
+          style: TextStyle(
+            fontSize: 12.5,
+            color: Jianghu.muted(context).withValues(alpha: .75),
+          ),
+        ),
+      );
+    }
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ListView.builder(
+        key: const ValueKey('chat-history'),
+        reverse: true,
+        shrinkWrap: true,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+        itemCount: items.length,
+        itemBuilder: (context, reverseIndex) {
+          final item = items[items.length - 1 - reverseIndex];
+          return _chatMessage(item, compact: mobile);
+        },
+      ),
+    );
+  }
+
   Widget _chatPanel({required bool mobile, StateSetter? refresh}) {
     final content = Column(
       children: [
@@ -174,55 +213,13 @@ extension _WorkspaceChat on _WorkspaceState {
           child: ColoredBox(
             color: Jianghu.well(context),
             child: InkWashBackdrop(
-              child: ListenableBuilder(
-                listenable: widget.foregroundMessages ?? widget.session,
-                builder: (context, _) {
-                  final source = widget.session.isAnsi
-                      ? _ansiVisible(widget.session.chat, (item) => item.text)
-                      : widget.session.chat;
-                  final items = source
-                      .where(
-                        (item) =>
-                            (filter == ChatCategory.all ||
-                                item.category == filter) &&
-                            !widget.chatFilters.categories.contains(
-                              item.category,
-                            ) &&
-                            !widget.chatFilters.words.any(
-                              (word) => item.text.contains(word),
-                            ),
-                      )
-                      .toList();
-                  if (items.isEmpty) {
-                    return Center(
-                      child: Text(
-                        '暂无传音',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: Jianghu.muted(context).withValues(alpha: .75),
-                        ),
-                      ),
-                    );
-                  }
-                  return Align(
-                    alignment: Alignment.topCenter,
-                    child: ListView.builder(
-                      key: const ValueKey('chat-history'),
-                      reverse: true,
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 7,
-                      ),
-                      itemCount: items.length,
-                      itemBuilder: (context, reverseIndex) {
-                        final item = items[items.length - 1 - reverseIndex];
-                        return _chatMessage(item, compact: mobile);
-                      },
-                    ),
-                  );
-                },
-              ),
+              child: mobile || widget.foregroundMessages == null
+                  ? ListenableBuilder(
+                      listenable: widget.session.workspaceChanges,
+                      builder: (context, _) =>
+                          _chatHistory(context, mobile: mobile),
+                    )
+                  : _chatHistory(context, mobile: mobile),
             ),
           ),
         ),
