@@ -132,10 +132,19 @@ class SessionAutomation extends ChangeNotifier {
   String _javaScriptInput = '';
   int _javaScriptInputRevision = 0;
   static int _javaScriptInputSerial = 0;
+  Timer? _javaScriptNotifyTimer;
   VoidCallback? _onScriptStep;
   ValueChanged<String>? _finishScriptTask;
   void _scriptChanged() => notifyListeners();
-  void _notifyJavaScript() => notifyListeners();
+  void _notifyJavaScript() {
+    if (_javaScriptNotifyTimer != null) return;
+    _javaScriptNotifyTimer = Timer(const Duration(milliseconds: 16), () {
+      _javaScriptNotifyTimer = null;
+      if (!hasListeners) return;
+      notifyListeners();
+    });
+  }
+
   String? _scriptTitle;
   List<String> _lastTaskLogs = const [];
   Set<String> _scriptIds = const {};
@@ -821,6 +830,8 @@ class SessionAutomation extends ChangeNotifier {
   @override
   void dispose() {
     _scriptRestart?.cancel();
+    _javaScriptNotifyTimer?.cancel();
+    _javaScriptNotifyTimer = null;
     _scriptTask?.dispose();
     _scriptTask = null;
     cancelCommands();
