@@ -469,24 +469,23 @@ class CharacterFolioController extends ChangeNotifier {
     }
     _syncDefaults();
     final normalized = normalizeAdapterCommand(command);
-    final family = session.matchAnsiAdapter(command)?.rule.family;
-    final template = switch (normalized) {
-      'hp' => FolioTabTemplate.vitals,
-      'score' => FolioTabTemplate.profile,
-      'score1' => FolioTabTemplate.attributes,
-      _ => switch (family) {
-        'equipment' => FolioTabTemplate.equipment,
-        'status' => FolioTabTemplate.vitals,
-        'character' || 'score' => FolioTabTemplate.profile,
-        _ => null,
-      },
-    };
     final exact = visibleTabs.where(
       (tab) => normalizeAdapterCommand(tab.command) == normalized,
     );
+    final exactTab = exact.firstOrNull;
+    final family = session.matchAnsiAdapter(command)?.rule.family;
+    final template = exactTab?.template ??
+        switch (family) {
+          'equipment' => FolioTabTemplate.equipment,
+          'status' => FolioTabTemplate.vitals,
+          'character' || 'score' => FolioTabTemplate.profile,
+          _ => null,
+        };
     final target =
-        exact.where((tab) => tab.template == template).firstOrNull ??
-        exact.firstOrNull ??
+        exact
+            .where((tab) => template == null || tab.template == template)
+            .firstOrNull ??
+        exactTab ??
         visibleTabs.where((tab) => tab.template == template).firstOrNull ??
         visibleTabs
             .where((tab) => tab.template == FolioTabTemplate.raw)

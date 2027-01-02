@@ -26,6 +26,27 @@ Future<List<Map<String, dynamic>>> _readAdapterAssets(
 extension GameSessionAnsiRules on GameSession {
   String ansiInventoryCommand() => ansiCommand('inventory') ?? 'inventory';
 
+  /// 判断当前面板是否来自本人的属性查询，不识别具体游戏命令。
+  bool isOwnCharacterQuery(String? order) {
+    final command = order?.trim() ?? '';
+    if (isAnsi) {
+      return command.isNotEmpty &&
+          ansiPanelType(command) == AnsiPanelType.character &&
+          ansiActorTarget(command) == null;
+    }
+    final active = panel;
+    if (active?.kind == EventKind.status) return true;
+    final events = <GameEvent>[
+      if (active != null) active,
+      ...panelOutput,
+    ];
+    return events.any(
+      (event) =>
+          event.presentation?.kind == 'character' ||
+          event.presentation?.kind == 'status',
+    );
+  }
+
   bool ansiStatusCommand(String order) {
     final family = matchAnsiAdapter(order)?.rule.family;
     if (family == 'status' || family == 'character') {

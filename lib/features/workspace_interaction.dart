@@ -69,7 +69,7 @@ extension _WorkspaceInteraction on _WorkspaceState {
     final titles = titleCategories != null;
     final origin = session.panelCommand ?? '';
     final inspecting = RegExp(r'^look\s+(.+)$').firstMatch(origin);
-    final selfProfile = const {'hp', 'score'}.contains(origin);
+    final selfProfile = session.isOwnCharacterQuery(origin);
     final target = inspecting?.group(1)?.trim() ?? '';
     final targetIsPlayer = target.startsWith('/clone/user/');
     final npc = inspecting != null && !targetIsPlayer;
@@ -349,9 +349,21 @@ extension _WorkspaceInteraction on _WorkspaceState {
                   ),
             onOpenFolio: ownCharacter
                 ? () {
-                    final cmd = statusOnly ? 'hp' : 'score';
                     widget.session.dismissPanel();
-                    characterFolio.openFromPanel(command: cmd, rawText: copy);
+                    final template = statusOnly
+                        ? FolioTabTemplate.vitals
+                        : FolioTabTemplate.profile;
+                    final tab = characterFolio.visibleTabs
+                        .where((item) => item.template == template)
+                        .firstOrNull;
+                    if (tab == null) {
+                      characterFolio.open(refresh: false);
+                    } else {
+                      characterFolio.openFromPanel(
+                        command: tab.command,
+                        rawText: copy,
+                      );
+                    }
                   }
                 : null,
           ),
