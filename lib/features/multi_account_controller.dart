@@ -1,5 +1,5 @@
 // [INPUT]: ClientSessions、单会话快照缓存、区服档案与多账号偏好。
-// [OUTPUT]: 会话与名册分层通知、顺序快照、告警统计、群令与编队调度。
+// [OUTPUT]: 按角色、标签和名册分层通知，提供告警统计、群令与编队调度。
 // [POS]: 桌面与手机共享的多账号协调器，按会话合并脏数据。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -147,7 +147,11 @@ class MultiAccountController extends ChangeNotifier {
   final _overview = _AccountSignal();
   ChangeNotifier get structure => _structure;
   Listenable get overview => _overview;
-  Listenable? changesFor(GameSession session) => _accounts[session];
+  Listenable? changesFor(GameSession session, {bool tabOnly = false}) {
+    final account = _accounts[session];
+    return tabOnly ? account?.tabChanges : account;
+  }
+
   bool hasSession(GameSession session) => _accounts.containsKey(session);
 
   late GameSession _lastSelected;

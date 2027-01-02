@@ -1,5 +1,5 @@
 // [INPUT]: 当前会话、ANSI 档案短签、已保存的端点角色和显式选择。
-// [OUTPUT]: 古风名册化「角色会话」弹窗，支持切换/关闭会话、添加账号、单卡直连及勾选多开。
+// [OUTPUT]: 角色会话与已存名册按行构建，支持切换、关闭、添加、直连和多选。
 // [POS]: 共用入境与机枢入口；只有选中档案后才读取安全存储。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -108,85 +108,109 @@ Future<List<String>?> chooseAccountSessions(
                     Divider(height: 1, color: Jianghu.line(context)),
                     const SizedBox(height: 10),
                     Flexible(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _sectionHeader(
-                              context,
-                              '当前存续会话',
-                              trailing: '点击即刻切换',
-                              accent: accent,
-                            ),
-                            const SizedBox(height: 6),
-                            LayoutBuilder(
-                              builder: (context, box) {
-                                final cols =
-                                    box.maxWidth >= 420 &&
-                                        sessions.all.length > 1
-                                    ? 2
-                                    : 1;
-                                const gap = 8.0;
-                                final width =
-                                    (box.maxWidth - gap * (cols - 1)) / cols;
-                                return Wrap(
-                                  spacing: gap,
-                                  runSpacing: gap,
-                                  children: [
-                                    for (final (index, s)
-                                        in sessions.all.indexed)
-                                      SizedBox(
-                                        width: width,
-                                        child: _activeSessionCard(
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          final active = sessions.all;
+                          final columns =
+                              box.maxWidth >= 420 && active.length > 1 ? 2 : 1;
+                          const gap = 8.0;
+                          final width =
+                              (box.maxWidth - gap * (columns - 1)) / columns;
+                          return CustomScrollView(
+                            shrinkWrap: true,
+                            slivers: [
+                              SliverToBoxAdapter(
+                                child: _sectionHeader(
+                                  context,
+                                  '当前存续会话',
+                                  trailing: '点击即刻切换',
+                                  accent: accent,
+                                ),
+                              ),
+                              SliverList.builder(
+                                itemCount: (active.length / columns).ceil(),
+                                itemBuilder: (context, row) {
+                                  final first = row * columns;
+                                  return Padding(
+                                    padding: EdgeInsets.only(
+                                      top: row == 0 ? 6 : gap,
+                                    ),
+                                    child: Row(
+                                      spacing: gap,
+                                      children: [
+                                        for (
+                                          int i = first;
+                                          i < first + columns &&
+                                              i < active.length;
+                                          i++
+                                        )
+                                          SizedBox(
+                                            width: width,
+                                            child: _activeSessionCard(
+                                              context,
+                                              sessions: sessions,
+                                              session: active[i],
+                                              index: i,
+                                              accent: accent,
+                                              cinnabar: cinnabar,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                              if (saved.isNotEmpty) ...[
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: 12,
+                                      bottom: 6,
+                                    ),
+                                    child: _sectionHeader(
+                                      context,
+                                      '已存角色名册 · 勾选可批量多开',
+                                      trailing: selected.isEmpty
+                                          ? '共 ${saved.length} 席'
+                                          : '已选 ${selected.length} 席',
+                                      trailingColor: selected.isNotEmpty
+                                          ? accent
+                                          : null,
+                                      accent: accent,
+                                    ),
+                                  ),
+                                ),
+                                SliverList.builder(
+                                  itemCount: saved.length,
+                                  itemBuilder: (context, index) {
+                                    final profile = saved[index];
+                                    return Padding(
+                                      padding: const EdgeInsets.only(bottom: 6),
+                                      child: _savedProfileRow(
+                                        context,
+                                        profile: profile,
+                                        checked: selected.contains(profile.key),
+                                        accent: accent,
+                                        dark: dark,
+                                        onToggle: (yes) => update(() {
+                                          if (yes) {
+                                            selected.add(profile.key);
+                                          } else {
+                                            selected.remove(profile.key);
+                                          }
+                                        }),
+                                        onDirectConnect: () => Navigator.pop(
                                           context,
-                                          sessions: sessions,
-                                          session: s,
-                                          index: index,
-                                          accent: accent,
-                                          cinnabar: cinnabar,
+                                          [profile.key],
                                         ),
                                       ),
-                                  ],
-                                );
-                              },
-                            ),
-                            if (saved.isNotEmpty) ...[
-                              const SizedBox(height: 12),
-                              _sectionHeader(
-                                context,
-                                '已存角色名册 · 勾选可批量多开',
-                                trailing: selected.isEmpty
-                                    ? '共 ${saved.length} 席'
-                                    : '已选 ${selected.length} 席',
-                                trailingColor: selected.isNotEmpty
-                                    ? accent
-                                    : null,
-                                accent: accent,
-                              ),
-                              const SizedBox(height: 6),
-                              for (final p in saved) ...[
-                                _savedProfileRow(
-                                  context,
-                                  profile: p,
-                                  checked: selected.contains(p.key),
-                                  accent: accent,
-                                  dark: dark,
-                                  onToggle: (yes) => update(() {
-                                    if (yes) {
-                                      selected.add(p.key);
-                                    } else {
-                                      selected.remove(p.key);
-                                    }
-                                  }),
-                                  onDirectConnect: () =>
-                                      Navigator.pop(context, [p.key]),
+                                    );
+                                  },
                                 ),
-                                const SizedBox(height: 6),
                               ],
                             ],
-                          ],
-                        ),
+                          );
+                        },
                       ),
                     ),
                     const SizedBox(height: 10),

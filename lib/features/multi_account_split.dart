@@ -983,8 +983,6 @@ class _DockedBroadcastBarState extends State<_DockedBroadcastBar> {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final gold = Jianghu.gold(context);
     final cinnabar = Jianghu.cinnabar(context);
-    final visible = _visibleTargets(ctrl);
-
     for (final s in ctrl.sessions.all) {
       if (_known.add(s)) _selected.add(s);
     }
@@ -1021,6 +1019,7 @@ class _DockedBroadcastBarState extends State<_DockedBroadcastBar> {
       );
     }
 
+    final visible = _visibleTargets(ctrl);
     return Container(
       key: const ValueKey('multi-account-broadcast-bar'),
       height: 42,
@@ -1067,32 +1066,31 @@ class _DockedBroadcastBarState extends State<_DockedBroadcastBar> {
           ),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
-            child: SingleChildScrollView(
+            child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              child: Row(
-                spacing: 4,
-                children: [
-                  for (var i = 0; i < visible.length; i++)
-                    FilterChip(
-                      key: ValueKey('broadcast-target-$i'),
-                      selected: _selected.contains(visible[i].session),
-                      label: Text(
-                        visible[i].displayName,
-                        style: const TextStyle(fontSize: 11),
-                      ),
-                      visualDensity: VisualDensity.compact,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      onSelected: (v) {
-                        setState(() {
-                          if (v) {
-                            _selected.add(visible[i].session);
-                          } else {
-                            _selected.remove(visible[i].session);
-                          }
-                        });
-                      },
-                    ),
-                ],
+              shrinkWrap: true,
+              itemCount: visible.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 4),
+              itemBuilder: (context, i) => Center(
+                child: FilterChip(
+                  key: ValueKey('broadcast-target-$i'),
+                  selected: _selected.contains(visible[i].session),
+                  label: Text(
+                    visible[i].displayName,
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onSelected: (v) {
+                    setState(() {
+                      if (v) {
+                        _selected.add(visible[i].session);
+                      } else {
+                        _selected.remove(visible[i].session);
+                      }
+                    });
+                  },
+                ),
               ),
             ),
           ),

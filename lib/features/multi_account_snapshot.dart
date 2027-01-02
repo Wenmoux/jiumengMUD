@@ -1,5 +1,5 @@
 // [INPUT]: GameSession、自动化实例、选中状态、区服名与多账号偏好。
-// [OUTPUT]: 单会话快照缓存、未读计数、战斗到期与会话级变更通知。
+// [OUTPUT]: 角色快照、未读计数、战斗到期及标签与详情分路通知。
 // [POS]: MultiAccountController 的私有会话状态，随账号移除释放监听与计时器。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -17,6 +17,8 @@ class _AccountState extends _AccountSignal {
   }
 
   final GameSession session;
+  final tabChanges = _AccountSignal();
+  bool _tabChanged = false;
   final VoidCallback onChanged;
   SessionAutomation? _automation;
   bool _running = false;
@@ -203,6 +205,17 @@ class _AccountState extends _AccountSignal {
       playerAvatar: playerAvatar,
       pinned: pinned,
     );
+    final previous = snapshot;
+    if (previous != null) {
+      _tabChanged =
+          _tabChanged ||
+          previous.selected != next.selected ||
+          previous.isAlert != next.isAlert ||
+          previous.tone != next.tone ||
+          previous.displayName != next.displayName ||
+          previous.realmName != next.realmName ||
+          previous.unreadChat != next.unreadChat;
+    }
     _inputs = inputs;
     snapshot = next;
     return next;
@@ -260,7 +273,17 @@ class _AccountState extends _AccountSignal {
   }
 
   @override
+  void emit() {
+    if (_tabChanged) {
+      _tabChanged = false;
+      tabChanges.emit();
+    }
+    super.emit();
+  }
+
+  @override
   void dispose() {
+    tabChanges.dispose();
     session.logChanges.removeListener(_onSessionChanged);
     _automation?.removeListener(_onAutomationChanged);
     _combatExpiry?.cancel();
