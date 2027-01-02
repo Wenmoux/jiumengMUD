@@ -32,15 +32,21 @@ class _AccountWorkspaceState extends State<AccountWorkspace> {
   final _messages = ValueNotifier<int>(0);
   Widget? _view;
 
-  void _forwardMessages() => _messages.value++;
-  void _listen(bool visible) {
-    if (visible) {
-      widget.session.workspaceChanges.addListener(_refresh);
-      widget.session.logChanges.addListener(_forwardMessages);
+  bool _framePending = true;
+  bool _messagesPending = false;
+
+  void _onMessages() {
+    if (widget.visible) {
+      _messages.value++;
     } else {
-      widget.session.workspaceChanges.removeListener(_refresh);
-      widget.session.logChanges.removeListener(_forwardMessages);
+      _messagesPending = true;
     }
+  }
+
+  void _onScene() {
+    if (_framePending) return;
+    _framePending = true;
+    if (widget.visible) setState(() {});
   }
 
   @override
@@ -48,22 +54,24 @@ class _AccountWorkspaceState extends State<AccountWorkspace> {
     super.initState();
     _tracker = ChronicleTracker(session: widget.session, ledger: widget.ledger);
     unawaited(_tracker.load());
-    if (widget.visible) _listen(true);
+    widget.session.workspaceChanges.addListener(_onScene);
+    widget.session.logChanges.addListener(_onMessages);
   }
 
   @override
   void didUpdateWidget(AccountWorkspace oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.visible == oldWidget.visible) return;
-    _listen(widget.visible);
-    if (widget.visible) _forwardMessages();
+    if (widget.builder != oldWidget.builder) _framePending = true;
+    if (widget.visible && _messagesPending) {
+      _messagesPending = false;
+      _messages.value++;
+    }
   }
-
-  void _refresh() => setState(() {});
 
   @override
   void dispose() {
-    if (widget.visible) _listen(false);
+    widget.session.workspaceChanges.removeListener(_onScene);
+    widget.session.logChanges.removeListener(_onMessages);
     _messages.dispose();
     _tracker.dispose();
     super.dispose();
@@ -71,7 +79,8 @@ class _AccountWorkspaceState extends State<AccountWorkspace> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.visible) {
+    if (widget.visible && _framePending) {
+      _framePending = false;
       _view = widget.builder(widget.session, _tracker, _messages);
     }
     final view = _view;

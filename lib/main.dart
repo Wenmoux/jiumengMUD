@@ -522,100 +522,100 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
               builder: (context, box) {
                 final desktopMode =
                     !portrait && box.maxWidth >= 900 && box.maxHeight >= 480;
+                Widget buildWorkspace(
+                  GameSession s,
+                  ChronicleTracker tracker,
+                  Listenable messages,
+                ) => Workspace(
+                  chronicle: tracker,
+                  foregroundMessages: messages,
+                  key: ObjectKey(s),
+                  openAccounts: () => _openAccounts(context),
+                  androidBackground: background,
+                  session: s,
+                  toggleTheme: _toggleTheme,
+                  portraitLayout: portrait,
+                  terminalMode: terminalMode,
+                  setTerminalMode: (value) {
+                    setState(() => terminalMode = value);
+                    ClientPreferences.instance.save(terminalMode: value);
+                  },
+                  remoteRunning: remoteAccess.running,
+                  remoteUrl: remoteAccess.url,
+                  tunnelUrl: remoteAccess.tunnelUrl,
+                  tunnelStarting: _tunnelStarting,
+                  toggleTunnel: () => unawaited(_toggleTunnel()),
+                  toggleRemote: () => unawaited(_toggleRemoteAccess()),
+                  autoReconnect: autoReconnect,
+                  playerAvatar: playerAvatar,
+                  readingFont: readingFont,
+                  fontScale: fontScale,
+                  wallpaper: wallpaper,
+                  chatPreviewHeight: chatPreviewHeight,
+                  chatFilters: chatFilters,
+                  updateAppearance:
+                      ({
+                        String? avatar,
+                        String? font,
+                        double? scale,
+                        String? background,
+                        double? previewHeight,
+                      }) {
+                        setState(() {
+                          if (avatar != null) {
+                            playerAvatar = avatar;
+                            multiAccount.setPlayerAvatar(avatar);
+                          }
+                          if (font != null) readingFont = font;
+                          if (scale != null) fontScale = scale;
+                          if (background != null) wallpaper = background;
+                          if (previewHeight != null) {
+                            chatPreviewHeight = previewHeight;
+                          }
+                        });
+                        ClientPreferences.instance.save(
+                          playerAvatar: avatar,
+                          readingFont: font,
+                          fontScale: scale,
+                          wallpaper: background,
+                          chatPreviewHeight: previewHeight,
+                        );
+                      },
+                  updateChatFilters: (categories, words) {
+                    final next = (categories: categories, words: words);
+                    setState(() => chatFilters = next);
+                    ClientPreferences.instance.save(
+                      blockedChatCategories: categories,
+                      blockedChatWords: words,
+                    );
+                  },
+                  setAutoReconnect: (value) {
+                    setState(() => autoReconnect = value);
+                    for (final item in sessions.all) {
+                      item.setAutoReconnect(value);
+                    }
+                    ClientPreferences.instance.save(autoReconnect: value);
+                  },
+                  debugTrace: debugTrace,
+                  setDebugTrace: (value) {
+                    setState(() => debugTrace = value);
+                    for (final item in sessions.all) {
+                      item.setDebugTrace(value);
+                    }
+                    ClientPreferences.instance.save(debugTrace: value);
+                  },
+                  setPortraitLayout: _setPortrait,
+                  leave: () => multiAccount.leaveSession(s),
+                  visualPreferences: visualPreferences,
+                  updateVisualPreferences: _updateVisual,
+                  multiAccount: multiAccount,
+                  hideDesktopTopBar: desktopMode,
+                );
+
                 return ListenableBuilder(
                   listenable: multiAccount.structure,
                   builder: (context, _) {
                     final entered = multiAccount.enteredSessions;
-                    Widget buildWorkspace(
-                      GameSession s,
-                      ChronicleTracker tracker,
-                      Listenable messages,
-                    ) => Workspace(
-                      chronicle: tracker,
-                      foregroundMessages: messages,
-                      key: ObjectKey(s),
-                      openAccounts: () => _openAccounts(context),
-                      androidBackground: background,
-                      session: s,
-                      toggleTheme: _toggleTheme,
-                      portraitLayout: portrait,
-                      terminalMode: terminalMode,
-                      setTerminalMode: (value) {
-                        setState(() => terminalMode = value);
-                        ClientPreferences.instance.save(terminalMode: value);
-                      },
-                      remoteRunning: remoteAccess.running,
-                      remoteUrl: remoteAccess.url,
-                      tunnelUrl: remoteAccess.tunnelUrl,
-                      tunnelStarting: _tunnelStarting,
-                      toggleTunnel: () => unawaited(_toggleTunnel()),
-                      toggleRemote: () => unawaited(_toggleRemoteAccess()),
-                      autoReconnect: autoReconnect,
-                      playerAvatar: playerAvatar,
-                      readingFont: readingFont,
-                      fontScale: fontScale,
-                      wallpaper: wallpaper,
-                      chatPreviewHeight: chatPreviewHeight,
-                      chatFilters: chatFilters,
-                      updateAppearance:
-                          ({
-                            String? avatar,
-                            String? font,
-                            double? scale,
-                            String? background,
-                            double? previewHeight,
-                          }) {
-                            setState(() {
-                              if (avatar != null) {
-                                playerAvatar = avatar;
-                                multiAccount.setPlayerAvatar(avatar);
-                              }
-                              if (font != null) readingFont = font;
-                              if (scale != null) fontScale = scale;
-                              if (background != null) wallpaper = background;
-                              if (previewHeight != null) {
-                                chatPreviewHeight = previewHeight;
-                              }
-                            });
-                            ClientPreferences.instance.save(
-                              playerAvatar: avatar,
-                              readingFont: font,
-                              fontScale: scale,
-                              wallpaper: background,
-                              chatPreviewHeight: previewHeight,
-                            );
-                          },
-                      updateChatFilters: (categories, words) {
-                        final next = (categories: categories, words: words);
-                        setState(() => chatFilters = next);
-                        ClientPreferences.instance.save(
-                          blockedChatCategories: categories,
-                          blockedChatWords: words,
-                        );
-                      },
-                      setAutoReconnect: (value) {
-                        setState(() => autoReconnect = value);
-                        for (final item in sessions.all) {
-                          item.setAutoReconnect(value);
-                        }
-                        ClientPreferences.instance.save(autoReconnect: value);
-                      },
-                      debugTrace: debugTrace,
-                      setDebugTrace: (value) {
-                        setState(() => debugTrace = value);
-                        for (final item in sessions.all) {
-                          item.setDebugTrace(value);
-                        }
-                        ClientPreferences.instance.save(debugTrace: value);
-                      },
-                      setPortraitLayout: _setPortrait,
-                      leave: () => multiAccount.leaveSession(s),
-                      visualPreferences: visualPreferences,
-                      updateVisualPreferences: _updateVisual,
-                      multiAccount: multiAccount,
-                      hideDesktopTopBar: desktopMode,
-                    );
-
                     final workspacesStack = Stack(
                       fit: StackFit.expand,
                       children: [

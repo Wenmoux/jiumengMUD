@@ -465,7 +465,6 @@ class _WorkspaceState extends State<Workspace> {
   @override
   void initState() {
     super.initState();
-    _claimWindow();
     ClientPreferences.instance
         .loadCustomShortcuts(scope: widget.session.ansiShortcutScope())
         .then((value) {
@@ -527,7 +526,6 @@ class _WorkspaceState extends State<Workspace> {
   @override
   void didUpdateWidget(covariant Workspace oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _claimWindow();
     if (widget.terminalMode != oldWidget.terminalMode ||
         widget.session != oldWidget.session) {
       _terminalSideVisible = false;
@@ -779,104 +777,112 @@ class _WorkspaceState extends State<Workspace> {
       final hasPanel =
           session.panel != null || localPanel != null || subPanel != null;
       if (!hasPanel) panelExpanded = false;
-      if (widget.multiAccount case final ma?
-          when identical(session, ma.sessions.selected)) {
-        final overlayActive = settingsOpen || miniMode;
-        if (ma.workspaceOverlayActive != overlayActive) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && identical(widget.session, ma.sessions.selected)) {
-              ma.setWorkspaceOverlayActive(overlayActive);
-            }
-          });
-        }
-      }
       return Scaffold(
         resizeToAvoidBottomInset: true,
         body: SafeArea(
           child: ListenableBuilder(
             listenable: characterFolio,
-            builder: (context, _) => PopScope(
-              canPop: !hasPanel && !settingsOpen && !characterFolio.isOpen,
-              onPopInvokedWithResult: (didPop, _) {
-                if (didPop) return;
-                if (characterFolio.isOpen) {
-                  characterFolio.close();
-                } else if (settingsOpen) {
-                  _closeSettings();
-                } else if (subPanel != null) {
-                  _closeSub();
-                } else if (localPanel != null) {
-                  _closeLocal();
-                } else if (session.panel != null) {
-                  session.dismissPanel();
+            builder: (context, child) {
+              final visible = Visibility.of(context);
+              if (visible) {
+                _claimWindow();
+                if (widget.multiAccount case final ma?
+                    when identical(session, ma.sessions.selected)) {
+                  final overlayActive = settingsOpen || miniMode;
+                  if (ma.workspaceOverlayActive != overlayActive) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (mounted &&
+                          identical(widget.session, ma.sessions.selected)) {
+                        ma.setWorkspaceOverlayActive(overlayActive);
+                      }
+                    });
+                  }
                 }
-              },
-              child: Focus(
-                onKeyEvent: (_, event) => _customShortcutKey(event),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Positioned.fill(
-                      child: _wallpaper(
-                        Center(
-                          child: Column(
-                            children: [
-                              if (!narrow &&
-                                  !miniMode &&
-                                  !settingsOpen &&
-                                  !widget.hideDesktopTopBar)
-                                _topBar(),
-                              Expanded(
-                                child: settingsOpen
-                                    ? _settingsScreen()
-                                    : miniMode
-                                    ? _miniWindow()
-                                    : widget.terminalMode
-                                    ? _terminalLayout()
-                                    : narrow
-                                    ? _portraitLayout(
-                                        canSwitch: portraitPreview,
-                                      )
-                                    : _desktopLayout(),
-                              ),
-                            ],
-                          ),
+              }
+              return PopScope(
+                canPop:
+                    !visible ||
+                    !hasPanel && !settingsOpen && !characterFolio.isOpen,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (didPop || !visible) return;
+                  if (characterFolio.isOpen) {
+                    characterFolio.close();
+                  } else if (settingsOpen) {
+                    _closeSettings();
+                  } else if (subPanel != null) {
+                    _closeSub();
+                  } else if (localPanel != null) {
+                    _closeLocal();
+                  } else if (session.panel != null) {
+                    session.dismissPanel();
+                  }
+                },
+                child: child!,
+              );
+            },
+            child: Focus(
+              onKeyEvent: (_, event) => _customShortcutKey(event),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(
+                    child: _wallpaper(
+                      Center(
+                        child: Column(
+                          children: [
+                            if (!narrow &&
+                                !miniMode &&
+                                !settingsOpen &&
+                                !widget.hideDesktopTopBar)
+                              _topBar(),
+                            Expanded(
+                              child: settingsOpen
+                                  ? _settingsScreen()
+                                  : miniMode
+                                  ? _miniWindow()
+                                  : widget.terminalMode
+                                  ? _terminalLayout()
+                                  : narrow
+                                  ? _portraitLayout(canSwitch: portraitPreview)
+                                  : _desktopLayout(),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    if (_gpsOpen &&
-                        !settingsOpen &&
-                        !miniMode &&
-                        !widget.terminalMode)
-                      _gpsFloatingLayer(narrow: narrow),
-                    if (!settingsOpen && !miniMode && !widget.terminalMode)
-                      CharacterFolioOverlay(
-                        controller: characterFolio,
-                        playerAvatar: widget.playerAvatar,
-                        onOpenProfile: _openAvatarPickerDialog,
-                        reducedMotion: visualPreferences.reducedMotion,
-                      ),
-                    _CombatEffectOverlay(
-                      session: session,
-                      preferences: visualPreferences,
+                  ),
+                  if (_gpsOpen &&
+                      !settingsOpen &&
+                      !miniMode &&
+                      !widget.terminalMode)
+                    _gpsFloatingLayer(narrow: narrow),
+                  if (!settingsOpen && !miniMode && !widget.terminalMode)
+                    CharacterFolioOverlay(
+                      controller: characterFolio,
+                      playerAvatar: widget.playerAvatar,
+                      onOpenProfile: _openAvatarPickerDialog,
+                      reducedMotion: visualPreferences.reducedMotion,
                     ),
-                    if (!miniMode && !widget.terminalMode)
-                      ListenableBuilder(
-                        listenable: Listenable.merge([
-                          _messages,
-                          session.automation,
-                        ]),
-                        builder: (context, _) =>
-                            (session.automation.running ||
-                                session.automation.activeScriptTitle != null ||
-                                !settingsOpen &&
-                                    (session.hasEnabledLuaPlugin ||
-                                        session.hasLuaLog))
-                            ? _robotMonitorOverlay(narrow: narrow)
-                            : const SizedBox.shrink(),
-                      ),
-                  ],
-                ),
+                  _CombatEffectOverlay(
+                    session: session,
+                    preferences: visualPreferences,
+                  ),
+                  if (!miniMode && !widget.terminalMode)
+                    ListenableBuilder(
+                      listenable: Listenable.merge([
+                        _messages,
+                        session.automation,
+                      ]),
+                      builder: (context, _) =>
+                          (session.automation.running ||
+                              session.automation.activeScriptTitle != null ||
+                              !settingsOpen &&
+                                  (session.hasEnabledLuaPlugin ||
+                                      session.hasLuaLog))
+                          ? _robotMonitorOverlay(narrow: narrow)
+                          : const SizedBox.shrink(),
+                    ),
+                ],
               ),
             ),
           ),
