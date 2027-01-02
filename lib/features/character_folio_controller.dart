@@ -558,11 +558,12 @@ class CharacterFolioController extends ChangeNotifier {
       return false;
     }
     if (!CharacterFolioTab.validCommand(command)) return false;
-    if (!activeSnapshot.parsed.equipment.any(
-      (item) =>
-          item.slotKey == _selectedEquipSlotKey &&
-          item.actions.any((action) => action.command == command),
-    )) {
+    final action = activeSnapshot.parsed.equipment
+        .where((item) => item.slotKey == _selectedEquipSlotKey)
+        .expand((item) => item.actions)
+        .where((item) => item.command == command)
+        .firstOrNull;
+    if (action == null) {
       return false;
     }
     if (session.phase == SessionPhase.demo) {
@@ -580,7 +581,12 @@ class CharacterFolioController extends ChangeNotifier {
       );
       return false;
     }
-    if (trimmed.startsWith('remove ') || trimmed.startsWith('unwield ')) {
+    final route = session.matchAnsiAdapter(trimmed);
+    final refreshEquipment =
+        route?.rule.hasEffect('equipment-change') == true ||
+        route?.rule.hasEffect('inventory-operation') == true ||
+        const {'remove', 'unwield', 'unequip'}.contains(action.key);
+    if (refreshEquipment) {
       onNotice?.call('已发送卸下指令，正在同步兵甲…');
       final tab = activeTab;
       final generation = _generation;
