@@ -1,5 +1,5 @@
 // [INPUT]: 协议适配器提交的真实编号、命令声明和参数来源。
-// [OUTPUT]: 按请求绑定候选选择操作，换房保留前台已完成的操作来源链。
+// [OUTPUT]: 绑定候选操作与只读分页字段，换房保留已完成的来源链。
 // [POS]: 共享交互契约；校验单条命令模板与无参数宏，不发送指令。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -385,6 +385,25 @@ class CatalogLedger {
       _snapshots[request] = snapshot;
     }
     request._result = CatalogResult.complete;
+  }
+
+  bool attachPageFields(CatalogRequest request, CatalogSnapshot page) {
+    final original = _snapshots[request];
+    if (!current(request) ||
+        request.result != CatalogResult.complete ||
+        original == null ||
+        original.raw != page.raw ||
+        original.title != page.title ||
+        original.entries.isNotEmpty ||
+        original.operations.isNotEmpty ||
+        page.operations.isNotEmpty ||
+        page.entries.any(
+          (field) => field.id != null || field.operations.isNotEmpty,
+        )) {
+      return false;
+    }
+    _snapshots[request] = page;
+    return true;
   }
 
   CatalogSnapshot snapshot(CatalogRequest request) {

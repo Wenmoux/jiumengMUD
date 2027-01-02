@@ -668,56 +668,11 @@ extension GameSessionAnsiRules on GameSession {
       _notify();
       return true;
     }
-    if (ansiPanels.paging) {
-      final facts =
-          match.rule.spec['presentation']['localOverview'] == true &&
-              _localCommandMenu
-          ? ansiPanels.overviewFacts
-          : const <CatalogEntry>[];
-      for (final event in _bindCatalogEvents([
-        GameEvent(
-          EventKind.panel,
-          '${match.rule.title}\n${ansiPanels.source}\n本页尚未收齐，当前仅显示原文。',
-          panelPart: PanelPart.body,
-          catalog: CatalogSnapshot(
-            title: match.rule.title,
-            raw: ansiPanels.source,
-            entries: facts,
-          ),
-        ),
-        if (ansiPanels.relatedActions.isNotEmpty)
-          GameEvent(
-            EventKind.panel,
-            '',
-            panelPart: PanelPart.secondaryActions,
-            actions: ansiPanels.relatedActions,
-          ),
-      ])) {
-        _mergePanel(event);
-      }
-      _ansiRefresh.anchor = panel;
-      _notify();
+    if (ansiPanels.paging || ansiPanels.waiting) {
+      _showAnsiPartial(match);
       return true;
     }
-    if (ansiPanels.waiting) {
-      final facts =
-          match.rule.spec['presentation']['localOverview'] == true &&
-              _localCommandMenu
-          ? ansiPanels.overviewFacts
-          : const <CatalogEntry>[];
-      if (_ansiRefresh.anchor == null || facts.isNotEmpty) {
-        _mergePanel(
-          GameEvent(
-            EventKind.panel,
-            '${match.rule.title}\n${facts.isEmpty ? '正在读取完整回包…' : facts.map((e) => '${e.name}　${e.detail}').join('\n')}',
-            panelPart: PanelPart.body,
-          ),
-        );
-        _ansiRefresh.anchor = panel;
-      }
-      _notify();
-      return true;
-    }
+    _ansiRefresh.overview = null;
     final revision = ansiPanels.revision;
     if (_ansiRefresh.ruleParseRevision == revision) return true;
     _ansiRefresh.ruleParseRevision = revision;

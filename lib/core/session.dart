@@ -60,6 +60,7 @@ part 'session_ansi_movement.dart';
 part 'session_ansi_state.dart';
 part 'session_ansi_recovery.dart';
 part 'session_ansi_panels.dart';
+part 'session_ansi_overview.dart';
 part 'session_ansi_query.dart';
 part 'session_ansi_inventory.dart';
 part 'session_ansi_actor.dart';

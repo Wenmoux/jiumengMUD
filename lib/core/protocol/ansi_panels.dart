@@ -17,7 +17,6 @@ import 'ansi_commerce.dart';
 import 'ansi_skills.dart';
 import 'ansi_players.dart';
 import 'ansi_declared_actions.dart';
-import 'ansi_dongtian.dart';
 
 enum AnsiPanelType {
   text,
@@ -140,7 +139,7 @@ class AnsiPanels {
                 : order.startsWith('buy ')
                 ? '购买回执'
                 : '随身商店',
-          _ => AnsiDeclaredActions.titleOf(order) ?? '江湖互动',
+          _ => rule?.title ?? AnsiDeclaredActions.titleOf(order) ?? '江湖互动',
         };
     lines.clear();
     failure = null;
@@ -306,12 +305,8 @@ class AnsiPanels {
   bool isPager(String raw) =>
       RegExp(r'未完继续|q 离开.*前一页').hasMatch(raw.replaceAll(_sgr, ''));
 
-  List<CatalogEntry> get overviewFacts =>
-      command == 'dongtian' ? AnsiDongtian.overview(lines) : const [];
-
   List<GameEvent> snapshot({
     AnsiEnvironment? environment,
-    bool overviewOnly = false,
     List<GameAction> exits = const [],
     AnsiSkills? skills,
     Set<String> vendors = const {},
@@ -329,10 +324,6 @@ class AnsiPanels {
       ];
     }
     if (waiting) {
-      if (command == 'dongtian' && lines.isNotEmpty) {
-        final preview = AnsiDongtian.preview(title, source, lines);
-        if (preview != null) return preview;
-      }
       return [
         GameEvent(
           EventKind.panel,
@@ -342,15 +333,7 @@ class AnsiPanels {
       ];
     }
     try {
-      return _completed(
-        source,
-        environment,
-        exits,
-        skills,
-        vendors,
-        inquiries,
-        overviewOnly,
-      );
+      return _completed(source, environment, exits, skills, vendors, inquiries);
     } on FormatException catch (error) {
       failure = error.message;
       return [
@@ -370,7 +353,6 @@ class AnsiPanels {
     AnsiSkills? skills,
     Set<String> vendors,
     List<GameAction> inquiries,
-    bool overviewOnly,
   ) {
     if (confirmationPrompt case final question?) {
       return [
@@ -385,19 +367,6 @@ class AnsiPanels {
             false,
             '',
           ),
-        ),
-      ];
-    }
-    if (command != null && AnsiDeclaredActions.requiresAdapter(command!)) {
-      if (command == 'dongtian' && paging) {
-        final preview = AnsiDongtian.preview(title, source, lines);
-        if (preview != null) return preview;
-      }
-      return [
-        GameEvent(
-          EventKind.panel,
-          '$title\n$source',
-          panelPart: PanelPart.body,
         ),
       ];
     }

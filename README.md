@@ -51,6 +51,12 @@ ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最
 
 自动招式使用 `prepare` 备招，从武器门类和 `extraTypes` 选择已激发的武学，按功能表中的 `action` 取招。每轮最多 `maxMoves` 招。`intervalMs`、`pollMs`、`recheckMs`、`cooldownMs` 分别控制出招、常规巡检、恢复后复查、连续恢复到限后的等待，单位为毫秒，范围为 1000 至 60000。自定义属性查询使用 `family: status` 和 `fields` 解析器，字段捕获示例为 `^MP=([0-9]+/[0-9]+)$`。查询超时或缺少该字段时等待下轮巡检。
 
+### ANSI 分页预览
+
+从本地页签发起查询时，`presentation.localOverview` 设为 `true` 可提前显示完整行中的字段。直接使用 `fields` 解析器，或在 `sections` 规则中用 `kind: fields` 的页签指定栏目。每个栏目通过 `sectionParserRefs` 引用字段解析器，也可以引用带 `fieldParserRef` 的声明命令解析器。
+
+`factType` 指定目录中的字段分类。等待期间只显示已换行的值，重复且互相冲突的值会被撤下。翻页时单独读取当前页。完整回包通过规则校验后才生成对应的操作。示例见[仙侣的分页规则](assets/ansi-adapters/xianlv.json)。
+
 ### GMCP 主题和属性
 
 `topics` 将 `status`、`move`、`combat`、`buff`、`message` 映射到服务器主题。`aliases` 的键为服务端原字段，值为客户端字段。目标字段已存在时优先使用目标字段。状态帧用 `id` 区分本人和对手，移动帧读取 `result`、`short` 和 `dir`。以下示例使用自定义主题和气血字段。

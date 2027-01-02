@@ -1,4 +1,4 @@
-// [INPUT]: ANSI 适配包、个人频道、武学策略、目录、查询、登录和房间状态。
+// [INPUT]: ANSI 适配包、个人频道、武学、目录预览、查询、登录与房间状态。
 // [OUTPUT]: 当前及待切换适配包、通用规则、频道归属与查询状态。
 // [POS]: 与 ANSI 收包、目录、人物和面板 part 共用的生命周期状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -100,6 +100,7 @@ class _AnsiRefresh {
     refreshChannels();
   }
 
+  _AnsiOverview? overview;
   AnsiAdapterMatch? ruleMatch;
   int ruleParseRevision = -1;
   int ruleEvaluations = 0;
@@ -216,6 +217,7 @@ class _AnsiRefresh {
     } else {
       refreshChannels();
     }
+    overview = null;
     ruleMatch = null;
     ruleParseRevision = -1;
     ruleOrigins.clear();

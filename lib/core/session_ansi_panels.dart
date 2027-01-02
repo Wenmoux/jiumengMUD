@@ -1,4 +1,4 @@
-// [INPUT]: ANSI 查询、结构化快照、使命占用状态、环境变量与共享目录绑定。
+// [INPUT]: ANSI 查询、结构化快照、环境变量与共享目录绑定。
 // [OUTPUT]: 具名布局的本地信笺、查询分页、装备、物品候选和 GPS 货单。
 // [POS]: GameSession 的 ANSI 查询职责；收字节留在 session_ansi。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -46,6 +46,7 @@ extension GameSessionAnsiPanels on GameSession {
     }
     _ansiRefresh.catalogSubject = null;
     _ansiRefresh.formObjects = null;
+    _ansiRefresh.overview = null;
     _ansiRefresh.ruleMatch = null;
     _ansiRefresh.ruleParseRevision = -1;
     _ansiRefresh.catalogVersions = const {};
@@ -383,7 +384,7 @@ extension GameSessionAnsiPanels on GameSession {
     closePanel();
   }
 
-  void _publishAnsiPanel({bool linesArrived = false}) {
+  void _publishAnsiPanel() {
     if (ansiPanels.command == null) return;
     if (!ansiPanels.waiting) _ansiRefresh.recoveringQuery = false;
     if (_ansiRefresh.waitingEquipmentChange &&
@@ -415,21 +416,6 @@ extension GameSessionAnsiPanels on GameSession {
     if (_publishAnsiAdapterPanel()) return;
     // 查询以结束符提交一次；原始增量继续进入见闻与触发通道。
     if (ansiPanels.waiting && _ansiRefresh.anchor != null) {
-      if (linesArrived &&
-          _localCommandMenu &&
-          !_ansiRefresh.backgroundSkillQuery) {
-        final facts = ansiPanels.overviewFacts;
-        if (facts.isNotEmpty) {
-          final text =
-              '${ansiPanels.title}\n${facts.map((e) => '${e.name}　${e.detail}').join('\n')}';
-          if (panel?.text != text) {
-            _mergePanel(
-              GameEvent(EventKind.panel, text, panelPart: PanelPart.body),
-            );
-            _ansiRefresh.anchor = panel;
-          }
-        }
-      }
       _notify();
       return;
     }
@@ -451,7 +437,6 @@ extension GameSessionAnsiPanels on GameSession {
       (ansiPanels.failure == null ? _ansiInventoryEvents() : null) ??
           ansiPanels.snapshot(
             environment: ansiEnvironment,
-            overviewOnly: _localCommandMenu,
             exits: exits,
             skills: _ansiRefresh.skills,
             vendors: _ansiRefresh.actorFactsRevision == roomRevision

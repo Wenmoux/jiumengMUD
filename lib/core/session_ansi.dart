@@ -345,7 +345,7 @@ extension GameSessionAnsi on GameSession {
           catalogLedger.fail(request, ansiPanels.failure!);
         }
       }
-      _publishAnsiPanel(linesArrived: completed.isNotEmpty);
+      _publishAnsiPanel();
       if (!ansiPanels.waiting) _ansiRefresh.panelTimeout?.cancel();
       if (!ansiEnvironment.waiting) {
         _ansiRefresh.environmentTimeout?.cancel();

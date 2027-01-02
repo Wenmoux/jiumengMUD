@@ -1,33 +1,19 @@
-// [INPUT]: 通用 ANSI 命令声明、任务与适配包命令族标题。
+// [INPUT]: 通用 ANSI 命令声明、任务查询与完整回包。
 // [OUTPUT]: 通用目录按钮、任务事实与适配包查询分类。
 // [POS]: 通用声明入口；已迁移命令族只保留标题与原文。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import '../models.dart';
 import 'ansi_catalog.dart';
-import 'ansi_dongtian.dart';
 import 'ansi_tasks.dart';
 
 class AnsiDeclaredActions {
-  static const _titles = {'shenguo': '神国', 'sgshop': '神国商店'};
-
-  static String? titleOf(String query) =>
-      AnsiDongtian.titleOf(query) ??
-      AnsiTasks.titleOf(query.trim()) ??
-      _titles[query.trim().split(RegExp(r'\s+')).first.toLowerCase()];
-
-  static bool requiresAdapter(String query) =>
-      AnsiDongtian.titleOf(query) != null ||
-      _titles.containsKey(
-        query.trim().split(RegExp(r'\s+')).first.toLowerCase(),
-      );
+  static String? titleOf(String query) => AnsiTasks.titleOf(query.trim());
 
   static ({String body, List<GameAction> actions, CatalogSnapshot catalog})
   read(String query, String source) {
     final title = titleOf(query) ?? '江湖互动';
-    final catalog = requiresAdapter(query)
-        ? CatalogSnapshot(title: title, raw: source)
-        : AnsiTasks.titleOf(query) != null
+    final catalog = AnsiTasks.titleOf(query) != null
         ? CatalogSnapshot(
             title: title,
             raw: source,

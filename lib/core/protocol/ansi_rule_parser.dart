@@ -1,5 +1,5 @@
-// [INPUT]: 已完整归属的 ANSI 正文和预检后的 ParserSpec。
-// [OUTPUT]: 只读原文、字段、目录行、栏目及带参数的声明操作。
+// [INPUT]: ANSI 完整正文、预览已换行文本和预检后的解析器。
+// [OUTPUT]: 完整目录或仅含已确认字段的只读栏目预览。
 // [POS]: 规则解析 worker；不读取线路、不发送指令，不推断缺失数据。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -42,6 +42,74 @@ Future<AnsiRuleParseResult> parseAnsiRuleReply(
   AnsiAdapterPackage adapter,
   String parserRef,
   String raw,
+) => _parseReply(adapter.parsers, parserRef, raw);
+
+// 预览仅投影页签引用的字段，不解析操作。完整性正则留给最终回包。
+Future<Map<String, String>> parseAnsiOverview(
+  AnsiAdapterMatch match,
+  String raw,
+) async {
+  final parsers = match.package.parsers;
+  final ref = match.rule.spec['parserRef'] as String;
+  final root = parsers[ref]!;
+  final selected = <String, Map<String, dynamic>>{};
+  String? fieldRef(String? name) {
+    final spec = parsers[name];
+    if (spec == null) return null;
+    final key = spec['kind'] == 'fields'
+        ? name
+        : spec['fieldParserRef'] as String?;
+    if (key == null || parsers[key]?['kind'] != 'fields') return null;
+    selected[key] = {...parsers[key]!, '_preview': true};
+    return key;
+  }
+
+  String? entry;
+  if (root['kind'] == 'sections') {
+    final refs = <String, String>{};
+    for (final tab
+        in match.rule.spec['presentation']['tabs'] as List? ?? const []) {
+      if (tab['kind'] != 'fields') continue;
+      final source = tab['source'] as String;
+      if (!source.startsWith('sections.')) continue;
+      final section = source.substring('sections.'.length);
+      final name =
+          (root['sectionParserRefs'] as Map?)?[section] ??
+          root['itemParserRef'];
+      final field = fieldRef(name as String?);
+      if (field != null) refs[section] = field;
+    }
+    if (refs.isEmpty) return const {};
+    selected[ref] =
+        {...root, 'sectionNames': refs.keys.toList(), 'sectionParserRefs': refs}
+          ..remove('requirePattern')
+          ..remove('itemParserRef');
+    entry = ref;
+  } else {
+    entry = fieldRef(ref);
+    if (entry == null) return const {};
+    selected[entry] = {...selected[entry]!}..remove('requirePattern');
+  }
+  final parsed = await _parseReply(selected, entry, raw);
+  if (parsed.readOnly) return const {};
+  final facts = <String, String>{};
+  final conflicts = <String>{};
+  for (final section in [parsed, ...parsed.sections.values]) {
+    if (section.readOnly) continue;
+    for (final field in section.fields.entries) {
+      final previous = facts[field.key];
+      if (previous != null && previous != field.value) conflicts.add(field.key);
+      facts[field.key] = field.value;
+    }
+  }
+  facts.removeWhere((name, _) => conflicts.contains(name));
+  return facts;
+}
+
+Future<AnsiRuleParseResult> _parseReply(
+  Map<String, Map<String, dynamic>> parsers,
+  String parserRef,
+  String raw,
 ) async {
   if (raw.length > 1024 * 1024) {
     return AnsiRuleParseResult(
@@ -51,7 +119,7 @@ Future<AnsiRuleParseResult> parseAnsiRuleReply(
       failure: '回包超过 1 MiB 字符上限',
     );
   }
-  final parser = adapter.parsers[parserRef];
+  final parser = parsers[parserRef];
   if (parser == null) {
     return AnsiRuleParseResult(
       raw: raw,
@@ -67,7 +135,7 @@ Future<AnsiRuleParseResult> parseAnsiRuleReply(
       port.sendPort,
       raw,
       parserRef,
-      adapter.parsers,
+      parsers,
     ));
     final result = await port.first.timeout(ansiRuleParseBudget);
     if (result is! Map<String, dynamic>) {
@@ -364,14 +432,16 @@ Map<String, dynamic> _fields(
   Map<String, dynamic> spec,
 ) {
   final values = <String, String>{};
+  final preview = spec['_preview'] == true;
+  final conflicts = <String>{};
   final matchedLines = <int>{};
-  final starts = <int>[];
-  var cursor = 0;
-  for (final original
-      in raw.replaceAll('\r\n', '\n').replaceAll('\r', '').split('\n')) {
-    final line = AnsiRendition.text(original);
-    starts.add(cursor);
-    cursor += line.length + 1;
+  final starts = <int>[0];
+  if (!preview) {
+    var newline = plain.indexOf('\n');
+    while (newline >= 0) {
+      starts.add(newline + 1);
+      newline = plain.indexOf('\n', newline + 1);
+    }
   }
   for (final field in spec['fields'] as List) {
     final contract = field as Map;
@@ -379,6 +449,8 @@ Map<String, dynamic> _fields(
       contract['pattern'] as String,
       multiline: true,
     ).allMatches(plain);
+    // 同一正则的匹配按起点递增。游标只向前走，每个字段至多遍历一次行首。
+    var line = 0;
     for (final match in matches) {
       final value = match.group(contract['group'] as int);
       if (value == null) continue;
@@ -387,7 +459,13 @@ Map<String, dynamic> _fields(
         value,
         contract['transforms'] as List? ?? const [],
       );
+      if (conflicts.contains(name)) continue;
       if (values.containsKey(name) && values[name] != normalized) {
+        if (preview) {
+          conflicts.add(name);
+          values.remove(name);
+          continue;
+        }
         return {
           'body': raw,
           'fields': values,
@@ -396,16 +474,20 @@ Map<String, dynamic> _fields(
         };
       }
       values[name] = normalized;
-      for (var i = 0; i < starts.length; i++) {
-        if (starts[i] < match.end &&
-            (i + 1 == starts.length || starts[i + 1] > match.start))
-          matchedLines.add(i);
+      if (preview) continue;
+      while (line + 1 < starts.length && starts[line + 1] <= match.start) {
+        line++;
+      }
+      for (var i = line; i < starts.length && starts[i] < match.end; i++) {
+        matchedLines.add(i);
       }
     }
   }
-  if (values.isEmpty)
+  if (preview) return {'body': '', 'fields': values};
+  if (values.isEmpty) {
     return {'body': raw, 'readOnly': true, 'failure': '没有匹配的字段，已保留原文'};
-  final rows = raw.replaceAll('\r\n', '\n').split('\n');
+  }
+  final rows = raw.replaceAll('\r\n', '\n').replaceAll('\r', '').split('\n');
   return {
     'body': [
       for (var i = 0; i < rows.length; i++)
