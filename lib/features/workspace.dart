@@ -51,6 +51,7 @@ import '../preferences/multi_account_preferences.dart';
 import '../preferences/preferences.dart';
 import '../preferences/visual_preferences.dart';
 import 'character_folio_controller.dart';
+import 'character_folio_models.dart';
 import 'character_folio_panel.dart';
 import 'chronicle_tracker.dart';
 import 'combat_effects.dart';
