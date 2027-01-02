@@ -23,6 +23,7 @@ class AnsiAmpInventory {
   bool waiting = false;
   List<String> weaponTypes = const [];
   AnsiEquipmentActions? equipmentActions;
+  AnsiEquipmentRules? equipmentRules;
   AnsiEquipment? snapshot;
 
   void begin() {
@@ -130,7 +131,11 @@ class AnsiAmpInventory {
         if (_type.hasMatch(type)) types.add(type);
       }
       weaponTypes = List.unmodifiable(types);
-      snapshot = AnsiEquipment.read(data, equipmentActions: equipmentActions);
+      snapshot = AnsiEquipment.read(
+        data,
+        equipmentActions: equipmentActions,
+        equipmentRules: equipmentRules,
+      );
       _chunks.clear();
       waiting = false;
       return;

@@ -5,7 +5,6 @@
 
 import '../models.dart';
 import '../ansi_adapter_rules.dart';
-import 'ansi_item_properties.dart';
 
 class AnsiEquipment {
   AnsiEquipment._(this.items, this.summary, this.catalog);
@@ -13,67 +12,6 @@ class AnsiEquipment {
   final String summary;
   final CatalogSnapshot catalog;
   static final _id = RegExp(r'^[A-Za-z][A-Za-z0-9_ /.-]{0,159}$');
-  static const _categories = {
-    'yihuo': '异火',
-    'faxiang': '法相',
-    'soulring': '魂环',
-    'fabao': '法宝',
-    'rune': '符文',
-    'charm': '神符',
-    'money': '金钱',
-    'drug': '丹药',
-    'gem': '宝石',
-    'weapon': '武器',
-    'armor': '护甲',
-    'other': '其他',
-  };
-  static const _slots = {
-    'weapon': '主手',
-    'secondary_weapon': '副手',
-    'faxiang': '法相',
-    'yihuo': '异火',
-    'armor_head': '头部',
-    'armor_neck': '颈部',
-    'armor_cloth': '衣衫',
-    'armor_armor': '护甲',
-    'armor_surcoat': '披风',
-    'armor_amulet': '项链',
-    'armor_wrists': '护腕',
-    'armor_hands': '手部',
-    'armor_finger': '戒指',
-    'armor_boots': '足部',
-    'armor_mask': '面部',
-    'armor_shoulder': '肩部',
-    'armor_bangle': '手镯',
-    'armor_shield': '盾牌',
-    'armor_waist': '腰部',
-    'armor_xzhang': '勋章',
-    'armor_star': '星标',
-    'armor_dangler': '坠饰',
-    'armor_fobao': '法宝',
-    'armor_soul': '魂环',
-    'armor_fan': '扇子',
-  };
-  static const _facts = {
-    'weapon_type_name': '武器类型',
-    'armor_type_name': '装备部位',
-    'forge_star': '锻造星级',
-    'suit': '套装',
-    'suit_count': '套装件数',
-    'yihuo_level': '异火等级',
-    'yihuo_grade': '异火品阶',
-    'yihuo_slot': '异火槽位',
-    'faxiang_name': '法相',
-    'faxiang_level': '法相等级',
-    'fabao_name': '法宝',
-    'fabao_level': '法宝等级',
-    'soulring_level': '魂环等级',
-    'rune_type': '符文类型',
-    'gem_level': '宝石等级',
-    'money_amount': '金额',
-    'level': '等级',
-    'grade': '品阶',
-  };
   static bool flag(Object? value) =>
       value == true || value == 1 || value == '1';
   static String scalar(Object? value, [int limit = 2048]) {
@@ -85,7 +23,9 @@ class AnsiEquipment {
   static AnsiEquipment? read(
     Map data, {
     AnsiEquipmentActions? equipmentActions,
+    AnsiEquipmentRules? equipmentRules,
   }) {
+    final rules = equipmentRules ?? AnsiEquipmentRules.empty;
     if (data['bag'] is! List || data['equipped'] is! Map) return null;
     final bag = data['bag'] as List, worn = data['equipped'] as Map;
     if (bag.length > 512 || worn.length > 64) return null;
@@ -119,33 +59,23 @@ class AnsiEquipment {
           flag(item['equipped']) ||
           const ['wielded', 'worn', 'equipped'].contains(item['equipped']);
       final type = scalar(item['category'], 40);
-      final slotCategory = switch (row.slot) {
-        'weapon' || 'secondary_weapon' => '武器',
-        'faxiang' => '法相',
-        'yihuo' => '异火',
-        'armor_fobao' => '法宝',
-        'armor_soul' => '魂环',
-        final slot when slot.startsWith('armor_') => '护甲',
-        _ => '其他',
-      };
+      final slotCategory = rules.slotCategories[row.slot] ?? '其他';
       final category =
-          _categories[type] ??
+          rules.categories[type] ??
           (type.isNotEmpty
               ? type
-              : _categories.entries
+              : rules.flags.entries
                         .where(
                           (e) =>
-                              flag(item['is_${e.key}']) ||
-                              e.key == 'fabao' &&
-                                  flag(item['is_traditional_fabao']),
+                              e.value.any((flagName) => flag(item[flagName])),
                         )
-                        .firstOrNull
-                        ?.value ??
+                        .map((e) => rules.categories[e.key] ?? e.key)
+                        .firstOrNull ??
                     slotCategory);
       final desc = <String>[
         if (equipped) '装备状态：${item['equipped'] == 'wielded' ? '已持握' : '已装备'}',
-        if (row.slot.isNotEmpty) '装备位置：${_slots[row.slot] ?? row.slot}',
-        for (final fact in _facts.entries)
+        if (row.slot.isNotEmpty) '装备位置：${rules.slots[row.slot] ?? row.slot}',
+        for (final fact in rules.facts.entries)
           if (scalar(item[fact.key]).isNotEmpty)
             '${fact.value}：${scalar(item[fact.key])}',
         if (item['faxiang_integrated'] != null)
@@ -159,7 +89,7 @@ class AnsiEquipment {
           final value = scalar(property.value);
           if (value.isNotEmpty) {
             desc.add(
-              '${ansiItemPropertyLabels[property.key] ?? scalar(property.key, 100)}：$value',
+              '${rules.propertyLabels[property.key] ?? scalar(property.key, 100)}：$value',
             );
           }
         }
@@ -183,7 +113,7 @@ class AnsiEquipment {
           .replaceAll('{id}', id)
           .replaceAll('{slot}', '${slot ?? row.slot}');
       if (_id.hasMatch(id) && counts[id.toLowerCase()] == 1) {
-        if (flag(item['is_yihuo']) || category == '异火') {
+        if (_hasFlag(item, rules, 'yihuo') || category == '异火') {
           final slot = int.tryParse('${item['yihuo_slot']}');
           if (!equipped || slot != null && slot > 0 && slot <= 32) {
             final command = equipmentActions?.command(
@@ -198,7 +128,7 @@ class AnsiEquipment {
               );
             }
           }
-        } else if (flag(item['is_soulring']) || category == '魂环') {
+        } else if (_hasFlag(item, rules, 'soulring') || category == '魂环') {
           final command = equipmentActions?.command(
             'soulring',
             equipped ? 'unequip' : 'equip',
@@ -211,15 +141,15 @@ class AnsiEquipment {
             );
           }
         } else if (equipped ||
-            [
-              'is_weapon',
-              'is_armor',
-              'is_fabao',
-              'is_traditional_fabao',
-              'is_faxiang',
-            ].any((key) => flag(item[key])) ||
-            const ['法相', '法宝', '武器', '护甲'].contains(category)) {
-          final weapon = flag(item['is_weapon']) || category == '武器';
+            rules.flags.entries.any(
+              (entry) =>
+                  rules.equipmentCategories.contains(
+                    rules.categories[entry.key],
+                  ) &&
+                  entry.value.any((key) => flag(item[key])),
+            ) ||
+            rules.equipmentCategories.contains(category)) {
+          final weapon = _hasFlag(item, rules, 'weapon') || category == '武器';
           final equipmentCategory = switch (category) {
             '法相' => 'faxiang',
             '法宝' => 'fabao',
@@ -260,11 +190,15 @@ class AnsiEquipment {
         ).hasMatch(plain);
         final consume = hint != null && !denied
             ? hint[1]!.toLowerCase()
-            : flag(item['is_drug']) || flag(item['is_food']) || category == '丹药'
-            ? 'eat'
-            : flag(item['is_liquid'])
-            ? 'drink'
-            : '';
+            : rules.consumeVerbs.entries
+                      .where(
+                        (entry) => entry.value
+                            .split(',')
+                            .any((flagName) => flag(item[flagName])),
+                      )
+                      .map((entry) => entry.key)
+                      .firstOrNull ??
+                  '';
         if (consume.isNotEmpty) {
           action(
             'consume',
@@ -276,8 +210,11 @@ class AnsiEquipment {
             '$consume $id',
           );
         }
-        if (flag(item['is_rune']) || category == '符文') {
-          action('rune', '镶嵌技能符文', 'use $id for \$txt#');
+        if (_hasFlag(item, rules, 'rune') || category == '符文') {
+          final command = rules.runeCommand;
+          if (command != null) {
+            action('rune', '镶嵌技能符文', command.replaceAll('{id}', id));
+          }
         }
         action('look', '查看原文', 'look $id');
       } else {
@@ -320,6 +257,9 @@ class AnsiEquipment {
       CatalogSnapshot(title: '行囊', raw: summary, entries: entries),
     );
   }
+
+  static bool _hasFlag(Map item, AnsiEquipmentRules rules, String category) =>
+      (rules.flags[category] ?? const []).any((name) => flag(item[name]));
 
   List<GameEvent> get events => [
     GameEvent(

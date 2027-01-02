@@ -5,28 +5,82 @@
   "id": "generic-ansi",
   "version": 1,
   "name": "通用 ANSI 文字规则",
-  "scope": {"mode": "ansi", "profiles": ["generic"], "preferredProfile": "generic"},
-  "commands": {"status": "hp", "profile": "score", "inventory": "inventory", "equipment": "equip", "ampInventory": "jsoninv full"},
+  "scope": {
+    "mode": "ansi",
+    "profiles": [
+      "generic"
+    ],
+    "preferredProfile": "generic"
+  },
+  "commands": {
+    "status": "hp",
+    "profile": "score",
+    "inventory": "inventory",
+    "equipment": "equip",
+    "ampInventory": "jsoninv full"
+  },
   "actorQueries": {
-    "inquiry": "ask {target} about {topic}", "all": "all", "merchant": "list {target}",
-    "probeTopics": true, "probeVendor": true
+    "inquiry": "ask {target} about {topic}",
+    "all": "all",
+    "merchant": "list {target}",
+    "probeTopics": true,
+    "probeVendor": true
   },
   "skillCommands": {
-    "list": "skills", "current": "enable", "choices": "enable ?",
-    "inspect": "chskill", "activate": "enable", "abandon": "abandon", "practice": "practice"
+    "list": "skills",
+    "current": "enable",
+    "choices": "enable ?",
+    "inspect": "chskill",
+    "activate": "enable",
+    "abandon": "abandon",
+    "practice": "practice"
   },
   "person": [
-    {"name": "查看描述", "commandTemplate": "look {target}"},
-    {"name": "人物状态", "commandTemplate": "hp {target}"},
-    {"name": "综合属性", "commandTemplate": "score {target}"},
-    {"name": "击杀", "commandTemplate": "kill {target}", "confirm": true, "confirmationPrompt": "确认击杀 {target}？"},
-    {"name": "切磋", "commandTemplate": "fight {target}", "confirm": true, "confirmationPrompt": "确认与 {target} 切磋？"},
-    {"name": "查看技能", "commandTemplate": "skills {target}"},
-    {"name": "购物", "commandTemplate": "list {target}", "vendorOnly": true},
-    {"name": "拜师", "commandTemplate": "apprentice {target}", "confirm": true, "confirmationPrompt": "确认向 {target} 拜师？"}
+    {
+      "name": "查看描述",
+      "commandTemplate": "look {target}"
+    },
+    {
+      "name": "人物状态",
+      "commandTemplate": "hp {target}"
+    },
+    {
+      "name": "综合属性",
+      "commandTemplate": "score {target}"
+    },
+    {
+      "name": "击杀",
+      "commandTemplate": "kill {target}",
+      "confirm": true,
+      "confirmationPrompt": "确认击杀 {target}？"
+    },
+    {
+      "name": "切磋",
+      "commandTemplate": "fight {target}",
+      "confirm": true,
+      "confirmationPrompt": "确认与 {target} 切磋？"
+    },
+    {
+      "name": "查看技能",
+      "commandTemplate": "skills {target}"
+    },
+    {
+      "name": "购物",
+      "commandTemplate": "list {target}",
+      "vendorOnly": true
+    },
+    {
+      "name": "拜师",
+      "commandTemplate": "apprentice {target}",
+      "confirm": true,
+      "confirmationPrompt": "确认向 {target} 拜师？"
+    }
   ],
   "object": [
-    {"name": "查看描述", "commandTemplate": "look {target}"}
+    {
+      "name": "查看描述",
+      "commandTemplate": "look {target}"
+    }
   ],
   "login": {
     "accountPrompt": "(?i)^(?:请输入|请键入|)[你您]?的?(?:英文名[字称]?|英文代号|英文姓名|角色账号|帐号|账号|代号|id|english name|login|username|your english name|your login|your username)\\s*(?:[（(][^()（）\\r\\n]{1,120}[)）]|)\\s*[:：]$",
@@ -67,30 +121,766 @@
       "^(?:Welcome to the game|Welcome back)$"
     ]
   },
-  "room": {"refreshAfterMove": false},
+  "room": {
+    "refreshAfterMove": false
+  },
   "menus": [],
-  "parsers": {"raw": {"kind": "raw"}},
+  "parsers": {
+    "raw": {
+      "kind": "raw"
+    }
+  },
   "rules": [
-    {"id": "status", "family": "status", "match": {"exact": ["hp", "score", "stat", "score1"]}, "mode": "builtin"},
-    {"id": "inventory", "family": "inventory", "match": {"exact": ["inventory", "inv", "i", "i2", "jsoninv", "jsoninv full"]}, "mode": "builtin"},
-    {"id": "equipment", "family": "equipment", "match": {"exact": ["equip", "arm"]}, "mode": "builtin"},
-    {"id": "skills", "family": "skills", "match": {"exact": ["skills"]}, "mode": "builtin"},
-    {"id": "players", "family": "players", "match": {"exact": ["who", "who -l"]}, "mode": "builtin"},
-    {"id": "map", "family": "map", "match": {"exact": ["map", "map here", "maphere", "maphere -m"]}, "mode": "builtin"},
-    {"id": "environment", "family": "environment", "match": {"exact": ["set", "unset"]}, "mode": "builtin"},
-    {"id": "activation", "family": "activation", "match": {"exact": ["enable", "prepare", "bei"]}, "mode": "builtin"},
-    {"id": "commerce", "family": "commerce", "match": {"exact": ["shop", "list"]}, "mode": "builtin"},
-    {"id": "set-target", "family": "environment", "match": {"template": "set {target}", "parameters": [{"name": "target", "kind": "text"}]}, "mode": "builtin"},
-    {"id": "unset-target", "family": "environment", "match": {"template": "unset {target}", "parameters": [{"name": "target", "kind": "text"}]}, "mode": "builtin"},
-    {"id": "enable-target", "family": "activation", "match": {"template": "enable {target}", "parameters": [{"name": "target", "kind": "text"}]}, "mode": "builtin"},
-    {"id": "prepare-target", "family": "activation", "match": {"template": "prepare {target}", "parameters": [{"name": "target", "kind": "text"}]}, "mode": "builtin"},
-    {"id": "bei-target", "family": "activation", "match": {"template": "bei {target}", "parameters": [{"name": "target", "kind": "text"}]}, "mode": "builtin"},
-    {"id": "shop-target", "family": "commerce", "match": {"template": "shop {target}", "parameters": [{"name": "target", "kind": "text"}]}, "mode": "builtin"},
-    {"id": "list-target", "family": "commerce", "match": {"template": "list {target}", "parameters": [{"name": "target", "kind": "text"}]}, "mode": "builtin"},
-    {"id": "buy-target", "family": "commerce", "match": {"template": "buy {target}", "parameters": [{"name": "target", "kind": "text"}]}, "mode": "builtin"},
-    {"id": "skills-target", "family": "skills", "match": {"template": "skills {target}", "parameters": [{"name": "target", "kind": "identifier"}]}, "mode": "builtin"},
-    {"id": "hp-target", "family": "character", "match": {"template": "hp {target}", "parameters": [{"name": "target", "kind": "identifier"}]}, "mode": "builtin"},
-    {"id": "score-target", "family": "character", "match": {"template": "score {target}", "parameters": [{"name": "target", "kind": "identifier"}]}, "mode": "builtin"},
-    {"id": "look-target", "family": "person", "match": {"template": "look {target}", "parameters": [{"name": "target", "kind": "identifier"}]}, "mode": "builtin"}
-  ]
+    {
+      "id": "status",
+      "family": "status",
+      "match": {
+        "exact": [
+          "hp",
+          "score",
+          "stat",
+          "score1"
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "inventory",
+      "family": "inventory",
+      "match": {
+        "exact": [
+          "inventory",
+          "inv",
+          "i",
+          "i2",
+          "jsoninv",
+          "jsoninv full"
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "equipment",
+      "family": "equipment",
+      "match": {
+        "exact": [
+          "equip",
+          "arm"
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "skills",
+      "family": "skills",
+      "match": {
+        "exact": [
+          "skills"
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "players",
+      "family": "players",
+      "match": {
+        "exact": [
+          "who",
+          "who -l"
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "map",
+      "family": "map",
+      "match": {
+        "exact": [
+          "map",
+          "map here",
+          "maphere",
+          "maphere -m"
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "environment",
+      "family": "environment",
+      "match": {
+        "exact": [
+          "set",
+          "unset"
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "activation",
+      "family": "activation",
+      "match": {
+        "exact": [
+          "enable",
+          "prepare",
+          "bei"
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "commerce",
+      "family": "commerce",
+      "match": {
+        "exact": [
+          "shop",
+          "list"
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "set-target",
+      "family": "environment",
+      "match": {
+        "template": "set {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "text"
+          }
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "unset-target",
+      "family": "environment",
+      "match": {
+        "template": "unset {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "text"
+          }
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "enable-target",
+      "family": "activation",
+      "match": {
+        "template": "enable {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "text"
+          }
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "prepare-target",
+      "family": "activation",
+      "match": {
+        "template": "prepare {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "text"
+          }
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "bei-target",
+      "family": "activation",
+      "match": {
+        "template": "bei {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "text"
+          }
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "shop-target",
+      "family": "commerce",
+      "match": {
+        "template": "shop {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "text"
+          }
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "list-target",
+      "family": "commerce",
+      "match": {
+        "template": "list {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "text"
+          }
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "buy-target",
+      "family": "commerce",
+      "match": {
+        "template": "buy {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "text"
+          }
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "skills-target",
+      "family": "skills",
+      "match": {
+        "template": "skills {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier"
+          }
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "hp-target",
+      "family": "character",
+      "match": {
+        "template": "hp {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier"
+          }
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "score-target",
+      "family": "character",
+      "match": {
+        "template": "score {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier"
+          }
+        ]
+      },
+      "mode": "builtin"
+    },
+    {
+      "id": "look-target",
+      "family": "person",
+      "match": {
+        "template": "look {target}",
+        "parameters": [
+          {
+            "name": "target",
+            "kind": "identifier"
+          }
+        ]
+      },
+      "mode": "builtin"
+    }
+  ],
+  "equipmentRules": {
+    "categories": {
+      "yihuo": "异火",
+      "faxiang": "法相",
+      "soulring": "魂环",
+      "fabao": "法宝",
+      "rune": "符文",
+      "charm": "神符",
+      "money": "金钱",
+      "drug": "丹药",
+      "gem": "宝石",
+      "weapon": "武器",
+      "armor": "护甲",
+      "other": "其他"
+    },
+    "slots": {
+      "weapon": "主手",
+      "secondary_weapon": "副手",
+      "faxiang": "法相",
+      "yihuo": "异火",
+      "armor_head": "头部",
+      "armor_neck": "颈部",
+      "armor_cloth": "衣衫",
+      "armor_armor": "护甲",
+      "armor_surcoat": "披风",
+      "armor_amulet": "项链",
+      "armor_wrists": "护腕",
+      "armor_hands": "手部",
+      "armor_finger": "戒指",
+      "armor_boots": "足部",
+      "armor_mask": "面部",
+      "armor_shoulder": "肩部",
+      "armor_bangle": "手镯",
+      "armor_shield": "盾牌",
+      "armor_waist": "腰部",
+      "armor_xzhang": "勋章",
+      "armor_star": "星标",
+      "armor_dangler": "坠饰",
+      "armor_fobao": "法宝",
+      "armor_soul": "魂环",
+      "armor_fan": "扇子"
+    },
+    "slotCategories": {
+      "weapon": "武器",
+      "secondary_weapon": "武器",
+      "faxiang": "法相",
+      "yihuo": "异火",
+      "armor_head": "护甲",
+      "armor_neck": "护甲",
+      "armor_cloth": "护甲",
+      "armor_armor": "护甲",
+      "armor_surcoat": "护甲",
+      "armor_amulet": "护甲",
+      "armor_wrists": "护甲",
+      "armor_hands": "护甲",
+      "armor_finger": "护甲",
+      "armor_boots": "护甲",
+      "armor_mask": "护甲",
+      "armor_shoulder": "护甲",
+      "armor_bangle": "护甲",
+      "armor_shield": "护甲",
+      "armor_waist": "护甲",
+      "armor_xzhang": "护甲",
+      "armor_star": "护甲",
+      "armor_dangler": "护甲",
+      "armor_fobao": "法宝",
+      "armor_soul": "魂环",
+      "armor_fan": "护甲"
+    },
+    "facts": {
+      "weapon_type_name": "武器类型",
+      "armor_type_name": "装备部位",
+      "forge_star": "锻造星级",
+      "suit": "套装",
+      "suit_count": "套装件数",
+      "yihuo_level": "异火等级",
+      "yihuo_grade": "异火品阶",
+      "yihuo_slot": "异火槽位",
+      "faxiang_name": "法相",
+      "faxiang_level": "法相等级",
+      "fabao_name": "法宝",
+      "fabao_level": "法宝等级",
+      "soulring_level": "魂环等级",
+      "rune_type": "符文类型",
+      "gem_level": "宝石等级",
+      "money_amount": "金额",
+      "level": "等级",
+      "grade": "品阶"
+    },
+    "flags": {
+      "yihuo": [
+        "is_yihuo"
+      ],
+      "faxiang": [
+        "is_faxiang"
+      ],
+      "soulring": [
+        "is_soulring"
+      ],
+      "fabao": [
+        "is_fabao",
+        "is_traditional_fabao"
+      ],
+      "rune": [
+        "is_rune"
+      ],
+      "charm": [
+        "is_charm"
+      ],
+      "money": [
+        "is_money"
+      ],
+      "drug": [
+        "is_drug"
+      ],
+      "gem": [
+        "is_gem"
+      ],
+      "weapon": [
+        "is_weapon"
+      ],
+      "armor": [
+        "is_armor"
+      ]
+    },
+    "equipmentCategories": [
+      "法相",
+      "法宝",
+      "武器",
+      "护甲"
+    ],
+    "propertyLabels": {
+      "Devil_attack": "增加内力",
+      "Lamprey_attack": "增加气血",
+      "Leech_attack": "增加气血",
+      "Locust_attack": "增加气血",
+      "Regenerate_force": "恢复内力功效",
+      "Regenerate_kee": "恢复气血功效",
+      "Regenerate_mana": "恢复法力功效",
+      "Regenerate_sen": "恢复精神功效",
+      "Regrowth_force": "恢复内力功效",
+      "Regrowth_kee": "恢复气血功效",
+      "Regrowth_mana": "恢复法力功效",
+      "Regrowth_sen": "恢复精神功效",
+      "Revive_force": "恢复内力功效",
+      "Revive_kee": "恢复气血功效",
+      "Revive_mana": "恢复法力功效",
+      "Revive_sen": "恢复精神功效",
+      "Sorcerer_stat": "增加灵性",
+      "Wraith_attack": "增加法力",
+      "absorb_bing": "灵气吸收",
+      "absorb_bing_by_level": "灵气吸收(成长)",
+      "absorb_dian": "灵气吸收",
+      "absorb_dian_by_level": "灵气吸收(成长)",
+      "absorb_du": "灵气吸收",
+      "absorb_du_by_level": "灵气吸收(成长)",
+      "absorb_huo": "灵气吸收",
+      "absorb_huo_by_level": "灵气吸收(成长)",
+      "can_inset": "可镶嵌孔洞",
+      "add_all_skill_eff": "增加所有技能的有效等级",
+      "add_armor_by_level": "按照使用者的等级，每五级增加盔甲保护力",
+      "add_attack_by_level": "根据使用者等级，每五级增加使用者的战斗攻击力",
+      "add_bless": "增加战斗祝福值",
+      "add_defense_by_level": "根据使用者等级，每五级增加使用者的战斗防御力",
+      "add_force": "增加最大内力",
+      "add_force_by_level": "根据使用者等级，每五级增加最大内力",
+      "add_force_mana": "增加最大内力和法力",
+      "add_huo": "增加火系杀伤力",
+      "add_huo_by_level": "根据使用者等级，每五级增加额外的火系杀伤力",
+      "add_jin": "增加电系杀伤力",
+      "add_jin_by_level": "根据使用者等级，每五级增加额外的电系杀伤力",
+      "add_kee": "增加最大气血",
+      "add_lei": "增加雷系杀伤力",
+      "add_lei_by_level": "根据使用者等级，每五级增加额外的雷系杀伤力",
+      "add_kee_by_level": "根据使用者等级，每五级增加最大气血",
+      "add_kee_sen": "增加最大气血和精神",
+      "add_lucky": "增加战斗幸运值",
+      "add_magic_by_level": "根据使用者等级，每五级增加额外的法术杀伤力",
+      "add_mana": "增加最大法力",
+      "add_mana_by_level": "根据使用者等级，每五级增加最大法力",
+      "add_max_force": "按比例增加最大内力",
+      "add_max_huo": "增加火系的杀伤力比例",
+      "add_max_jin": "增加电系的杀伤力比例",
+      "add_max_lei": "增加雷系的杀伤力比例",
+      "add_max_kee": "按比例增加最大气血",
+      "add_max_mana": "按比例增加最大法力",
+      "add_max_mu": "增加毒系的杀伤力比例",
+      "add_max_phy": "增加实际造成的物理伤害比例",
+      "add_max_sen": "按比例增加最大精神",
+      "add_max_shui": "增加冰系的杀伤力比例",
+      "add_max_spells_all": "增加法术对气血、精神的攻击伤害比例",
+      "add_max_spells_kee": "增加法术对气血的攻击伤害比例",
+      "add_max_spells_sen": "增加法术对精神的攻击伤害比例",
+      "add_max_tu": "土系杀伤力上限",
+      "sub_tu": "减少受到的土系伤害",
+      "sub_tu_by_level": "根据使用者等级，每五级降低受到的土系伤害",
+      "add_mu": "增加毒系杀伤力",
+      "add_mu_by_level": "根据使用者等级，每五级增加额外的毒系杀伤力",
+      "add_phy": "增加造成的实际物理伤害",
+      "armor": "护甲值",
+      "add_sen": "增加最大精神",
+      "add_sen_by_level": "根据使用者等级，每五级增加最大精神",
+      "add_shui": "增加冰系杀伤力",
+      "add_shui_by_level": "根据使用者等级，每五级增加额外的冰系杀伤力",
+      "sub_lei": "降低受到的雷系伤害",
+      "sub_lei_by_level": "根据使用者等级，每五级降低受到的雷系伤害",
+      "damage": "物理伤害",
+      "add_skill_damage": "增加招式的伤害力",
+      "add_skill_maxdamage": "增加招式的最大杀伤力",
+      "add_spells_all": "增加法术攻击对气血和精神的伤害",
+      "add_spells_kee": "增加法术攻击对气血的伤害",
+      "add_spells_sen": "增加法术攻击对精神的伤害",
+      "add_tu": "增加土系杀伤力",
+      "add_tu_by_level": "根据使用者等级，每五级增加额外的土系杀伤力",
+      "add_weapondam_by_level": "根据使用者等级，每五级增加武器的杀伤力",
+      "adrenaline_on_kill": "击杀猛攻",
+      "antique_stat": "增加福缘",
+      "archmage_stat": "增加灵性",
+      "assassin_stat": "增加力量",
+      "attack": "增加战斗攻击力",
+      "bat_attack": "增加法力",
+      "bizzard_attack": "增加冰系攻击",
+      "blaze_attack": "增加火系攻击",
+      "blind_on_hit": "迷目打击",
+      "bolt_attack": "增加电系攻击",
+      "cannot_freeze": "无法冰冻",
+      "cannot_repair": "装备损坏后无法修复！",
+      "cast_skill_on_hit": "绝招式强击",
+      "cold_attack": "增加冰系攻击",
+      "combat_blood_force": "击中对方可以按伤害比例吸取内力",
+      "combat_blood_kee": "击中对方可以按伤害比例吸取气血",
+      "combat_blood_mana": "击中对方可以按伤害比例吸取法力",
+      "combat_critical": "增加暴击伤害机率",
+      "combat_cruse": "战斗中击中对方有机率使得对手祝福值最低",
+      "combat_double_damage": "造成双倍伤害的几率",
+      "combat_exp": "使用者武学要求",
+      "combat_hit_kee": "战斗中击中对方，有25％的几率增加对对方最大气血值的伤害",
+      "combat_hit_sen": "战斗中击中对方，有25％的几率增加对对方最大精神值的伤害",
+      "combat_ignore_armor": "战斗中击中对方，有几率完全忽视对方盔甲值",
+      "combat_ignore_magic": "施展法术击中对方，有几率完全忽视对方的法术抵抗能力（绝对魔免除外）",
+      "combat_ignore_phy": "战斗中击中对方，有几率完全忽视对方的物理抵抗能力（绝对物免除外）",
+      "combat_poison": "攻击附带毒素伤害几率",
+      "combat_unlucky": "战斗中击中对方有机率使得对手幸运值最低",
+      "composure": "增加定力",
+      "constitution": "增加根骨",
+      "courage": "增加胆识",
+      "crazy_stat": "增加力量",
+      "crushing_blow": "压碎性打击",
+      "curse_on_hit": "诅咒打击",
+      "curse_stat": "所有属性（天赋系，状态系，战斗系）增加",
+      "damage_shield": "受到攻击时反弹伤害",
+      "deadly_strike": "致命打击",
+      "death_save": "濒死保护",
+      "deathlord_set": "套装组件",
+      "defense": "增加战斗防御力",
+      "demon_attack": "增加内力",
+      "destory_stat": "增加杀伤力",
+      "dixian_set": "套装组件",
+      "dmg_to_force": "气护体",
+      "dodge": "增加轻功有效等级",
+      "dr_reduce": "物理减伤",
+      "dr_reduce_by_level": "物理减伤(成长)",
+      "dragon_attack": "增加力量",
+      "dushen_set": "套装组件",
+      "earth_stat": "增加最大气血和最大内力",
+      "eclipse_stat": "增加内力",
+      "eff_composure": "使用者定力达到",
+      "eff_constitution": "使用者根骨达到",
+      "eff_courage": "使用者胆识达到",
+      "eff_dodge": "使用者轻功有效等级达到",
+      "eff_intelligence": "使用者悟性达到",
+      "eff_karma": "使用者福缘达到",
+      "eff_personality": "使用者容貌达到",
+      "eff_spirituality": "使用者灵性达到",
+      "eff_strength": "使用者臂力达到",
+      "enhance_magic": "法术杀伤",
+      "enhance_might": "武学杀伤",
+      "enhance_poison": "毒系强化",
+      "execute": "斩杀",
+      "executioner": "处刑",
+      "executioner_by_level": "处刑(成长)",
+      "extinguish_stat": "增加杀伤力",
+      "extra_bing": "附带冰伤",
+      "extra_dian": "附带电伤",
+      "extra_du": "附带毒伤",
+      "extra_huo": "附带火伤",
+      "fc_set": "套装组件",
+      "fear_on_hit": "恐惧打击",
+      "feedback_damage": "对手击中使用者，受到回伤的物理伤害比例",
+      "fire_attack": "增加火系攻击",
+      "force": "增加内功有效等级",
+      "force_by_level": "根据使用者等级，每五级增加内功技能的有效等级",
+      "force_kee_damage": "将受到气血伤害按比例转换为内力减少",
+      "force_sen_damage": "将受到精神伤害按比例转换为内力减少",
+      "force_vs_damage": "受到的伤害按比例转化为内力的减少",
+      "fortune_stat": "增加福缘",
+      "freeze_on_hit": "冰封打击",
+      "frenzy_orb_on_kill": "狂怒之球",
+      "frost_attack": "增加冰系攻击",
+      "full_kee_damage": "满血增伤",
+      "gassing_attack": "增加毒系攻击",
+      "ghost_attack": "增加法力",
+      "ghost_on_kill": "幽灵形态",
+      "glory_stat": "增加所有天赋属性",
+      "gold_bonus": "招财进宝",
+      "golem_stat": "增加气血",
+      "health_stat": "增加气血",
+      "hell_set": "套装组件",
+      "hellfire_attack": "增加火系攻击",
+      "high_resist_all": "降低受到的冰、火、毒、电四系的伤害比例",
+      "holy_stat": "增加所有天赋属性",
+      "huoshen_set": "套装组件",
+      "hyd_set": "套装组件",
+      "ias": "攻击迅捷",
+      "icy_attack": "增加冰系攻击",
+      "immune_blind": "明察秋毫",
+      "immune_fear": "心志坚定",
+      "immune_freeze": "寒暑不侵",
+      "immune_poison": "百毒不侵",
+      "imp_attack": "增加内力",
+      "intelligence": "增加悟性",
+      "jjf_set": "套装组件",
+      "karma": "增加福缘",
+      "kill_recover": "击杀回复",
+      "kill_streak": "连杀",
+      "killer_stat": "增加力量",
+      "leech_force_set": "套装组件",
+      "leech_kee": "击中偷取生命",
+      "leech_kee_by_level": "击中偷取生命(成长)",
+      "leech_kee_set": "套装组件",
+      "leech_mana": "击中偷取法力",
+      "leech_mana_by_level": "击中偷取法力(成长)",
+      "leech_sen_set": "套装组件",
+      "leijiesub": "雷劫伤害减免",
+      "leishen_set": "套装组件",
+      "level": "使用者等级要求",
+      "lg_set": "套装组件",
+      "life_stat": "增加气血",
+      "lightning_attack": "增加电系攻击",
+      "low_condition": "降低物品装备的要求",
+      "low_kee_damage": "背水一战",
+      "low_resist_all": "降低受到的电、毒、冰、火四系伤害",
+      "mad_stat": "增加力量",
+      "magic_find": "增加获得随机物品几率",
+      "magic_find_by_level": "根据使用者等级，每五级增加的随机物品找寻几率",
+      "magic_resist": "法术抗性",
+      "magic_resist_by_level": "法术抗性(成长)",
+      "magic_set": "套装组件",
+      "magicback_damage": "对手法术伤害使用者，受到回伤的法术伤害比例",
+      "magician_stat": "增加灵性",
+      "mana_vs_damage": "受到的伤害按比例转化为法力的减少",
+      "master_huo": "战斗中有机率出现火系攻击的特殊效果",
+      "master_jin": "战斗中有机率出现电系攻击的特殊效果",
+      "master_lei": "战斗中有机率出现雷系攻击的特殊效果",
+      "master_mu": "战斗中有机率出现毒系攻击的特殊效果",
+      "master_resist_huo": "战斗中有机率躲避火系攻击的特殊效果或降低效果造成的影响",
+      "master_resist_jin": "战斗中有机率躲避电系攻击的特殊效果或降低效果造成的影响",
+      "master_resist_lei": "战斗中有机率躲避雷系攻击的特殊效果或降低效果造成的影响",
+      "master_resist_mu": "战斗中有机率躲避毒系攻击的特殊效果或降低效果造成的影响",
+      "master_resist_shui": "战斗中有机率躲避冰系攻击的特殊效果或降低效果造成的影响",
+      "master_shui": "战斗中有机率出现冰系攻击的特殊效果",
+      "mdr_reduce": "法术减伤",
+      "mdr_reduce_by_level": "法术减伤(成长)",
+      "might_resist": "武学抗性",
+      "might_resist_by_level": "武学抗性(成长)",
+      "might_set": "套装组件",
+      "mind_stat": "增加精神",
+      "moon_set": "套装组件",
+      "moon_stat": "增加根骨",
+      "mowang_set": "套装组件",
+      "never_cracked": "物品永不破损！",
+      "ocean_stat": "增加最大精神和最大法力",
+      "open_wounds": "撕开伤口",
+      "parry": "增加格档有效等级",
+      "parry_block_attack": "有一定几率完全免疫物理攻击",
+      "per_cool_critical": "福缘生威",
+      "perish_stat": "增加杀伤力",
+      "personality": "增加容貌",
+      "phenix_stat": "增加力量",
+      "phys_dodge": "物理闪避强化",
+      "phys_parry": "物理招架强化",
+      "phys_succ": "物理命中强化",
+      "pierce_armor": "穿透",
+      "pierce_armor_by_level": "穿透(成长)",
+      "plague_attack": "增加毒系攻击",
+      "poison_attack": "增加毒系攻击",
+      "poison_resist": "毒系抗性",
+      "prevent_heal": "封穴禁疗",
+      "psd_set": "套装组件",
+      "pusa_set": "套装组件",
+      "putuo_set": "套装组件",
+      "rainbow_stat": "增加法力",
+      "re_combat_damage": "物理反伤",
+      "re_spells_damage": "法术反伤",
+      "regen_round": "战斗回复",
+      "regenerate_force": "增加额外恢复内力",
+      "regenerate_kee": "增加额外恢复气血",
+      "regenerate_mana": "增加额外恢复法力",
+      "regenerate_sen": "增加额外恢复精神",
+      "resist_all": "抵御五行攻击",
+      "rigidity": "增加物品的坚硬度",
+      "rigidity_by_level": "按照使用者的等级，每级增加物品的耐久度",
+      "shengzhe_set": "套装组件",
+      "shine_stat": "增加所有天赋属性",
+      "shuishen_set": "套装组件",
+      "shushan_set": "套装组件",
+      "skill": "使用者对应的武器技能",
+      "skill_eff": "增加武器对应技能的有效等级",
+      "sky_stat": "增加战斗攻击力",
+      "slow_on_hit": "迟滞打击",
+      "soldier_stat": "增加力量",
+      "soul_stat": "增加精神",
+      "spells": "增加法术有效等级",
+      "spells_by_level": "根据使用者等级，每五级增加法术技能的有效等级",
+      "spells_dodge": "法术闪避强化",
+      "spells_kee_damage": "将受到气血伤害按比例转换为法力减少",
+      "spells_sen_damage": "将受到精神伤害按比例转换为法力减少",
+      "spells_succ": "法术命中强化",
+      "spells_vs_damage": "将受到气血和精神伤害按比例转换为法力减少",
+      "spirit_stat": "增加精神",
+      "spirituality": "增加灵性",
+      "star_stat": "增加灵性",
+      "strength": "增加臂力",
+      "sub_armor": "忽视战斗对手的盔甲值",
+      "sub_bless": "战斗中击中对手有几率降低对方祝福值（效果可以累加）",
+      "sub_defense": "战斗中降低对方的防御力",
+      "sub_huo": "降低受到的火系伤害",
+      "sub_huo_by_level": "根据使用者等级，每五级降低受到的火系伤害力",
+      "sub_jin": "降低受到的电系伤害",
+      "sub_jin_by_level": "根据使用者等级，每五级降低受到的电系伤害力",
+      "sub_lucky": "战斗中击中对手有几率降低对方幸运值（效果可以累加）",
+      "sub_max_armor": "按比例忽视战斗对手的盔甲值",
+      "sub_max_defense": "战斗中按比例忽视对方防御力",
+      "sub_max_huo": "降低受到的火系伤害比例",
+      "sub_max_jin": "降低受到的电系伤害比例",
+      "sub_max_mu": "降低受到的毒系伤害比例",
+      "sub_max_phy": "降低受到的实际物理伤害比例",
+      "sub_max_shui": "降低受到的冰系伤害比例",
+      "sub_max_spells_all": "减少受到法术攻击时的精神和气血伤害比例",
+      "sub_max_spells_kee": "减少受到法术攻击时的气血伤害比例",
+      "sub_max_spells_sen": "减少受到法术攻击时的精神伤害比例",
+      "sub_max_tu": "减少受到的土系伤害上限",
+      "sub_mu": "降低受到的毒系伤害",
+      "sub_mu_by_level": "根据使用者等级，每五级降低受到的毒系伤害力",
+      "sub_opp_maxphy": "战斗中击中对方，可以消除对方的最大物理抵抗能力",
+      "sub_opp_phy": "战斗中击中对方，可以消除对方的物理抵抗能力",
+      "sub_phy": "降低受到的物理伤害",
+      "sub_shui": "降低受到的冰系伤害",
+      "sub_shui_by_level": "根据使用者等级，每五级降低受到的冰系伤害力",
+      "sub_spells_all": "减少受到法术攻击时的精神和气血伤害",
+      "sub_spells_kee": "减少受到法术攻击时的气血伤害",
+      "sub_spells_sen": "减少受到法术攻击时的精神伤害",
+      "sun_stat": "增加力量",
+      "thief_stat": "增加力量",
+      "thunder_attack": "增加电系攻击",
+      "thunderstorm_attack": "增加电系攻击",
+      "unarmed": "增加拳脚有效等级",
+      "unicorn_stat": "增加力量",
+      "vigor_stat": "增加气血",
+      "virulent_attack": "增加毒系攻击",
+      "volcano_attack": "增加火系攻击",
+      "warlord_set": "套装组件",
+      "warlord_stat": "增加力量",
+      "warrior_stat": "增加力量",
+      "wdd_set": "套装组件",
+      "wealth_stat": "增加福缘",
+      "wildness_stat": "增加力量",
+      "wzg_set": "套装组件",
+      "xs_set": "套装组件"
+    },
+    "consumeVerbs": {
+      "eat": "is_drug,is_food",
+      "drink": "is_liquid"
+    },
+    "runeCommand": "use {id} for $txt#"
+  }
 }

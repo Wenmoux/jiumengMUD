@@ -41,6 +41,7 @@ ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最
 | `skillCommands` | 武学列表用 `list`，当前激发和候选查询用 `current`、`choices`。查看、激发、放弃和练习的动词分别为 `inspect`、`activate`、`abandon`、`practice`。省略整个对象时读取[通用配置](assets/ansi-adapters/generic.json)。 |
 | `autoMoves` | 手动探测和启动自动招式。由 `query` 查询本人状态，`field` 对应当前值/上限字段。当比例低于 `thresholdPercent` 时按顺序发送 `recovery` 中的单条命令，连续执行上限为 `maxRounds`。参考[仙侣配置](assets/ansi-adapters/xianlv.json)。 |
 | `equipmentActions` | 按装备类别声明 `equip` 和 `unequip` 模板。支持 `{id}` 与 `{slot}`，配置存在时覆盖通用装备命令。 |
+| `equipmentRules` | 配置行囊分类、装备槽位、字段名、属性词条、装备标记、消耗品判断和符文命令。未声明时沿用通用 ANSI 规则，区服包可覆盖。 |
 | `serverCommands` | 每项用 `pattern` 捕获按钮名和目标 ID，再用 `commandTemplate` 生成点击命令。 |
 | `statusFields` | 第一项是昵称旁的属性，其后六项填左侧属性名。对应 `family: status` 查询中的字段名。 |
 | `parsers` | `fields` 提取属性，`rows` 提取背包、装备或商店列表。`regions` 支持 `startPattern`、`endPattern` 和 `contentGroup`。字段通过 `group` 取值，`transforms` 支持 `trim`、`collapseSpaces`、`lowerAscii` 和 `positiveInt`。 |

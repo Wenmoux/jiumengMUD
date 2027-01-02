@@ -57,6 +57,7 @@ class _AnsiRefresh {
     channels = {...?selection.package?.channels, ...channelOverrides};
     configureCollector(panels);
     inventory.equipmentActions = selection.package?.equipmentActions;
+    inventory.equipmentRules = selection.package?.equipmentRules;
   }
 
   void configureCollector(AnsiPanels panels) {

@@ -277,6 +277,12 @@ extension GameSessionAnsiRules on GameSession {
           });
         }
       }
+      if (effective.equipmentRules == null && generic.equipmentRules != null) {
+        effective = AnsiAdapterPackage.parse({
+          ...effective.json,
+          'equipmentRules': generic.json['equipmentRules'],
+        });
+      }
       var gmcp = effective.gmcpMapping;
       final projectionId = effective.gmcpProjection;
       if (gmcp == null && projectionId != null) {

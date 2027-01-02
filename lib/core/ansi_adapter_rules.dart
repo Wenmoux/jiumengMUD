@@ -261,6 +261,152 @@ class AnsiEquipmentActions {
       _actions[category]?[operation];
 }
 
+class AnsiEquipmentRules {
+  const AnsiEquipmentRules({
+    required this.categories,
+    required this.slots,
+    required this.slotCategories,
+    required this.facts,
+    required this.flags,
+    required this.equipmentCategories,
+    required this.propertyLabels,
+    required this.consumeVerbs,
+    required this.runeCommand,
+  });
+
+  final Map<String, String> categories;
+  final Map<String, String> slots;
+  final Map<String, String> slotCategories;
+  final Map<String, String> facts;
+  final Map<String, List<String>> flags;
+  final Set<String> equipmentCategories;
+  final Map<String, String> propertyLabels;
+  final Map<String, String> consumeVerbs;
+  final String? runeCommand;
+
+  static const empty = AnsiEquipmentRules(
+    categories: {},
+    slots: {},
+    slotCategories: {},
+    facts: {},
+    flags: {},
+    equipmentCategories: {},
+    propertyLabels: {},
+    consumeVerbs: {},
+    runeCommand: null,
+  );
+}
+
+AnsiEquipmentRules? _equipmentRules(dynamic raw) {
+  if (raw == null) return null;
+  final value = adapterObject(raw, {
+    'categories',
+    'slots',
+    'slotCategories',
+    'facts',
+    'flags',
+    'equipmentCategories',
+    'propertyLabels',
+    'consumeVerbs',
+    'runeCommand',
+  }, 'equipmentRules');
+
+  Map<String, String> strings(Object? input, String at, {int limit = 128}) {
+    if (input is! Map) throw FormatException('$at 须为对象');
+    final object = Map<String, dynamic>.from(input);
+    if (object.length > 512) throw FormatException('$at 最多 512 项');
+    return {
+      for (final entry in object.entries)
+        _id(entry.key, '$at key'): adapterString(
+          entry.value,
+          '$at value',
+          limit: limit,
+        ),
+    };
+  }
+
+  final flagsInput = value['flags'] ?? const {};
+  if (flagsInput is! Map) {
+    throw const FormatException('equipmentRules.flags 须为对象');
+  }
+  final flagsRaw = Map<String, dynamic>.from(flagsInput);
+  if (flagsRaw.length > 128) {
+    throw const FormatException('equipmentRules.flags 最多 128 项');
+  }
+  final flags = <String, List<String>>{};
+  for (final entry in flagsRaw.entries) {
+    final key = _id(entry.key, 'equipmentRules.flags key');
+    final rows = adapterList(entry.value, 'equipmentRules.flags.$key', 16);
+    flags[key] = List.unmodifiable([
+      for (final item in rows) _id(item, 'equipmentRules.flags.$key item'),
+    ]);
+  }
+  final categories = strings(
+    value['categories'] ?? const {},
+    'equipmentRules.categories',
+    limit: 32,
+  );
+  final slots = strings(
+    value['slots'] ?? const {},
+    'equipmentRules.slots',
+    limit: 32,
+  );
+  final slotCategories = strings(
+    value['slotCategories'] ?? const {},
+    'equipmentRules.slotCategories',
+    limit: 32,
+  );
+  final facts = strings(
+    value['facts'] ?? const {},
+    'equipmentRules.facts',
+    limit: 32,
+  );
+  final propertyLabels = strings(
+    value['propertyLabels'] ?? const {},
+    'equipmentRules.propertyLabels',
+    limit: 64,
+  );
+  final categoryList = adapterList(
+    value['equipmentCategories'] ?? const [],
+    'equipmentRules.equipmentCategories',
+    128,
+  );
+  final equipmentCategories = {
+    for (final item in categoryList)
+      adapterString(item, 'equipmentRules.equipmentCategories item', limit: 32),
+  };
+  final consume = strings(
+    value['consumeVerbs'] ?? const {},
+    'equipmentRules.consumeVerbs',
+    limit: 32,
+  );
+  final runeCommand = value['runeCommand'] == null
+      ? null
+      : adapterString(
+          value['runeCommand'],
+          'equipmentRules.runeCommand',
+          limit: 256,
+        );
+  if (runeCommand != null &&
+      (runeCommand.contains(';') || hasAnsiCommandMacro(runeCommand))) {
+    throw const FormatException('equipmentRules.runeCommand 须为单条命令');
+  }
+  return AnsiEquipmentRules(
+    categories: Map.unmodifiable(categories),
+    slots: Map.unmodifiable(slots),
+    slotCategories: Map.unmodifiable(slotCategories),
+    facts: Map.unmodifiable(facts),
+    flags: Map.unmodifiable({
+      for (final entry in flags.entries)
+        entry.key: List<String>.unmodifiable(entry.value),
+    }),
+    equipmentCategories: Set.unmodifiable(equipmentCategories),
+    propertyLabels: Map.unmodifiable(propertyLabels),
+    consumeVerbs: Map.unmodifiable(consume),
+    runeCommand: runeCommand,
+  );
+}
+
 AnsiEquipmentActions? _equipmentActions(dynamic raw) {
   if (raw == null) return null;
   if (raw is! Map || raw.length > 32) {
@@ -334,6 +480,7 @@ class AnsiAdapterPackage {
     this.storage,
     this.clientActions,
     this.equipmentActions,
+    this.equipmentRules,
     this.skillCommands,
     this.autoMoves,
     this.evenniaMapping,
@@ -368,6 +515,7 @@ class AnsiAdapterPackage {
   final List<AnsiStorageDefinition> storage;
   final Map<String, List<GameAction>> clientActions;
   final AnsiEquipmentActions? equipmentActions;
+  final AnsiEquipmentRules? equipmentRules;
   final AnsiSkillCommands? skillCommands;
   final AnsiAutoMoves? autoMoves;
   final _exact = <String, AnsiAdapterRule>{};
@@ -573,6 +721,7 @@ class AnsiAdapterPackage {
       'storage',
       'clientActions',
       'equipmentActions',
+      'equipmentRules',
       'actorQueries',
       'skillCommands',
       'autoMoves',
@@ -592,6 +741,7 @@ class AnsiAdapterPackage {
     final storage = _storageDefinitions(p['storage']);
     final clientActions = _clientActions(p['clientActions']);
     final equipmentActions = _equipmentActions(p['equipmentActions']);
+    final equipmentRules = _equipmentRules(p['equipmentRules']);
     final projection = p['projection'];
     final evennia = projection is Map ? EvenniaMapping.parse(projection) : null;
     if (evennia == null && p.containsKey('projection')) {
@@ -796,6 +946,7 @@ class AnsiAdapterPackage {
       List.unmodifiable(storage),
       Map.unmodifiable(clientActions),
       equipmentActions,
+      equipmentRules,
       p.containsKey('skillCommands')
           ? AnsiSkillCommands.parse(p['skillCommands'])
           : null,
