@@ -1,4 +1,4 @@
-// [INPUT]: ANSI 查询、结构化快照、环境变量与共享目录绑定。
+// [INPUT]: ANSI 查询、结构化快照与装备回执、环境变量与共享目录绑定。
 // [OUTPUT]: 具名布局的本地信笺、查询分页、装备、物品候选和 GPS 货单。
 // [POS]: GameSession 的 ANSI 查询职责；收字节留在 session_ansi。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -387,11 +387,8 @@ extension GameSessionAnsiPanels on GameSession {
   void _publishAnsiPanel() {
     if (ansiPanels.command == null) return;
     if (!ansiPanels.waiting) _ansiRefresh.recoveringQuery = false;
-    if (_ansiRefresh.waitingEquipmentChange &&
-        _completeAnsiEquipmentUpdate(_ansiInventoryEvents())) {
-      return;
-    }
     if (_ansiRefresh.waitingEquipmentChange) {
+      if (_completeAnsiEquipmentUpdate()) return;
       // 在提交按钮返回前接管窗口，避免关闭旧行囊时连带取消这次回执。
       if (_ansiRefresh.anchor == null && ansiPanels.waiting) {
         for (final event in ansiPanels.snapshot()) {
@@ -405,12 +402,6 @@ extension GameSessionAnsiPanels on GameSession {
     }
     if (_ansiRefresh.anchor != null && !identical(panel, _ansiRefresh.anchor)) {
       ansiPanels.clear();
-      return;
-    }
-    if (!ansiPanels.waiting &&
-        !ansiPanels.paging &&
-        ansiPanels.confirmationPrompt == null &&
-        _refreshEmptyAnsiEquipmentReceipt()) {
       return;
     }
     if (_publishAnsiAdapterPanel()) return;

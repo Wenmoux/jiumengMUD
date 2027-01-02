@@ -1,5 +1,5 @@
 // [INPUT]: 背包指令、装备操作、服务端 AMP 标识与请求代次。
-// [OUTPUT]: 文字行囊直接显示回执，结构行囊在单次回读时传递原选择操作。
+// [OUTPUT]: 首次查询可回退文字，装备操作以新快照或单次回读更新行囊。
 // [POS]: ANSI 查询适配；装备操作接收新快照，再复用行囊弹窗。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -20,7 +20,8 @@ extension GameSessionAnsiInventory on GameSession {
     state.waitingEquipmentChange = equipmentChange;
     if (!equipmentChange) return false;
     state.ampInventoryQuery = true;
-    state.inventoryFallback = ansiInventoryCommand();
+    // 装备变更只由回执流程发起回读，首次查询的文字回退在此失效。
+    state.inventoryFallback = null;
     state.ampDrain = false;
     state.inventory.begin();
     return true;
@@ -49,10 +50,11 @@ extension GameSessionAnsiInventory on GameSession {
     );
   }
 
-  bool _completeAnsiEquipmentUpdate(List<GameEvent>? events) {
+  bool _completeAnsiEquipmentUpdate() {
     final state = _ansiRefresh;
-    if (!state.waitingEquipmentChange) return false;
-    if (events == null || events.isEmpty) return false;
+    final snapshot = state.inventory.snapshot;
+    if (!state.waitingEquipmentChange || snapshot == null) return false;
+    state.ampAdvertised = true;
     state.waitingEquipmentChange = false;
     ansiPanels.waiting = false;
     state.recoveringQuery = false;
@@ -73,7 +75,7 @@ extension GameSessionAnsiInventory on GameSession {
     state.catalogRequest = state.catalogRootRequest;
     final root = state.catalogRootRequest!;
     catalogLedger.releaseReceipt(root);
-    for (final event in _bindCatalogEvents(events)) {
+    for (final event in _bindCatalogEvents(snapshot.events)) {
       _mergePanel(event);
     }
     state.anchor = panel;
@@ -100,10 +102,7 @@ extension GameSessionAnsiInventory on GameSession {
       } else {
         state.ampDrain = false;
         state.inventory.waiting = false;
-        final snapshot = state.inventory.snapshot;
-        if (snapshot != null) {
-          _completeAnsiEquipmentUpdate(snapshot.events);
-        } else {
+        if (!_completeAnsiEquipmentUpdate()) {
           _refreshEmptyAnsiEquipmentReceipt();
         }
       }
@@ -165,7 +164,8 @@ extension GameSessionAnsiInventory on GameSession {
         equipmentChange ||
         !textOnly && (order == ampCommand || requestAmpInventory);
     // 仅替换过文字命令时才回退，直接请求 AMP 可能只返回武器门类。
-    state.inventoryFallback = requestAmpInventory && order != ampCommand
+    state.inventoryFallback =
+        !equipmentChange && requestAmpInventory && order != ampCommand
         ? order
         : null;
     if (!state.ampInventoryQuery) return order;
@@ -178,7 +178,8 @@ extension GameSessionAnsiInventory on GameSession {
   List<GameEvent>? _ansiInventoryEvents() {
     final state = _ansiRefresh;
     if (!state.ampInventoryQuery ||
-        ansiPanels.waiting && !state.waitingEquipmentChange) {
+        state.waitingEquipmentChange ||
+        ansiPanels.waiting) {
       return null;
     }
     final snapshot = state.inventory.snapshot;

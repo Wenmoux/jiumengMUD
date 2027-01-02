@@ -1,4 +1,4 @@
-// [INPUT]: Telnet 事件、ANSI 解码、AMP 装备帧、环形日志与房间观察。
+// [INPUT]: Telnet 事件、ANSI 解码、异步 AMP 装备快照、环形日志与房间观察。
 // [OUTPUT]: 按序提交场景、GPS 回执、登录提示及可覆写的日志尾行。
 // [POS]: ANSI 传输入口；声明分隔交给 session_ansi_rules，查询发布交给 session_ansi_panels。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -60,11 +60,14 @@ extension GameSessionAnsi on GameSession {
     }
     if (!_ansiRefresh.inventory.waiting &&
         _ansiRefresh.ampInventoryQuery &&
-        ansiPanels.waiting) {
+        (ansiPanels.waiting || _ansiRefresh.waitingEquipmentChange)) {
       if (_ansiRefresh.waitingEquipmentChange) {
-        if (text.isEmpty) {
-          if (_completeAnsiEquipmentUpdate(_ansiInventoryEvents())) return;
-          _waitForAnsiEquipmentUpdate();
+        if (text.isEmpty || !ansiPanels.waiting) {
+          if (_completeAnsiEquipmentUpdate()) {
+            if (text.isEmpty) return;
+          } else {
+            _waitForAnsiEquipmentUpdate();
+          }
         }
       } else {
         if (_isAnsiEquipmentChange(ansiPanels.command ?? '')) {
@@ -290,15 +293,9 @@ extension GameSessionAnsi on GameSession {
     if (!actorTail) followConfirmation(plainTail, tail: true);
     final tailPrompt = plainTail.trim() == '>';
     final prompt = completedPrompt || tailPrompt;
-    var equipmentRefreshed = false;
     if (prompt) {
       if (tailPrompt) automation.receivePrompt();
       _finishAnsiDrain();
-      if (_ansiRefresh.inventory.snapshot == null &&
-          ansiPanels.waiting &&
-          AnsiRendition.text(ansiPanels.source).trim().isEmpty) {
-        equipmentRefreshed = _refreshEmptyAnsiEquipmentReceipt();
-      }
       if (tailPrompt) {
         _ansiRoom.observe('>');
         _ansiRefresh.queryRoom = false;
@@ -324,10 +321,7 @@ extension GameSessionAnsi on GameSession {
     }
     ansiEnvironment.tail(tail);
     _readAnsiAutomationQuery(tail, tail: true);
-    if (!equipmentRefreshed &&
-        publishPanel &&
-        collectingPanel == ansiPanels.revision &&
-        !actorTail) {
+    if (publishPanel && collectingPanel == ansiPanels.revision && !actorTail) {
       ansiPanels.updateTail(tail, finishPrompt: _canFinishAnsiPrompt);
       if (ansiPanels.failure != null) {
         if (!prompt) _beginAnsiDrain();
@@ -740,7 +734,7 @@ extension GameSessionAnsi on GameSession {
       return;
     }
     if (state.waitingEquipmentChange && ansiPanels.waiting) {
-      if (_completeAnsiEquipmentUpdate(_ansiInventoryEvents())) return;
+      if (_completeAnsiEquipmentUpdate()) return;
       _waitForAnsiEquipmentUpdate();
       return;
     }
