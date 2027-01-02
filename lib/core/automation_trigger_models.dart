@@ -1,5 +1,5 @@
 // [INPUT]: 触发器分享 JSON、脚本模块、启动选项、监听初态和计时器标识。
-// [OUTPUT]: 启动、监听、Lua与JavaScript源码分享，按包匹配动态条件。
+// [OUTPUT]: 启动、监听、Lua与JavaScript源码分享，按包展开动态条件并交给正则执行器。
 // [POS]: automation_models 的触发器输入边界。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -379,7 +379,14 @@ class AutomationTrigger {
       _str(expression, 256, '第 ${index + 2} 行匹配内容', required: true);
     }
     if (match == AutomationMatch.regex) {
-      for (final expression in [pattern, ...following]) {
+      final regex = compileMessageRegex(pattern);
+      if (runtimeType == AutomationTrigger &&
+          following.isEmpty &&
+          !_scriptPatternVariable.hasMatch(pattern) &&
+          messageRegexLiteral(pattern) == null) {
+        _staticRegex = regex;
+      }
+      for (final expression in following) {
         _pattern(expression);
       }
       if (program != null &&
@@ -419,6 +426,8 @@ class AutomationTrigger {
   final bool manual;
   final ScriptProgram? program;
   String? _requiredText;
+  RegExp? _staticRegex;
+  RegExp? get staticRegex => _staticRegex;
   final AutomationMatch match;
   final AutomationSource source;
   final int cooldownMs, intervalMs, maxTimes;
@@ -505,17 +514,27 @@ class AutomationTrigger {
     if (manual || intervalMs != 0 || !acceptsSource(incoming)) return null;
     checkMessageLength(line);
     if (match == AutomationMatch.regex) {
-      final source = step == 0 ? pattern : following[step - 1];
-      try {
-        return await matchMessageRegex(
-          resolveScriptPattern(source, variables),
-          line,
-        );
-      } on AutomationMissingValue {
-        return null;
-      }
+      return matchRegex(line, step, variables, null);
     }
     return mayMatch(line, step: step) ? [line] : null;
+  }
+
+  Future<List<String?>?> matchRegex(
+    String line,
+    int step,
+    Map<String, String> variables,
+    MessageRegexWorker? worker,
+  ) async {
+    final source = step == 0 ? pattern : following[step - 1];
+    try {
+      return await matchMessageRegex(
+        resolveScriptPattern(source, variables),
+        line,
+        worker: worker,
+      );
+    } on AutomationMissingValue {
+      return null;
+    }
   }
 
   Map<String, dynamic> _share() {

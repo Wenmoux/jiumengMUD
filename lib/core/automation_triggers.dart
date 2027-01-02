@@ -1,5 +1,5 @@
 // [INPUT]: 触发规则、可见和带色原行、结构化事件、会话数据与发送队列。
-// [OUTPUT]: 动态匹配、原行取值、语言宿主调用、异步续行、调时和取消。
+// [OUTPUT]: 按代次串行匹配、原行取值、语言宿主调用、异步续行、调时和取消。
 // [POS]: SessionAutomation 的触发器执行分支。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -185,11 +185,66 @@ extension AutomationTriggerExecution on SessionAutomation {
     generation.pendingChars += size;
     generation.matchTail = generation.matchTail.then((_) async {
       if (!identical(_triggers, generation)) return;
+      Future<void> dispatch(
+        AutomationTrigger rule,
+        _TriggerRun run,
+        List<String?> groups,
+      ) async {
+        if (run.cancelled || generation.muted.contains(rule.id)) return;
+        try {
+          await _startHit(
+            generation,
+            rule,
+            groups,
+            line,
+            run,
+            fields: fields,
+            rawText: rawText,
+            chain: chain,
+          );
+        } catch (error) {
+          if (!run.cancelled) _triggerFault(rule, error);
+        }
+      }
+
       try {
-        for (final (:rule, :run) in candidates) {
+        for (var i = 0; i < candidates.length; i++) {
+          final (:rule, :run) = candidates[i];
           if (run.cancelled || generation.muted.contains(rule.id)) continue;
           if (!_canExecute(rule)) {
             run.progress.remove(source);
+            continue;
+          }
+          if (rule.staticRegex != null) {
+            final start = i;
+            final patterns = <RegExp>[rule.staticRegex!];
+            for (var j = i + 1; j < candidates.length; j++) {
+              final next = candidates[j];
+              final pattern = next.rule.staticRegex;
+              if (pattern == null ||
+                  next.run.cancelled ||
+                  generation.muted.contains(next.rule.id) ||
+                  !_canExecute(next.rule)) {
+                break;
+              }
+              patterns.add(pattern);
+            }
+            final hits = generation.regex.matches(
+              patterns,
+              line,
+              onError: (index, error) {
+                final current = candidates[start + index];
+                if (!current.run.cancelled &&
+                    !generation.muted.contains(current.rule.id)) {
+                  _triggerFault(current.rule, error, matching: true);
+                }
+              },
+            );
+            await for (final hit in hits) {
+              final current = candidates[start + hit.index];
+              await dispatch(current.rule, current.run, hit.groups);
+            }
+            i += patterns.length - 1;
             continue;
           }
           try {
@@ -201,18 +256,10 @@ extension AutomationTriggerExecution on SessionAutomation {
               run,
               generation.packages[rule.scriptScope]?.variables ??
                   _triggerData.variables,
+              worker: generation.regex,
             );
             if (groups != null) {
-              await _startHit(
-                generation,
-                rule,
-                groups,
-                line,
-                run,
-                fields: fields,
-                rawText: rawText,
-                chain: chain,
-              );
+              await dispatch(rule, run, groups);
             }
           } catch (error) {
             if (!run.cancelled) _triggerFault(rule, error, matching: true);
@@ -345,8 +392,7 @@ extension AutomationTriggerExecution on SessionAutomation {
           _onScriptStep?.call();
         }
       } catch (error) {
-        if (!run.cancelled &&
-            !(error is ScriptMissingValue && !rule.manual)) {
+        if (!run.cancelled && !(error is ScriptMissingValue && !rule.manual)) {
           _triggerFault(rule, error);
         }
       } finally {
@@ -363,6 +409,8 @@ extension AutomationTriggerExecution on SessionAutomation {
     }();
     run.active = finished;
     await bound;
+    // 同一行的下一条动态规则读取本次已提交的变量，不等待脚本延时或发令。
+    await generation.dataTail;
   }
 
   Future<List<String>> _script(

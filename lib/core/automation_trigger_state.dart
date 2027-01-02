@@ -1,5 +1,5 @@
 // [INPUT]: 触发器匹配源、同包变量、行位置、计时器和运行代次。
-// [OUTPUT]: 捕获窗口、触发组与语言VM状态，计时、队列与VM共用取消边界。
+// [OUTPUT]: 捕获窗口、触发组与语言VM状态，正则执行器、计时、队列与VM共用取消边界。
 // [POS]: 会话触发器的内部状态，供触发、倒计时和列表推进共享。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -11,10 +11,20 @@ Future<List<String?>?> _matchTrigger(
   String line,
   _TriggerPosition position,
   _TriggerRun run,
-  Map<String, String> variables,
-) async {
+  Map<String, String> variables, {
+  MessageRegexWorker? worker,
+}) async {
+  Future<List<String?>?> match(int step) {
+    if (worker == null ||
+        rule.runtimeType != AutomationTrigger ||
+        rule.match != AutomationMatch.regex) {
+      return rule.matchLine(source, line, step: step, variables: variables);
+    }
+    return rule.matchRegex(line, step, variables, worker);
+  }
+
   if (rule.following.isEmpty) {
-    return await rule.matchLine(source, line, variables: variables);
+    return match(0);
   }
   if (line.length > _sequenceTextLimit) {
     run.progress.remove(source);
@@ -26,15 +36,10 @@ Future<List<String?>?> _matchTrigger(
     progress = null;
   }
   var step = progress?.next ?? 0;
-  var groups = await rule.matchLine(
-    source,
-    line,
-    step: step,
-    variables: variables,
-  );
+  var groups = await match(step);
   run.check();
   if (groups == null && step > 0) {
-    groups = await rule.matchLine(source, line, variables: variables);
+    groups = await match(0);
     run.check();
     if (groups != null) {
       step = 0;
@@ -91,6 +96,7 @@ class _TriggerRun extends _Run {
 }
 
 class _TriggerGeneration {
+  final regex = MessageRegexWorker();
   final lua = <String, ScriptLuaRuntime>{};
   final javascript = <String, ScriptJavaScriptRuntime>{};
   final countdowns = <(String, String), _Run>{};
@@ -136,6 +142,7 @@ class _TriggerGeneration {
   void breakSequence(AutomationSource source) => stream(source).epoch++;
 
   void cancel() {
+    regex.close();
     for (final runtime in lua.values) {
       runtime.close();
     }
