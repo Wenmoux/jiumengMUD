@@ -1,4 +1,4 @@
-// [INPUT]: 账号方案、脚本包、运行快照与本地图标偏好。
+// [INPUT]: 账号方案、脚本包、运行快照、本地窗口与图标偏好。
 // [OUTPUT]: 账号方案和脚本宫格、按运行状态更新的卡片、流程编辑与图标选择。
 // [POS]: 机枢与快捷指令共用的机器人入口，详情复用同一会话运行器。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -8,6 +8,12 @@ part of 'workspace.dart';
 extension _RobotLaunchers on _WorkspaceState {
   bool _openRobotList({bool importFile = false}) {
     final session = widget.session;
+    final tasks = _AutomationSettings(
+      key: UniqueKey(),
+      session: session,
+      quick: true,
+      importFile: importFile,
+    );
     _refresh(() {
       settingsOpen = false;
       subPanel = null;
@@ -16,12 +22,7 @@ extension _RobotLaunchers on _WorkspaceState {
         title: '机器人任务',
         width: 780.0,
         form: false,
-        content: _AutomationSettings(
-          key: UniqueKey(),
-          session: session,
-          quick: true,
-          importFile: importFile,
-        ),
+        content: () => tasks,
       );
     });
     return true;

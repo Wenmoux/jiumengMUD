@@ -1,5 +1,5 @@
 // [INPUT]: ZJ/ANSI 会话、行迹采集器、终端列宽、结构化档案与端点分类。
-// [OUTPUT]: 工作台、终端、远程访问、端点指令槽、GPS、脚本编辑和任务监控。
+// [OUTPUT]: 工作台、终端、远程访问、端点指令槽与动态指令手册、GPS、脚本编辑和任务监控。
 // [POS]: 组合工作台与会话浮层。见闻与顶部传音独立保存阅读和跟随状态，指令区共用分类选择状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -316,7 +316,8 @@ class _WorkspaceState extends State<Workspace> {
       widget.foregroundMessages ?? widget.session.logChanges;
   late final ChronicleTracker chronicle =
       widget.chronicle ?? ChronicleTracker(session: widget.session);
-  ({String title, Widget content, double width, bool form})? localPanel;
+  ({String title, Widget Function() content, double width, bool form})?
+  localPanel;
   ({String title, Widget content, double width})? subPanel;
   static const _windowChannel = MethodChannel('jiumeng/window');
   static _WorkspaceState? _windowOwner;
@@ -485,7 +486,7 @@ class _WorkspaceState extends State<Workspace> {
             });
           }
         });
-    widget.session.addListener(_syncAnsiMenu);
+    widget.session.workspaceChanges.addListener(_syncAnsiMenu);
     _syncAnsiMenu();
     _loadStatusFields();
     widget.session.loadAutomationAliases().catchError((Object error) {
@@ -540,8 +541,8 @@ class _WorkspaceState extends State<Workspace> {
       _followedEvent = null;
     }
     if (oldWidget.session != widget.session) {
-      oldWidget.session.removeListener(_syncAnsiMenu);
-      widget.session.addListener(_syncAnsiMenu);
+      oldWidget.session.workspaceChanges.removeListener(_syncAnsiMenu);
+      widget.session.workspaceChanges.addListener(_syncAnsiMenu);
       _resetAnsiMenu();
       _syncAnsiMenu();
       oldWidget.session.removeListener(_javascriptSessionListener);
@@ -566,7 +567,7 @@ class _WorkspaceState extends State<Workspace> {
 
   @override
   void dispose() {
-    widget.session.removeListener(_syncAnsiMenu);
+    widget.session.workspaceChanges.removeListener(_syncAnsiMenu);
     widget.session.removeListener(_javascriptSessionListener);
     widget.session.removeListener(_syncTerminalPrompt);
     _javascriptInputRuntime?.removeListener(_javascriptInputListener);
@@ -640,7 +641,7 @@ class _WorkspaceState extends State<Workspace> {
     if (localPanel case final panel?) {
       return _paperCard(
         title: panel.title,
-        content: panel.content,
+        content: panel.content(),
         close: _closeLocal,
         narrow: narrow,
         width: panel.width,

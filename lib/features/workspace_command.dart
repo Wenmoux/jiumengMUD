@@ -1,5 +1,5 @@
 // [INPUT]: 会话指令历史、场景出口、快捷指令和脚本输入效果代次。
-// [OUTPUT]: 终端与工作台命令分流、脚本草稿同步、发令焦点、历史与补全。
+// [OUTPUT]: 终端与工作台命令分流、指令手册入口、脚本草稿同步、发令焦点、历史与补全。
 // [POS]: 管理指令草稿交互；仅提交时调用会话发送。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -309,6 +309,12 @@ extension _WorkspaceCommand on _WorkspaceState {
                   color: Jianghu.gold(context),
                   fontFamilyFallback: Jianghu.serif,
                 ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: '功能指令',
+                onPressed: _openCommandDeck,
+                icon: const Icon(Icons.grid_view_outlined, size: 18),
               ),
             ],
           ),

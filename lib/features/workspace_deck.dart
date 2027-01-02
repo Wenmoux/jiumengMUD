@@ -1,5 +1,5 @@
-// [INPUT]: 工作台内置指令、端点分类、本机快捷槽位和共享指令格。
-// [OUTPUT]: 指令手册、自定双排和原位单槽编辑。
+// [INPUT]: 会话下发按钮、端点分类、本机快捷槽位和共享指令格。
+// [OUTPUT]: 按当前协议生成的指令手册、自定双排和原位单槽编辑。
 // [POS]: 复用服务端指令格。单击执行，空槽或长按进入编辑。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -81,57 +81,33 @@ extension _WorkspaceDeck on _WorkspaceState {
     );
   }
 
-  static const _deckGroups = [
-    (
-      '行囊',
-      Icons.backpack_outlined,
-      [('背包', 'inventory'), ('物品', 'inv'), ('装备', 'equipment')],
-    ),
-    (
-      '人物',
-      Icons.person_outline,
-      [('属性', 'score'), ('玩家', 'who -l'), ('好友', 'friend')],
-    ),
-    (
-      '武学',
-      Icons.auto_awesome_outlined,
-      [('技能', 'skills'), ('激发', 'enable'), ('练功', 'practice')],
-    ),
-    (
-      '江湖',
-      Icons.map_outlined,
-      [('地图', 'maphere -m'), ('任务', 'tasks'), ('科举', 'keju')],
-    ),
-    (
-      '战斗',
-      Icons.flash_on_outlined,
-      [('战斗', 'hp'), ('恢复', 'exert recover'), ('逃跑', 'surrender')],
-    ),
-    (
-      '传音',
-      Icons.forum_outlined,
-      [('信笺', 'email'), ('听风', 'wence'), ('称号', 'querytitles')],
-    ),
-    (
-      '设置',
-      Icons.settings_outlined,
-      [('机枢', '_settings'), ('操作设置', '_settings'), ('状态小窗', '_mini')],
-    ),
-  ];
-
   void _openCommandDeck() {
     var query = '';
-    _open(
-      '江湖指令',
-      StatefulBuilder(
-        builder: (_, refresh) =>
-            _commandDeck(query, (value) => refresh(() => query = value)),
-      ),
-    );
+    _refresh(() {
+      subPanel = null;
+      localPanel = (
+        title: '江湖指令',
+        width: 640.0,
+        form: false,
+        content: () => StatefulBuilder(
+          builder: (_, refresh) =>
+              _commandDeck(query, (value) => refresh(() => query = value)),
+        ),
+      );
+    });
   }
 
   Widget _commandDeck(String query, ValueChanged<String> onSearch) {
     final filter = query.trim().toLowerCase();
+    final session = widget.session;
+    Iterable<GameAction> local(List<(String, String)> buttons) sync* {
+      for (final (label, order) in buttons) {
+        if (order.isNotEmpty) {
+          yield GameAction(key: order, label: label, command: order);
+        }
+      }
+    }
+
     return LayoutBuilder(
       builder: (context, box) => ListView(
         padding: const EdgeInsets.all(16),
@@ -156,29 +132,39 @@ extension _WorkspaceDeck on _WorkspaceState {
             ],
           ),
           const SizedBox(height: 16),
-          if (_isStructuredTransport)
+          if (session.isAnsi)
             for (final group in ansiGroups.where((group) => !group.listOnly))
               _deckGroup(
                 group.name,
                 Icons.bolt_outlined,
-                group.commands,
+                local(group.commands),
                 filter,
                 box.maxWidth,
-              )
-          else
-            for (final (title, icon, entries) in _deckGroups)
-              _deckGroup(title, icon, entries, filter, box.maxWidth),
+              ),
+          if (session.shortcuts.isNotEmpty)
+            _deckGroup(
+              '区服指令',
+              Icons.dns_outlined,
+              session.shortcuts,
+              filter,
+              box.maxWidth,
+              server: true,
+            ),
           if (customShortcuts.isNotEmpty)
             _deckGroup(
               '自定义',
               Icons.bolt_outlined,
-              [
-                for (final item in customShortcuts)
-                  if (item.$2.isNotEmpty) item,
-              ],
+              local(customShortcuts),
               filter,
               box.maxWidth,
             ),
+          _deckGroup(
+            '设置',
+            Icons.settings_outlined,
+            local(const [('机枢', '_settings'), ('状态小窗', '_mini')]),
+            filter,
+            box.maxWidth,
+          ),
         ],
       ),
     );
@@ -187,18 +173,24 @@ extension _WorkspaceDeck on _WorkspaceState {
   Widget _deckGroup(
     String title,
     IconData icon,
-    List<(String, String)> entries,
+    Iterable<GameAction> entries,
     String filter,
-    double availableWidth,
-  ) {
-    final items = entries
-        .where(
-          (item) =>
-              filter.isEmpty ||
-              item.$1.toLowerCase().contains(filter) ||
-              item.$2.toLowerCase().contains(filter),
-        )
-        .toList();
+    double availableWidth, {
+    bool server = false,
+  }) {
+    final actions = entries.where(
+      (item) => item.command.isNotEmpty || item.menu.isNotEmpty,
+    );
+    final items = <(String, GameAction)>[];
+    for (final action in actions) {
+      final label = visibleText(action.label).replaceAll('\n', '').trim();
+      if (label.isEmpty) continue;
+      if (filter.isEmpty ||
+          label.toLowerCase().contains(filter) ||
+          action.command.toLowerCase().contains(filter)) {
+        items.add((label, action));
+      }
+    }
     if (items.isEmpty) return const SizedBox.shrink();
     final columns = (availableWidth ~/ 124).clamp(2, 6);
     return Padding(
@@ -212,10 +204,10 @@ extension _WorkspaceDeck on _WorkspaceState {
             spacing: 7,
             runSpacing: 7,
             children: [
-              for (final (label, command) in items)
+              for (final (label, action) in items)
                 SizedBox(
                   width: (availableWidth - 32 - 7 * (columns - 1)) / columns,
-                  child: _deckButton(label, command),
+                  child: _deckButton(label, action, server: server),
                 ),
             ],
           ),
@@ -224,18 +216,33 @@ extension _WorkspaceDeck on _WorkspaceState {
     );
   }
 
-  Widget _deckButton(String label, String command) => OutlinedButton(
-    onPressed: () => _sendCommand(command),
-    style: OutlinedButton.styleFrom(
-      minimumSize: const Size.fromHeight(38),
-      padding: const EdgeInsets.symmetric(horizontal: 5),
-      foregroundColor: Jianghu.ink(context),
-      backgroundColor: Jianghu.raised(context),
-      side: BorderSide(color: Jianghu.line(context)),
-      shape: const RoundedRectangleBorder(),
-    ),
-    child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-  );
+  Widget _deckButton(String label, GameAction action, {required bool server}) =>
+      OutlinedButton(
+        onPressed: () {
+          if (!server) {
+            _closeLocal();
+            _sendCommand(action.command);
+            return;
+          }
+          final session = widget.session;
+          if (!session.shortcuts.contains(action)) {
+            _commandRejected('菜单已更新，请重新选择。');
+            return;
+          }
+          final panel = localPanel;
+          _selectGroup(action);
+          if (identical(panel, localPanel)) _closeLocal();
+        },
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(38),
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          foregroundColor: Jianghu.ink(context),
+          backgroundColor: Jianghu.raised(context),
+          side: BorderSide(color: Jianghu.line(context)),
+          shape: const RoundedRectangleBorder(),
+        ),
+        child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+      );
 
   Future<void> _editCustomShortcuts() async {
     final fields = List.generate(customShortcutLimit, (index) {

@@ -1,4 +1,4 @@
-// [INPUT]: 会话发令结果、协议投影信笺与本地窗口。
+// [INPUT]: 会话发令结果、协议投影信笺与本地窗口构建函数。
 // [OUTPUT]: 插件入口、快捷键分发、组合命令预检、拒发反馈和信笺开合。
 // [POS]: Workspace 的界面动作分部；会话负责实际命令提交。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -58,10 +58,11 @@ extension _WorkspaceActions on _WorkspaceState {
       if (line == '_inv')
         return _sendCommand(widget.session.ansiInventoryCommand());
       if (line == '_ansi_settings') {
+        final filters = _ansiFilterSettings();
         _refresh(
           () => localPanel = (
             title: 'ANSI 参数设置',
-            content: _ansiFilterSettings(),
+            content: () => filters,
             width: 520,
             form: false,
           ),
@@ -229,7 +230,12 @@ extension _WorkspaceActions on _WorkspaceState {
     };
     _refresh(() {
       subPanel = null;
-      localPanel = (title: title, content: content, width: width, form: form);
+      localPanel = (
+        title: title,
+        content: () => content,
+        width: width,
+        form: form,
+      );
     });
   }
 }
