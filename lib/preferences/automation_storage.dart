@@ -319,12 +319,12 @@ class AutomationStorage {
 }
 
 class LuaPluginRecord {
-  const LuaPluginRecord(
+  LuaPluginRecord(
     this.bundle, {
     this.enabled = true,
     this.validated = false,
-    this.variables = const {},
-  });
+    Map<String, String> variables = const {},
+  }) : variables = Map.unmodifiable(variables);
   final LuaPluginBundle bundle;
   final bool enabled;
   final bool validated;
