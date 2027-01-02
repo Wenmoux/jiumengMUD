@@ -4,6 +4,7 @@
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import '../core/ansi_commands.dart';
+import '../core/ansi_adapter_rules.dart';
 import '../core/models.dart';
 
 enum FolioTabTemplate {
@@ -118,6 +119,7 @@ class CharacterFolioTab {
   static Map<String, String> serverCommands(
     Iterable<GameAction> actions, {
     Iterable<CharacterValue> status = const [],
+    AnsiFolioQueries? queries,
   }) {
     final commands = <String, String>{};
     void collect(GameAction action) {
@@ -130,6 +132,7 @@ class CharacterFolioTab {
           .replaceAll(_labelDecoration, '')
           .toLowerCase();
       final family =
+          queries?.familyOf(label) ??
           _queryFamily(label) ??
           _queryFamily(action.key.trim().toLowerCase()) ??
           _queryFamily(command.toLowerCase());

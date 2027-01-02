@@ -282,6 +282,7 @@ class CharacterFolioController extends ChangeNotifier {
     return CharacterFolioTab.serverCommands(
       session.shortcuts.followedBy(session.titleActions),
       status: session.isAnsi ? const [] : session.statusValues,
+      queries: _tabAdapter?.folioQueries,
     );
   }
 

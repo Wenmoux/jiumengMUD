@@ -368,6 +368,55 @@ AnsiStatusRules? _statusRules(dynamic raw) {
   );
 }
 
+class AnsiFolioQueries {
+  const AnsiFolioQueries(this.aliases);
+
+  final Map<String, Set<String>> aliases;
+
+  String? familyOf(String value) {
+    final normalized = value.trim().toLowerCase();
+    for (final entry in aliases.entries) {
+      if (entry.value.contains(normalized)) return entry.key;
+    }
+    return null;
+  }
+}
+
+AnsiFolioQueries? _folioQueries(dynamic raw) {
+  if (raw == null) return null;
+  final value = adapterObject(raw, {'aliases'}, 'folioQueries');
+  final input = value['aliases'];
+  if (input is! Map) {
+    throw const FormatException('folioQueries.aliases 须为对象');
+  }
+  final result = <String, Set<String>>{};
+  for (final entry in input.entries) {
+    final family = _id(entry.key, 'folioQueries.aliases key');
+    if (!const {'status', 'profile', 'attributes', 'equipment'}.contains(family)) {
+      throw FormatException('folioQueries.aliases 不支持查询族 $family');
+    }
+    final values = adapterList(
+      entry.value,
+      'folioQueries.aliases.$family',
+      64,
+    );
+    result[family] = {
+      for (final item in values)
+        adapterString(
+          item,
+          'folioQueries.aliases.$family item',
+          limit: 64,
+        ).trim().toLowerCase(),
+    };
+  }
+  return AnsiFolioQueries(
+    Map.unmodifiable({
+      for (final entry in result.entries)
+        entry.key: Set.unmodifiable(entry.value),
+    }),
+  );
+}
+
 AnsiEquipmentRules? _equipmentRules(dynamic raw) {
   if (raw == null) return null;
   final value = adapterObject(raw, {
@@ -553,6 +602,7 @@ class AnsiAdapterPackage {
     this.equipmentActions,
     this.equipmentRules,
     this.statusRules,
+    this.folioQueries,
     this.skillCommands,
     this.autoMoves,
     this.evenniaMapping,
@@ -589,6 +639,7 @@ class AnsiAdapterPackage {
   final AnsiEquipmentActions? equipmentActions;
   final AnsiEquipmentRules? equipmentRules;
   final AnsiStatusRules? statusRules;
+  final AnsiFolioQueries? folioQueries;
   final AnsiSkillCommands? skillCommands;
   final AnsiAutoMoves? autoMoves;
   final _exact = <String, AnsiAdapterRule>{};
@@ -796,6 +847,7 @@ class AnsiAdapterPackage {
       'equipmentActions',
       'equipmentRules',
       'statusRules',
+      'folioQueries',
       'actorQueries',
       'skillCommands',
       'autoMoves',
@@ -817,6 +869,7 @@ class AnsiAdapterPackage {
     final equipmentActions = _equipmentActions(p['equipmentActions']);
     final equipmentRules = _equipmentRules(p['equipmentRules']);
     final statusRules = _statusRules(p['statusRules']);
+    final folioQueries = _folioQueries(p['folioQueries']);
     final projection = p['projection'];
     final evennia = projection is Map ? EvenniaMapping.parse(projection) : null;
     if (evennia == null && p.containsKey('projection')) {
@@ -1023,6 +1076,7 @@ class AnsiAdapterPackage {
       equipmentActions,
       equipmentRules,
       statusRules,
+      folioQueries,
       p.containsKey('skillCommands')
           ? AnsiSkillCommands.parse(p['skillCommands'])
           : null,
