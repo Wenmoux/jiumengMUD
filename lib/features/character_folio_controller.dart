@@ -37,7 +37,7 @@ class CharacterFolioController extends ChangeNotifier {
   bool _showRaw = false;
   bool _disposed = false;
   List<CharacterFolioTab> _tabs = const [];
-  String _activeTabId = 'hp';
+  String _activeTabId = 'vitals';
   String? _loadedScope;
   bool _customTabs = false;
   late int _generation;
@@ -478,7 +478,7 @@ class CharacterFolioController extends ChangeNotifier {
         switch (family) {
           'equipment' => FolioTabTemplate.equipment,
           'status' => FolioTabTemplate.vitals,
-          'character' || 'score' => FolioTabTemplate.profile,
+          'character' || 'profile' || 'score' => FolioTabTemplate.profile,
           _ => null,
         };
     final target =
@@ -1006,7 +1006,7 @@ class CharacterFolioController extends ChangeNotifier {
 │ 【修为】 初窥门径                        │ 【道行】 六十四万二千年        │
 │ 【潜能】 320                            │ 【杀气】 0                     │
 ╰──────────────────────────────╯''';
-    final hp = FolioTabSnapshot(
+    final vitals = FolioTabSnapshot(
       rawText: hpRaw,
       parsed: CharacterFolioParser.parseVitals(
         liveStatus: live,
@@ -1025,7 +1025,7 @@ class CharacterFolioController extends ChangeNotifier {
 【物理攻击】 4820      【人物防御】 3150  【人物命中】 2980
 【人物闪避】 1840      【暴击率】 28.5%   【破防】 620
 【道行】 64.25万年     【门派贡献】 3,420 【江湖威望】 18,600''';
-    final score = FolioTabSnapshot(
+    final profile = FolioTabSnapshot(
       rawText: scoreRaw,
       parsed: CharacterFolioParser.parseAttributes(
         rawText: scoreRaw,
@@ -1044,7 +1044,7 @@ class CharacterFolioController extends ChangeNotifier {
 【火抗】 68%           【土抗】 35%
 【战斗祝福】 +120      【幸运值】 85
 【套装共鸣】 6/6       【门派贡献】 3,420''';
-    final score1 = FolioTabSnapshot(
+    final attributes = FolioTabSnapshot(
       rawText: score1Raw,
       parsed: CharacterFolioParser.parseAttributes(
         rawText: score1Raw,
@@ -1250,9 +1250,9 @@ class CharacterFolioController extends ChangeNotifier {
     );
     for (final tab in visibleTabs) {
       _snapshots[tab.id] = switch (tab.template) {
-        FolioTabTemplate.vitals => hp,
-        FolioTabTemplate.profile => score,
-        FolioTabTemplate.attributes => score1,
+        FolioTabTemplate.vitals => vitals,
+        FolioTabTemplate.profile => profile,
+        FolioTabTemplate.attributes => attributes,
         FolioTabTemplate.equipment => equip,
         FolioTabTemplate.raw => FolioTabSnapshot(
           rawText: scoreRaw,

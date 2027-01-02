@@ -72,7 +72,17 @@ class CharacterFolioTab {
   };
 
   static CharacterFolioTab? fromJson(Map<String, dynamic> json) {
-    final id = (json['id'] as String?)?.trim() ?? '';
+    final rawId = (json['id'] as String?)?.trim() ?? '';
+    final builtin = json['builtin'] == true;
+    final id = builtin
+        ? switch (rawId) {
+            'hp' => 'vitals',
+            'score' => 'profile',
+            'score1' => 'attributes',
+            'equip' => 'equipment',
+            _ => rawId,
+          }
+        : rawId;
     final label = (json['label'] as String?)?.trim() ?? '';
     final command = json['command'] as String? ?? '';
     if (id.isEmpty || label.isEmpty || command.isEmpty) return null;
@@ -84,7 +94,7 @@ class CharacterFolioTab {
       command: validCommand(command) ? command.trim() : command,
       template: FolioTabTemplate.fromName(json['template'] as String?),
       enabled: json['enabled'] != false,
-      builtin: json['builtin'] == true,
+      builtin: builtin,
     );
   }
 
@@ -190,7 +200,7 @@ class CharacterFolioTab {
     if (hpCommand != null) {
       tabs.add(
         CharacterFolioTab(
-          id: 'hp',
+          id: 'vitals',
           label: '行气',
           subtitle: hpCommand,
           command: hpCommand,
@@ -202,7 +212,7 @@ class CharacterFolioTab {
     if (scoreCommand != null) {
       tabs.add(
         CharacterFolioTab(
-          id: 'score',
+          id: 'profile',
           label: '名录',
           subtitle: scoreCommand,
           command: scoreCommand,
@@ -213,7 +223,7 @@ class CharacterFolioTab {
     }
     if (resolvedAttributes != null) {
       final tab = CharacterFolioTab(
-        id: 'score1',
+        id: 'attributes',
         label: '玄机',
         subtitle: resolvedAttributes,
         command: resolvedAttributes,
@@ -226,7 +236,7 @@ class CharacterFolioTab {
       final equipSubtitle = equipCommand.split(RegExp(r'\s+')).first;
       tabs.add(
         CharacterFolioTab(
-          id: 'equip',
+          id: 'equipment',
           label: '兵甲',
           subtitle: equipSubtitle,
           command: equipCommand,
