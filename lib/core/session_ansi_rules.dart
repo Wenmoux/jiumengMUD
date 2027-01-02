@@ -304,6 +304,12 @@ extension GameSessionAnsiRules on GameSession {
           'equipmentRules': generic.json['equipmentRules'],
         });
       }
+      if (effective.folioQueries == null && generic.folioQueries != null) {
+        effective = AnsiAdapterPackage.parse({
+          ...effective.json,
+          'folioQueries': generic.json['folioQueries'],
+        });
+      }
       var gmcp = effective.gmcpMapping;
       final projectionId = effective.gmcpProjection;
       if (gmcp == null && projectionId != null) {
