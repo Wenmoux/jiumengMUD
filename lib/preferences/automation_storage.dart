@@ -323,10 +323,12 @@ class LuaPluginRecord {
     this.bundle, {
     this.enabled = true,
     this.validated = false,
+    this.variables = const {},
   });
   final LuaPluginBundle bundle;
   final bool enabled;
   final bool validated;
+  final Map<String, String> variables;
 }
 
 class LuaPluginStorage {
@@ -392,6 +394,7 @@ class LuaPluginStorage {
             _decodeBundle(item),
             enabled: item['enabled'] != false,
             validated: item['validated'] == true || item['enabled'] == true,
+            variables: _variables(item['variables']),
           ),
     ];
   }
@@ -444,6 +447,7 @@ class LuaPluginStorage {
           ..._encodeBundle(record.bundle),
           'enabled': record.enabled,
           'validated': record.validated,
+          if (record.variables.isNotEmpty) 'variables': record.variables,
         },
     ],
   });
@@ -453,6 +457,7 @@ class LuaPluginStorage {
     for (final record in list) {
       final bundle = record.bundle;
       _validate(bundle);
+      _variables(record.variables);
       for (final text in bundle.sources.values.followedBy(
         bundle.files.values,
       )) {
@@ -479,6 +484,25 @@ class LuaPluginStorage {
     'sources': bundle.sources,
     'files': bundle.files,
   };
+
+  static Map<String, String> _variables(Object? raw) {
+    if (raw == null) return const {};
+    if (raw is! Map || raw.length > 2048) {
+      throw const FormatException('Lua 插件变量无效');
+    }
+    final result = <String, String>{};
+    for (final entry in raw.entries) {
+      if (entry.key is! String ||
+          entry.value is! String ||
+          (entry.key as String).isEmpty ||
+          (entry.key as String).length > 138 ||
+          (entry.value as String).length > 8192) {
+        throw const FormatException('Lua 插件变量无效');
+      }
+      result[entry.key as String] = entry.value as String;
+    }
+    return Map.unmodifiable(result);
+  }
 
   static LuaPluginBundle _decodeBundle(Map<String, dynamic> raw) {
     Map<String, String> strings(Object? value, String label) {

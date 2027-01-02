@@ -14,6 +14,8 @@ class _SessionLuaLibrary {
   List<LuaPluginRecord> records = const [];
   Future<void>? loading;
   Future<void>? activation;
+  Timer? _variableSaveTimer;
+  bool _variableSavePending = false;
   bool _editing = false;
 
   bool get current =>
@@ -37,13 +39,14 @@ class _SessionLuaLibrary {
   LuaPluginRecord _install(LuaPluginRecord record) {
     final installed = host.installed(record.bundle.id);
     if (installed == null) {
-      host.install(record.bundle);
+      host.install(record.bundle, variables: record.variables);
       return record;
     }
     return LuaPluginRecord(
       installed.bundle,
       enabled: installed.enabled,
       validated: record.validated,
+      variables: record.variables,
     );
   }
 
@@ -79,13 +82,58 @@ class _SessionLuaLibrary {
     unawaited(_flushFiles());
   }
 
+  void variablesChanged(String id, Map<String, String> variables) {
+    if (!current || storage.scope == 'demo') return;
+    final index = records.indexWhere((item) => item.bundle.id == id);
+    if (index < 0) return;
+    final previous = records[index].variables;
+    if (_sameVariables(previous, variables)) return;
+    final next = List<LuaPluginRecord>.from(records);
+    final record = records[index];
+    next[index] = LuaPluginRecord(
+      record.bundle,
+      enabled: record.enabled,
+      validated: record.validated,
+      variables: Map.unmodifiable(variables),
+    );
+    records = List.unmodifiable(next);
+    _variableSavePending = true;
+    _variableSaveTimer ??= Timer(const Duration(milliseconds: 300), () {
+      _variableSaveTimer = null;
+      if (_variableSavePending) unawaited(_flushVariables());
+    });
+  }
+
+  static bool _sameVariables(
+    Map<String, String> left,
+    Map<String, String> right,
+  ) {
+    if (left.length != right.length) return false;
+    for (final entry in left.entries) {
+      if (right[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
   Future<void> save(List<LuaPluginRecord> next) async {
     if (!current) throw const FormatException('连接身份已变化，请重新打开机枢');
     if (_editing) throw const FormatException('正在保存插件，请稍后重试');
     _editing = true;
     final previous = records;
+    final currentVariables = {
+      for (final record in records) record.bundle.id: record.variables,
+    };
+    final nextRecords = List<LuaPluginRecord>.unmodifiable([
+      for (final record in next)
+        LuaPluginRecord(
+          record.bundle,
+          enabled: record.enabled,
+          validated: record.validated,
+          variables: currentVariables[record.bundle.id] ?? record.variables,
+        ),
+    ]);
     try {
-      records = List.unmodifiable(next);
+      records = nextRecords;
       try {
         await storage.save(records);
       } catch (_) {
@@ -100,7 +148,7 @@ class _SessionLuaLibrary {
       for (final item in records) {
         final bundle = item.bundle;
         if (!identical(host.installed(bundle.id)?.bundle, bundle)) {
-          host.install(bundle);
+          host.install(bundle, variables: item.variables);
           if (item.enabled &&
               !await session.setLuaPluginEnabled(bundle.id, true)) {
             throw FormatException('「${bundle.name}」已保存，启动失败，请检查插件日志');
@@ -119,6 +167,20 @@ class _SessionLuaLibrary {
     } catch (_) {
       if (current) {
         session.notice = 'Lua 数据文件保存失败，请检查存储目录';
+        session._notify();
+      }
+    }
+  }
+
+  Future<void> _flushVariables() async {
+    if (!current || !_variableSavePending) return;
+    _variableSavePending = false;
+    try {
+      await storage.save(records, coalesce: true);
+    } catch (_) {
+      _variableSavePending = true;
+      if (current) {
+        session.notice = 'Lua变量保存失败，请检查存储目录';
         session._notify();
       }
     }
@@ -155,6 +217,7 @@ extension GameSessionAutomation on GameSession {
           record.bundle,
           enabled: library.host.isEnabled(record.bundle.id),
           validated: record.validated,
+          variables: record.variables,
         ),
     ];
   }

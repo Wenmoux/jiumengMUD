@@ -99,6 +99,7 @@ class _AutomationSettingsState extends State<_AutomationSettings>
             record.bundle,
             enabled: enabled,
             validated: record.validated,
+            variables: record.variables,
           );
         }
         if (next != null) _plugins.value = List.unmodifiable(next);
@@ -313,6 +314,7 @@ class _AutomationSettingsState extends State<_AutomationSettings>
         // 离线预检使用独立宿主，不应停用正式运行中的插件。
         enabled: record.enabled,
         validated: true,
+        variables: record.variables,
       );
       final next = [
         for (final item in luaPlugins)
@@ -400,6 +402,7 @@ class _AutomationSettingsState extends State<_AutomationSettings>
               updatedBundle,
               enabled: item.enabled,
               validated: item.enabled,
+              variables: item.variables,
             )
           else
             item,
@@ -426,6 +429,7 @@ class _AutomationSettingsState extends State<_AutomationSettings>
               item.bundle,
               enabled: enabled,
               validated: item.validated,
+              variables: item.variables,
             )
           else
             item,

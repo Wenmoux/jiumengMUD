@@ -173,6 +173,7 @@ class LuaPluginHost {
     this.stopNavigation,
     this.sessionData,
     this.filesChanged,
+    this.variablesChanged,
     this.roomData,
     this.writeRoomData,
     this.gpsAtlas,
@@ -185,6 +186,8 @@ class LuaPluginHost {
   ///
   /// 宿主不依赖 UI。会话层把它写入主日志，离线预演可以留空。
   final void Function(String plugin, String message)? onLog;
+  final void Function(String id, Map<String, String> variables)?
+  variablesChanged;
   final Future<bool> Function(String target)? navigateTo;
   final void Function()? stopNavigation;
   final Map<String, Object?> Function()? sessionData;
@@ -253,7 +256,10 @@ class LuaPluginHost {
     return plugin.bundle;
   }
 
-  void install(LuaPluginBundle bundle) {
+  void install(
+    LuaPluginBundle bundle, {
+    Map<String, String> variables = const {},
+  }) {
     _check();
     if (bundle.id.isEmpty ||
         bundle.name.isEmpty ||
@@ -261,7 +267,7 @@ class LuaPluginHost {
       throw const FormatException('Lua插件包无效');
     }
     _plugins.remove(bundle.id)?.close();
-    _plugins[bundle.id] = _Plugin(bundle);
+    _plugins[bundle.id] = _Plugin(bundle, variables: variables);
     _refreshPlugins();
     _log(_plugins[bundle.id]!, '插件加载成功');
   }
@@ -381,6 +387,7 @@ class LuaPluginHost {
       if (generation != p.generation) return const [];
     }
     var dirtyFiles = false;
+    var dirtyVariables = false;
     try {
       final bridge = gpsAtlas != null && p.bundle.sources.containsKey('gps');
       final readRooms = roomData != null && p.readsRooms;
@@ -402,7 +409,7 @@ class LuaPluginHost {
         module: p.bundle.entryModule,
         function: function,
         arguments: arguments,
-        variables: null,
+        variables: p.variables,
         roomData: rooms ?? const {},
         sessionData: p.readsSession ? sessionData?.call() : null,
         gpsMap: starting ? null : map,
@@ -450,10 +457,15 @@ class LuaPluginHost {
             }
           case LuaHostEffectKind.gpsStop:
             stopNavigation?.call();
-          // 变量已由工作进程按调用顺序写入模块，后续钩子直接读取。
-          case LuaHostEffectKind.set ||
-              LuaHostEffectKind.clear ||
-              LuaHostEffectKind.result:
+          case LuaHostEffectKind.set:
+            p.variables[e.name] = e.value;
+            dirtyVariables = true;
+          case LuaHostEffectKind.clear:
+            p.variables.removeWhere(
+              (key, _) => key == e.name || key.startsWith('${e.name}.'),
+            );
+            dirtyVariables = true;
+          case LuaHostEffectKind.result:
             break;
         }
       }
@@ -473,6 +485,13 @@ class LuaPluginHost {
           filesChanged?.call(p.bundle);
         } catch (error) {
           _log(p, '插件文件变更通知失败：$error');
+        }
+      }
+      if (dirtyVariables && generation == p.generation) {
+        try {
+          variablesChanged?.call(p.bundle.id, Map.unmodifiable(p.variables));
+        } catch (error) {
+          _log(p, '插件变量保存通知失败：$error');
         }
       }
     }
@@ -588,8 +607,10 @@ class LuaPluginPreview {
 }
 
 class _Plugin {
-  _Plugin(this.bundle);
+  _Plugin(this.bundle, {Map<String, String> variables = const {}})
+    : variables = Map.of(variables);
   final LuaPluginBundle bundle;
+  final Map<String, String> variables;
   final _timers = <String, Timer>{};
   ScriptLuaRuntime? runtime;
   Future<void>? starting;

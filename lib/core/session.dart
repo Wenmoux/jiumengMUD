@@ -161,6 +161,9 @@ class GameSession extends _SessionPanelStore {
       _luaLibrary?.filesChanged(bundle);
       if (!_luaPluginFiles.isClosed) _luaPluginFiles.add(bundle);
     },
+    variablesChanged: (id, variables) {
+      _luaLibrary?.variablesChanged(id, variables);
+    },
     onLog: (plugin, message) {
       final line = '[$plugin] $message';
       _append(_luaLog, visibleText(line), 200);
