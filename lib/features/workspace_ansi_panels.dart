@@ -312,22 +312,6 @@ extension _WorkspaceAnsiPanels on _WorkspaceState {
           ),
         ],
       );
-    } else if (title == '自动小游戏' &&
-        actions.any((action) => action.command.startsWith('_ansi_shooter'))) {
-      content = Column(
-        children: [
-          Expanded(
-            child: _interactionBody(
-              const [],
-              copy,
-              topics: false,
-              key: ValueKey('ansi-task-log-$title'),
-              submit: submit,
-            ),
-          ),
-          _PaperPager(actions, submit, fit: true),
-        ],
-      );
     } else {
       content = LayoutBuilder(
         builder: (context, box) {

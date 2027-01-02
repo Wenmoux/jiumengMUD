@@ -251,7 +251,6 @@ extension _SessionTransportLifecycle on GameSession {
     _gps?.detach();
     _gps = null;
     _gpsExits = _gpsDescription = false;
-    _suspendAnsiTasks();
     _automation?.reset();
     _accountRequest++;
     needsCharacterName = false;

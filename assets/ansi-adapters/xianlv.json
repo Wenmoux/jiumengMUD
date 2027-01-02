@@ -91,13 +91,6 @@
       ]
     },
     {
-      "id": "xianlv-feature",
-      "name": "功能相关",
-      "commands": [
-        {"name": "自动游戏", "command": "_ansi_shooter"}
-      ]
-    },
-    {
       "id": "xianlv-skill",
       "name": "技能相关",
       "commands": [

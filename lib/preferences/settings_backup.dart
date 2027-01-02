@@ -63,7 +63,6 @@ const _ansiFields = {
   'statusFields',
   'adapterBinding',
   'adapterAutoLogin',
-  'shooterCooldown',
   'filters',
   'groups',
   'robotButtons',
@@ -168,6 +167,8 @@ _Sections _portable(Object? source, {required bool importing}) {
     }
     for (final pair in (section.value as Map).entries) {
       final k = pair.key;
+      // 已导出的配置卷允许跳过停用字段，其余未知字段仍按原格式校验。
+      if (_ansiSection.hasMatch(s) && k == 'shooterCooldown') continue;
       if (k is! String || !_supported(s, k)) {
         if (importing) throw FormatException('配置卷含未知字段 $s/$k');
         continue;
@@ -246,7 +247,7 @@ _Sections _portable(Object? source, {required bool importing}) {
             fields.any((e) => e is! String))
           throw const FormatException('状态字段须为七项文字列表或空列表');
       } else if (k == 'groups') {
-        AnsiCommandGroup.parse(jsonDecode(value));
+        value = jsonEncode(AnsiCommandGroup.parse(jsonDecode(value)));
       } else if (k == 'adapterBinding' &&
           value.isNotEmpty &&
           !_hashId.hasMatch(value)) {

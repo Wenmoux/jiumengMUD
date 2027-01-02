@@ -1,5 +1,5 @@
 // [INPUT]: ClientPreferences INI、ANSI 区服端点与预检后的文字适配包。
-// [OUTPUT]: 区服预设绑定、自动登录初值、端点频道、分类、方向及账号小游戏冷却。
+// [OUTPUT]: 区服预设绑定、自动登录初值、端点频道、分类和方向。
 // [POS]: ANSI 使用独立 section；ZJ shortcuts 与安全存储不迁移。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -79,18 +79,6 @@ extension AnsiPreferences on ClientPreferences {
       'channels': jsonEncode(raw),
     }, reportFailure: true);
   }
-
-  Future<DateTime?> loadShooterCooldown(String scope) async {
-    final value = int.tryParse(
-      await _load('shooterCooldown', '', section: ansiSection(scope)),
-    );
-    return value == null ? null : DateTime.fromMillisecondsSinceEpoch(value);
-  }
-
-  Future<void> saveShooterCooldown(String scope, DateTime until) =>
-      _updateSection(ansiSection(scope), {
-        'shooterCooldown': '${until.millisecondsSinceEpoch}',
-      }, reportFailure: true);
 
   Future<AnsiFilterOptions> loadAnsiFilters(String scope) async {
     final text = await _load('filters', '{}', section: ansiSection(scope));

@@ -20,7 +20,6 @@ import 'gps_atlas.dart';
 import 'gps_controller.dart';
 import 'lua_plugins.dart';
 import 'debug_trace.dart';
-import 'shooter_robot.dart';
 import 'models.dart';
 import 'protocol/game_protocol.dart';
 import 'protocol/zj_terminal.dart';
@@ -66,7 +65,6 @@ part 'session_ansi_inventory.dart';
 part 'session_ansi_actor.dart';
 part 'session_ansi_repeat.dart';
 part 'session_ansi_skills.dart';
-part 'session_ansi_shooter.dart';
 part 'session_demo.dart';
 part 'session_automation.dart';
 part 'session_ansi_rules.dart';
@@ -800,6 +798,7 @@ class GameSession extends _SessionPanelStore {
   bool _validLine(String command) =>
       command.trim().isNotEmpty &&
       command.length <= 8192 &&
+      !(isAnsi && AnsiCommandGroup.isRetiredCommand(command)) &&
       !containsRobotMenuCommand(command) &&
       !RegExp(r'[\r\n\x00]').hasMatch(command);
 
@@ -1091,7 +1090,7 @@ class GameSession extends _SessionPanelStore {
   @override
   void dispose() {
     _disposed = true;
-    _disposeAnsiTasks();
+    _cancelAnsiRepeat();
     disconnect();
     _pluginLogRevision.dispose();
     _workspaceRevision.dispose();

@@ -1,5 +1,5 @@
 // [INPUT]: 账号方案、脚本包、运行快照与本地图标偏好。
-// [OUTPUT]: 任务宫格、按运行状态更新的卡片、流程编辑与图标选择。
+// [OUTPUT]: 账号方案和脚本宫格、按运行状态更新的卡片、流程编辑与图标选择。
 // [POS]: 机枢与快捷指令共用的机器人入口，详情复用同一会话运行器。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -21,10 +21,6 @@ extension _RobotLaunchers on _WorkspaceState {
           session: session,
           quick: true,
           importFile: importFile,
-          openBuiltin: (order) {
-            _closeLocal();
-            session.send(order);
-          },
         ),
       );
     });
@@ -81,7 +77,7 @@ typedef _TaskTile = ({
   String name,
   ({String status, bool active}) Function() state,
   VoidCallback open,
-  Future<void> Function()? run,
+  Future<void> Function() run,
   VoidCallback? edit,
   Future<void> Function()? remove,
 });
@@ -287,17 +283,6 @@ extension _RobotLibrary on _AutomationSettingsState {
         open: itemOpen,
       ));
     }
-    if (widget.session.ansiCapability('advancedAnsiTools')) {
-      items.add((
-        id: 'builtin:shooter',
-        name: '自动小游戏',
-        state: () => (status: '内置', active: false),
-        run: null,
-        open: () => widget.openBuiltin?.call('_ansi_shooter'),
-        edit: null,
-        remove: null,
-      ));
-    }
     return SliverMainAxisGroup(
       slivers: [
         if (widget.quick)
@@ -404,25 +389,24 @@ extension _RobotLibrary on _AutomationSettingsState {
                     color: accent,
                   ),
                   const Spacer(),
-                  if (item.run != null)
-                    IconButton(
-                      key: ValueKey('robot-run-${item.id}'),
-                      tooltip: active ? '停止${item.name}' : '运行${item.name}',
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(
-                        width: 32,
-                        height: 32,
-                      ),
-                      onPressed: !writable ? null : () => _action(item.run!),
-                      icon: Icon(
-                        active
-                            ? Icons.stop_circle_outlined
-                            : Icons.play_circle_outline,
-                        size: 21,
-                        color: accent,
-                      ),
+                  IconButton(
+                    key: ValueKey('robot-run-${item.id}'),
+                    tooltip: active ? '停止${item.name}' : '运行${item.name}',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 32,
+                      height: 32,
                     ),
+                    onPressed: !writable ? null : () => _action(item.run),
+                    icon: Icon(
+                      active
+                          ? Icons.stop_circle_outlined
+                          : Icons.play_circle_outline,
+                      size: 21,
+                      color: accent,
+                    ),
+                  ),
                   PopupMenuButton<String>(
                     enabled: writable,
                     tooltip: '管理${item.name}',

@@ -1,5 +1,5 @@
 // [INPUT]: ANSI 分类、独立菜单包、按键面板数据和共享目录契约。
-// [OUTPUT]: 可编辑分类与页签、本地机器人入口、宏序列展开及稳定编号菜单合并。
+// [OUTPUT]: 可编辑分类与页签、停用按钮迁移、本地机器人入口、宏序列展开及稳定编号菜单合并。
 // [POS]: ANSI 专用按钮模型；不读取或迁移 ZJ 服务端菜单。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -350,12 +350,18 @@ class AnsiCommandGroup {
     ],
   };
 
+  static bool isRetiredCommand(String order) => const {
+    '_ansi_shooter',
+    '_ansi_shooter_start',
+    '_ansi_shooter_stop',
+  }.contains(order.trim());
+
   static List<AnsiCommandGroup> parse(dynamic json) {
     if (json is! List || json.length > 64) {
       throw const FormatException('分类格式无效');
     }
     final ids = <String>{};
-    return List.unmodifiable(
+    final groups = List<AnsiCommandGroup>.unmodifiable(
       json.map((item) {
         if (item is! Map ||
             !validAnsiName(item['name']) ||
@@ -396,6 +402,38 @@ class AnsiCommandGroup {
         );
       }),
     );
+    return _migrateGroups(groups);
+  }
+
+  static List<AnsiCommandGroup> _migrateGroups(List<AnsiCommandGroup> groups) {
+    List<AnsiCommandGroup>? result;
+    for (final (index, group) in groups.indexed) {
+      if (!group.commands.any((item) => isRetiredCommand(item.$2))) continue;
+      result ??= List.of(groups);
+      result[index] = group.copyWith(
+        commands: List.unmodifiable(
+          group.commands.where((item) => !isRetiredCommand(item.$2)),
+        ),
+      );
+    }
+    if (result == null) return groups;
+    // 数字跳转依赖位置，按编号和名称引用的目标也保留。
+    final targets = <String>{
+      for (final group in result)
+        for (final item in group.commands) ?ansiListTarget(item.$2),
+    };
+    if (targets.any((key) => int.tryParse(key) != null)) {
+      return List.unmodifiable(result);
+    }
+    return List.unmodifiable([
+      for (final (index, group) in result.indexed)
+        if (identical(group, groups[index]) ||
+            group.commands.isNotEmpty ||
+            group.listOnly ||
+            targets.contains(group.id) ||
+            targets.contains(group.name))
+          group,
+    ]);
   }
 }
 
@@ -524,8 +562,10 @@ List<AnsiCommandGroup> importAnsiCommandGroups(
       package['version'] != 1) {
     throw const FormatException('不支持的 ANSI 菜单包格式或版本');
   }
-  final menu = AnsiCommandGroup.parse([package['menu']]).single;
-  if (menu.tabs.isEmpty) throw const FormatException('独立菜单包须包含至少一个本地页签');
+  final menu = AnsiCommandGroup.parse([package['menu']]).singleOrNull;
+  if (menu == null || menu.tabs.isEmpty) {
+    throw const FormatException('独立菜单包须包含至少一个本地页签');
+  }
   final entry = _menuFields(package['entry'], const {
     'name',
     'command',
@@ -705,7 +745,6 @@ const defaultAnsiGroups = [
     ...ansiRobotButtons,
   ]),
   AnsiCommandGroup('战斗相关', [('内力回血', 'exert recover'), ('激发武功', 'enable')]),
-  AnsiCommandGroup('功能相关', [('自动游戏', '_ansi_shooter')]),
   AnsiCommandGroup('技能相关', [('查看技能', 'skills'), ('日常练功', 'practice')]),
   AnsiCommandGroup('聊天频道', [('在线玩家', 'who')]),
 ];
@@ -734,7 +773,6 @@ const legacyDefaultAnsiGroups = [
     ('自动任务', '_ansi_tasks'),
   ]),
   AnsiCommandGroup('战斗', [('恢复', 'exert recover'), ('激发', 'enable')]),
-  AnsiCommandGroup('任务', [('自动小游戏', '_ansi_shooter')]),
   AnsiCommandGroup('学习', [('武学', 'skills')]),
   AnsiCommandGroup('学习', [('武学', 'skills'), ('练习', 'practice')]),
   AnsiCommandGroup('社交', [('在线', 'who')]),

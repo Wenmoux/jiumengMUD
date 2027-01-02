@@ -8,15 +8,6 @@ part of 'session.dart';
 final _ansiPromptPrefix = RegExp(r'^>\s*');
 
 extension GameSessionAnsi on GameSession {
-  void _suspendAnsiTasks() {
-    _suspendAnsiShooter();
-  }
-
-  void _disposeAnsiTasks() {
-    _cancelAnsiRepeat();
-    _disposeAnsiShooter();
-  }
-
   String get ansiPlayerAccount => _connection?.login.account ?? '';
   String get protocolId => isAnsi ? 'ansi' : protocol.id;
   String get connectionScope => isAnsi ? ansiProfile.scope : protocolId;
@@ -526,6 +517,7 @@ extension GameSessionAnsi on GameSession {
     if (!isAnsi ||
         !canSend ||
         input.length > 8192 ||
+        !ansiLoginSensitive && AnsiCommandGroup.isRetiredCommand(input) ||
         containsRobotMenuCommand(input) ||
         RegExp(r'[\x00-\x1f\x7f]').hasMatch(input)) {
       return false;
@@ -554,10 +546,6 @@ extension GameSessionAnsi on GameSession {
     _cancelAnsiRepeat();
     if (input.startsWith('_ansi_env_')) return handleAnsiPanelAction(input);
     if (input.startsWith('_ansi_skill_')) return handleAnsiSkillAction(input);
-    if (input.startsWith('_ansi_shooter')) {
-      return handleAnsiShooterAction(input);
-    }
-    if (input == 'stop') _stopAnsiShooter();
     if (input == 'stop' ||
         _ansiRefresh.skills.commands?.changesActivation(input) == true) {
       _stopAnsiAutoMoves();

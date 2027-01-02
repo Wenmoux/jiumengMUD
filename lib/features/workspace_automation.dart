@@ -13,14 +13,7 @@ extension _WorkspaceAutomation on _WorkspaceState {
     // 会话原文变化时复用子树，脚本状态和插件列表由各自的监听器更新。
     if (_automationPage?.key != key || !identical(aliases, _pageAliases)) {
       _pageAliases = aliases;
-      _automationPage = _AutomationSettings(
-        key: key,
-        session: session,
-        openBuiltin: (order) {
-          _closeSettings();
-          session.send(order);
-        },
-      );
+      _automationPage = _AutomationSettings(key: key, session: session);
     }
     return _settingsPage(title: '触发器与机器人', sliver: _automationPage);
   }
@@ -59,13 +52,11 @@ class _AutomationSettings extends StatefulWidget {
   const _AutomationSettings({
     super.key,
     required this.session,
-    this.openBuiltin,
     this.quick = false,
     this.importFile = false,
   });
   final GameSession session;
   final bool quick, importFile;
-  final ValueChanged<String>? openBuiltin;
   @override
   State<_AutomationSettings> createState() => _AutomationSettingsState();
 }
