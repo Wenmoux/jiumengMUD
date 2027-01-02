@@ -1,4 +1,4 @@
-// [INPUT]: 原JavaScript方案、兼容引导、FJS原生引擎与完整会话记录。
+// [INPUT]: JavaScript 入口与依赖、兼容引导、FJS 引擎和会话记录。
 // [OUTPUT]: 持久闭包执行、串行宿主效果、状态快照、计时与原生取消。
 // [POS]: JavaScript语言边界；会话负责发送，运行时负责VM与回调句柄。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -233,6 +233,8 @@ class ScriptJavaScriptRuntime {
   Future<void> start({Map<String, Object?> status = const {}}) async {
     final actions = <String>[
       '__sysHost.updateStatus(${jsonEncode(status)})',
+      if (program.modules.isNotEmpty)
+        '__sysHost.loadModules(JSON.parse(${jsonEncode(jsonEncode(program.modules))}))',
       for (final entry in program.definitions.entries)
         '__sysHost.loadDefinitions(JSON.parse(${jsonEncode(entry.value)}),${jsonEncode(entry.key)})',
       if (program.source.trim().isNotEmpty)

@@ -214,6 +214,29 @@ end)
 
 `sys.action` 第四个参数传 `true` 可匹配含颜色码的原文。`sys.onReceive(id, fn)`、`sys.onSend(id, fn)` 和 `sys.onGmcp(id, fn)` 监听事件。`sys.delay(seconds, fn)` 执行一次，`sys.tick(seconds, fn)` 周期执行。用返回的编号调用 `sys.undelay(id)` 或 `sys.untick(id)`。停用脚本会清理计时器。
 
+### JavaScript 多文件脚本
+
+在「机器人」中选择「导入脚本包」，打开 UTF-8 编码的 ZIP。把 `main.js` 放在压缩包根目录。入口按顶层脚本执行，依赖文件按相对路径读取。下例包含两个文件。
+
+`main.js`
+
+```js
+const inspect = require("./lib/inspect");
+sys.alias("inspect", args => inspect(args[0]));
+```
+
+`lib/inspect.js`
+
+```js
+module.exports = function (target) {
+  if (target) sys.send("look " + target);
+};
+```
+
+启动后输入 `inspect tree`，当前角色会发出 `look tree`。每个脚本实例单独缓存模块。可使用 `exports.name` 或 `module.exports`。依赖使用 `./` 或 `../` 开头的包内路径，扩展名 `.js` 可省略。循环依赖、越界路径或缺失的模块会报告错误。
+
+ZIP 最多包含 64 个 JS 文件，单文件最多 262144 个字符，压缩文件及展开后的源码总量各限 512 KiB。在源码编辑器用「脚本文件」切换模块。分享 JSON 时 `source` 保存入口，`modules` 保存相对文件名到源码的映射。
+
 ### JavaScript 导航
 
 脚本在每次事件、命令与计时回调前更新当前账号的地图状态。`sys.gps.ready()` 检查地图加载，`worldKey()` 返回世界编号，`current()` 返回当前房间编号或 `null`。`go(target)` 接受房间编号或唯一名称，导航过程通过 `isNavigating()` 查询。`stop()` 和脚本停用只终止该脚本发起的导航。

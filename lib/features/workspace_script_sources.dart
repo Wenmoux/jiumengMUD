@@ -1,4 +1,4 @@
-// [INPUT]: 同包Lua或JavaScript源码、当前规则草稿与原样定义。
+// [INPUT]: 同包 Lua、JavaScript 入口和模块、规则草稿与定义。
 // [OUTPUT]: 源码编辑、同步引用规则和保留未修改原文。
 // [POS]: 脚本流程的源码编辑分部，不执行或转换扩展代码。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -100,6 +100,22 @@ class _JavaScriptSourceEditor extends StatefulWidget {
 
 class _JavaScriptSourceEditorState extends State<_JavaScriptSourceEditor> {
   late final _source = TextEditingController(text: widget.program.source);
+  late final _files = {
+    'main.js': widget.program.source,
+    ...widget.program.modules,
+  };
+  String _currentFile = 'main.js';
+
+  void _selectFile(String? name) {
+    if (name == null || name == _currentFile) return;
+    setState(() {
+      _files[_currentFile] = _source.text;
+      _currentFile = name;
+      _source.text = _files[name]!;
+      _error = '';
+    });
+  }
+
   late final _definitionDrafts = {...widget.program.definitions};
   late String _namespace = widget.program.definitions.containsKey('my')
       ? 'my'
@@ -128,10 +144,13 @@ class _JavaScriptSourceEditorState extends State<_JavaScriptSourceEditor> {
   void _save() {
     try {
       _storeDefinition();
+      _files[_currentFile] = _source.text;
+      final modules = {..._files}..remove('main.js');
       Navigator.pop(
         context,
         JavaScriptProgram(
-          source: _source.text,
+          source: _files['main.js']!,
+          modules: modules,
           invokeFunction: _invoke,
           definitions: _definitionDrafts,
         ),
@@ -167,10 +186,26 @@ class _JavaScriptSourceEditorState extends State<_JavaScriptSourceEditor> {
           builder: (context, constraints) => ListView(
             padding: const EdgeInsets.all(14),
             children: [
-              const Text('源码和定义会原样保存。未知定义保留，并在运行时提示。'),
+              if (_files.length > 1)
+                DropdownButtonFormField<String>(
+                  initialValue: _currentFile,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: '脚本文件',
+                    isDense: true,
+                  ),
+                  items: [
+                    for (final name in _files.keys)
+                      DropdownMenuItem(
+                        value: name,
+                        child: Text(name, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: _selectFile,
+                ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('按函数调用源码'),
+                title: const Text('按函数调用入口'),
                 value: _invoke,
                 onChanged: (value) => setState(() => _invoke = value),
               ),

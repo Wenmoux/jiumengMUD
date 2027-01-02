@@ -1,15 +1,34 @@
-// [INPUT]: 原JavaScript源码、执行模式与com/my定义JSON。
-// [OUTPUT]: 可保存、重读与编辑的源码方案和完整定义原文。
+// [INPUT]: JavaScript 入口、ZIP 模块、执行模式与 com/my 定义。
+// [OUTPUT]: 可保存和编辑的 JavaScript 入口、包内模块与定义。
 // [POS]: JavaScript导入的数据边界；不执行源码或创建运行句柄。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 import 'dart:convert';
+
+import 'package:archive/archive.dart';
 
 class JavaScriptProgram {
   JavaScriptProgram({
     this.source = '',
     this.invokeFunction = false,
     Map<String, String> definitions = const {},
-  }) : definitions = Map.unmodifiable(definitions) {
+    Map<String, String> modules = const {},
+  }) : definitions = Map.unmodifiable(definitions),
+       modules = Map.unmodifiable(modules) {
+    if (modules.length > 63 || modules.isNotEmpty && source.trim().isEmpty) {
+      throw const FormatException('JavaScript 包需要 main.js 入口和最多 63 个依赖文件');
+    }
+    final names = {'main.js'};
+    var byteCount = utf8.encode(source).length;
+    for (final entry in modules.entries) {
+      _checkPath(entry.key);
+      if (!names.add(entry.key.toLowerCase()) ||
+          entry.value.contains('\u0000') ||
+          entry.value.length > maxSourceLength) {
+        throw FormatException('模块重复或源码无效：${entry.key}');
+      }
+      byteCount +=
+          utf8.encode(entry.key).length + utf8.encode(entry.value).length;
+    }
     if (source.trim().isEmpty && definitions.isEmpty) {
       throw const FormatException('请填写脚本源码或导入定义');
     }
@@ -17,7 +36,7 @@ class JavaScriptProgram {
         source.length > maxSourceLength ||
         definitions.length > 2 ||
         !definitions.keys.every(const {'com', 'my'}.contains) ||
-        utf8.encode(source).length +
+        byteCount +
                 definitions.values.fold<int>(
                   0,
                   (total, value) => total + utf8.encode(value).length,
@@ -38,6 +57,64 @@ class JavaScriptProgram {
   final String source;
   final bool invokeFunction;
   final Map<String, String> definitions;
+  final Map<String, String> modules;
+
+  static void _checkPath(String path) {
+    if (path.length > 256 ||
+        !path.endsWith('.js') ||
+        path
+            .split('/')
+            .any(
+              (part) => !RegExp(
+                r'^[a-zA-Z0-9_\u3400-\u9fff-][a-zA-Z0-9_.\u3400-\u9fff-]*$',
+              ).hasMatch(part),
+            )) {
+      throw FormatException('请使用包内相对路径和 .js 扩展名：$path');
+    }
+  }
+
+  factory JavaScriptProgram.fromArchive(List<int> bytes) {
+    if (bytes.length > maxBytes) {
+      throw const FormatException('JavaScript ZIP 超过 512 KiB');
+    }
+    try {
+      return _readArchive(bytes);
+    } on ArchiveException {
+      throw const FormatException('JavaScript ZIP 损坏或格式不支持');
+    }
+  }
+
+  static JavaScriptProgram _readArchive(List<int> bytes) {
+    final decoder = ZipDecoder();
+    final archive = decoder.decodeBytes(bytes, verify: true);
+    if (decoder.directory.fileHeaders.length != archive.length) {
+      throw const FormatException('JavaScript ZIP 中存在同名文件');
+    }
+    final files = <String, String>{};
+    var remaining = maxBytes;
+    for (final file in archive) {
+      if (file.isSymbolicLink) {
+        throw const FormatException('JavaScript 包不能包含链接');
+      }
+      if (!file.isFile) continue;
+      _checkPath(file.name);
+      if (files.length >= 64 ||
+          file.size < 0 ||
+          file.size > remaining ||
+          files.containsKey(file.name)) {
+        throw const FormatException('JavaScript 包的文件重复或超出容量');
+      }
+      final data = file.content;
+      if (data.length != file.size) {
+        throw const FormatException('JavaScript 模块长度与清单不符');
+      }
+      remaining -= data.length;
+      files[file.name] = utf8.decode(data);
+    }
+    final entry = files.remove('main.js');
+    if (entry == null) throw const FormatException('请在 ZIP 根目录放置 main.js');
+    return JavaScriptProgram(source: entry, modules: files);
+  }
 
   factory JavaScriptProgram.fromJson(Object? raw) {
     if (raw is! Map ||
@@ -52,7 +129,13 @@ class JavaScriptProgram {
     )) {
       throw const FormatException('定义须为命名空间与JSON文字表');
     }
+    final modules = raw['modules'] ?? const {};
+    if (modules is! Map ||
+        modules.entries.any((e) => e.key is! String || e.value is! String)) {
+      throw const FormatException('modules 须为文件名与源码的映射');
+    }
     return JavaScriptProgram(
+      modules: modules.cast<String, String>(),
       source: raw['source'] as String,
       invokeFunction: raw['invokeFunction'] as bool,
       definitions: definitions.cast<String, String>(),
@@ -63,6 +146,7 @@ class JavaScriptProgram {
     'source': source,
     'invokeFunction': invokeFunction,
     'definitions': definitions,
+    if (modules.isNotEmpty) 'modules': modules,
   };
 
   static Map<String, dynamic> validateDefinitions(String text) {
@@ -90,8 +174,9 @@ class JavaScriptProgram {
         'action',
         'actions_or',
         'actions_and',
-      }.contains(item['type']))
+      }.contains(item['type'])) {
         continue;
+      }
       if (const {'fun', 'var', 'alias'}.contains(item['type']) &&
           (item['name'] is! String ||
               (item['name'] as String).trim().isEmpty)) {

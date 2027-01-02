@@ -1,4 +1,4 @@
-// [INPUT]: 专用JavaScript引擎与宿主效果回调，不依赖网络或界面对象。
+// [INPUT]: 脚本私有引擎、包内依赖和宿主效果回调。
 // [OUTPUT]: javascriptCompatibility，提供原脚本闭包、异步回调和有界宿主契约。
 // [POS]: 通用JavaScript运行时的内存引导，宿主负责原生中断和引擎释放。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -505,7 +505,46 @@ const javascriptCompatibility = r'''
   }
   sys._loadJson = (data, prefix) => entry('导入定义', () => loadDefinitions(data, prefix));
 
+  function loadModules(files) {
+    const cache = new Map();
+    const loading = new Set();
+    function resolve(parent, request) {
+      checkedText(request, limits.name, '模块路径');
+      if (!request.startsWith('./') && !request.startsWith('../')) {
+        throw new Error('请使用包内相对路径：' + request);
+      }
+      const path = parent.split('/').slice(0, -1);
+      for (const part of request.split('/')) {
+        if (part === '.') continue;
+        if (part === '..') {
+          if (!path.length) throw new Error('模块超出脚本包：' + request);
+          path.pop();
+        } else path.push(part);
+      }
+      const key = path.join('/');
+      return key.endsWith('.js') ? key : key + '.js';
+    }
+    function requireFrom(parent) {
+      return request => {
+        const key = resolve(parent, request);
+        if (cache.has(key)) return cache.get(key);
+        if (!Object.prototype.hasOwnProperty.call(files, key)) throw new Error('缺少模块：' + key);
+        if (loading.has(key)) throw new Error('循环依赖：' + [...loading, key].join(' → '));
+        loading.add(key);
+        try {
+          const module = { exports: {} };
+          const execute = new Function('require', 'module', 'exports', checkedText(files[key], limits.source, key));
+          execute(requireFrom(key), module, module.exports);
+          cache.set(key, module.exports);
+          return module.exports;
+        } finally { loading.delete(key); }
+      };
+    }
+    root.require = requireFrom('main.js');
+  }
+
   root.__sysHost = Object.freeze({
+    loadModules,
     receive: (raw, clean) => entry('接收记录', () => receive(raw, clean)),
     command: command => entry('执行命令', () => sys.send(command)),
     fireTimer: id => entry('计时回调', () => fireTimer(id)),

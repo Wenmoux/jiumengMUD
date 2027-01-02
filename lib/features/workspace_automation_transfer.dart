@@ -1,4 +1,4 @@
-// [INPUT]: 规则、机器人、别名、合集或独立脚本包和账号库保存回调。
+// [INPUT]: 规则、机器人、别名、JavaScript ZIP、脚本包和账号库保存回调。
 // [OUTPUT]: 原包入口优先导入，可切换预设，按原按钮归组选项和预检参数。
 // [POS]: Workspace 自动化的导入导出分部；预检只转换本地数据。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -149,9 +149,21 @@ class _AutomationTransferState extends State<_AutomationTransfer> {
         XTypeGroup(
           label: widget.robots ? '机器人方案' : '触发规则',
           extensions: widget.robots
-              ? const ['lsu', 'lsp', 'json', 'js', 'txt']
-              : const ['lsu', 'lsp', 'mud', 'txt', 'js', 'json', 'mcl', 'xml'],
+              ? const ['lsu', 'lsp', 'json', 'js', 'txt', 'zip']
+              : const [
+                  'lsu',
+                  'lsp',
+                  'mud',
+                  'txt',
+                  'js',
+                  'json',
+                  'mcl',
+                  'xml',
+                  'zip',
+                ],
           mimeTypes: [
+            'application/zip',
+            'application/javascript',
             if (widget.robots) 'application/json',
             if (!widget.robots) ...[
               'text/plain',
@@ -170,7 +182,9 @@ class _AutomationTransferState extends State<_AutomationTransfer> {
     }
     _invalidate();
     if (!widget.robots) raw.clear();
-    if (await file.length() > (widget.robots ? 3200000 : 256 * 1024)) {
+    final archiveJs = file.name.toLowerCase().endsWith('.zip');
+    final maxSize = widget.robots ? 3200000 : automationTriggerLimit;
+    if (await file.length() > maxSize) {
       throw const FormatException('文件过大，请拆分方案');
     }
     final bytes = await file.readAsBytes();
@@ -187,7 +201,7 @@ class _AutomationTransferState extends State<_AutomationTransfer> {
       final definitionFile =
           fileName.toLowerCase().endsWith('.json') &&
           JavaScriptProgram.tryRead(utf8.decode(bytes)) != null;
-      if (scriptFile || definitionFile) {
+      if (scriptFile || definitionFile || archiveJs) {
         final javascript = importLegacyAutomation(
           bytes,
           availableRules: widget.availableRules,

@@ -1,4 +1,4 @@
-// [INPUT]: 文本、XML、JavaScript源码与定义JSON、二进制脚本包。
+// [INPUT]: 文本、XML、JavaScript 源码、ZIP 模块、定义与二进制脚本包。
 // [OUTPUT]: 按来源序号还原流程，完整保存JavaScript源码与定义。
 // [POS]: 旧规则只读转换入口。运行与发送复用原自动化模型。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -71,6 +71,16 @@ LegacyAutomation importLegacyAutomation(
 }) {
   if (isLsuArchive(bytes)) {
     return _importLsu(bytes, availableRules, availableAliases);
+  }
+  if (sourceName.toLowerCase().endsWith('.zip')) {
+    if (availableRules < 1) throw const FormatException('当前账号没有剩余规则容量');
+    final program = JavaScriptProgram.fromArchive(bytes);
+    return (
+      format: 'JavaScript',
+      rules: [_javascriptEntry(program, sourceName: sourceName)],
+      aliases: const [],
+      skipped: const [],
+    );
   }
   if (bytes.isNotEmpty &&
       bytes.length <= JavaScriptProgram.maxBytes &&
@@ -256,7 +266,7 @@ AutomationTrigger _javascriptEntry(
   final label = sourceName
       .split(RegExp(r'[/\\]'))
       .last
-      .replaceFirst(RegExp(r'\.(?:json|js|txt)$', caseSensitive: false), '')
+      .replaceFirst(RegExp(r'\.(?:json|js|txt|zip)$', caseSensitive: false), '')
       .trim();
   return AutomationTrigger(
     id: 'javascript-$scope',
