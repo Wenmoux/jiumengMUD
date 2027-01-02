@@ -125,7 +125,8 @@ class AnsiPanels {
           AnsiPanelType.inventory => storage?.name ?? '行囊',
           AnsiPanelType.character => '人物属性',
           AnsiPanelType.skills => '技能列表',
-          AnsiPanelType.players => order.startsWith('look ') ? '查看' : '江湖道友',
+          AnsiPanelType.players =>
+            targetOfCommand?.call(order) != null ? '查看' : '江湖道友',
           AnsiPanelType.map => '舆图',
           AnsiPanelType.activation =>
             order == skillCommands?.current ||
@@ -133,12 +134,7 @@ class AnsiPanels {
                     skillCommands?.changesActivation(order) == true
                 ? '当前激发'
                 : '当前备招',
-          AnsiPanelType.commerce =>
-            order.startsWith('list')
-                ? '商人物品'
-                : order.startsWith('buy ')
-                ? '购买回执'
-                : '随身商店',
+          AnsiPanelType.commerce => rule?.title ?? '商人物品',
           _ => rule?.title ?? '江湖互动',
         };
     lines.clear();
@@ -234,7 +230,7 @@ class AnsiPanels {
     if (channel == null &&
         (_dataRow.hasMatch(plain) ||
             type == AnsiPanelType.skills && AnsiActor.skill(raw) != null ||
-            command?.startsWith('look ') == true &&
+            targetOfCommand?.call(command) != null &&
                 RegExp(r'^(?:[他她它这那此该]|使用|装备|穿戴|佩戴|持有|修炼|说明|效果)')
                     .hasMatch(plain))) {
       if (commit) _messages.clear();

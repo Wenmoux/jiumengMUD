@@ -180,8 +180,9 @@ extension _WorkspaceInteraction on _WorkspaceState {
     final label = widget.session.objects
         .where((object) {
           final command = object.command;
-          return command.startsWith('look ') &&
-              command.substring(5).trim() == target;
+          return object.key == target ||
+              command.trim() == target ||
+              widget.session.ansiActorTarget(command) == target;
         })
         .firstOrNull
         ?.label;

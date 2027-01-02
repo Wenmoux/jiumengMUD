@@ -272,15 +272,15 @@ extension GameSessionAnsiPanels on GameSession {
         : null;
     if (title == null && person != null) {
       final subject = objects
-          .where((a) => a.command == 'look $person')
+          .where((a) => ansiActorTarget(a.command) == person)
           .firstOrNull;
       final name = subject?.label ?? person;
-      title =
-          '$name · ${source.startsWith('hp ')
-              ? '状态'
-              : source.startsWith('score ')
-              ? '属性'
-              : '查看'}';
+      final titleKind = switch (matchedRule?.rule.family) {
+        'status' => '状态',
+        'character' || 'profile' => '属性',
+        _ => '查看',
+      };
+      title = '$name · $titleKind';
     }
     _cancelAnsiPanel(preserve: sourceRequest, continuingPage: page);
     try {
@@ -301,7 +301,8 @@ extension GameSessionAnsiPanels on GameSession {
                     : 'query')
           : ansiCatalogKey(source) == 'inventory'
           ? 'inventory'
-          : person != null && objects.any((a) => a.command == 'look $person')
+          : person != null &&
+                objects.any((a) => ansiActorTarget(a.command) == person)
           ? 'scene'
           : 'query';
     } on FormatException catch (error) {
