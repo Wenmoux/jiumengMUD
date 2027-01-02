@@ -1,4 +1,4 @@
-// [INPUT]: 人物查看回包、房间代次和服务器查询通道。
+// [INPUT]: 人物补查模板、人物查看回包、房间代次和服务器查询通道。
 // [OUTPUT]: 按目标发布人物话题、购物资格及同一房间的 GPS 货单。
 // [POS]: ANSI 人物补查出口；学习次数由共享目录与逐次查询执行。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -13,12 +13,16 @@ extension GameSessionAnsiActor on GameSession {
   ];
 
   void _probeAnsiActorFacts() {
-    if (_ansiRefresh.queuedPanel != null ||
+    if (_ansiRefresh.adapterActivationPending ||
+        _ansiRefresh.queuedPanel != null ||
         _ansiRefresh.automationQuery != null) {
       return;
     }
+    final queries = ansiPanels.actorQueries;
     final target = ansiActorTarget(ansiPanels.command);
-    if (target == null ||
+    if (queries == null ||
+        target == null ||
+        !AnsiActor.validTarget(target) ||
         ansiPanels.waiting ||
         !ansiPanels.characterInspection ||
         ansiPanels.sourceRoomRevision != roomRevision ||
@@ -31,8 +35,10 @@ extension GameSessionAnsiActor on GameSession {
       state.actorVendors.clear();
       state.actorTopics.clear();
     }
-    final inquiry = !state.actorTopics.containsKey(target);
-    if ((!inquiry && state.actorVendors.containsKey(target)) ||
+    final inquiry =
+        queries.probeTopics && !state.actorTopics.containsKey(target);
+    if ((!inquiry &&
+            (!queries.probeVendor || state.actorVendors.containsKey(target))) ||
         state.actorProbe != null) {
       return;
     }
@@ -40,6 +46,7 @@ extension GameSessionAnsiActor on GameSession {
       target,
       roomRevision,
       panel!,
+      queries: queries,
       inquiry: inquiry,
       selfNames: _ansiReplyNames,
     );
@@ -70,6 +77,7 @@ extension GameSessionAnsiActor on GameSession {
         if (identical(state.actorProbe, probe)) {
           state.actorProbe = null;
           _beginAnsiDrain();
+          _activatePendingAnsiAdapter();
           notice = '人物补查超时，正在结束上次查询。';
           _notify();
         }
@@ -82,10 +90,7 @@ extension GameSessionAnsiActor on GameSession {
     if (probe == null || !probe.sent) return false;
     if (probe.reply.isPrompt(text) &&
         (probe.inquiry
-            ? AnsiInquiry.awaitingBody(
-                probe.command,
-                probe.reply.lines.join('\n'),
-              )
+            ? probe.reply.awaitingInquiryBody()
             : _effectiveAnsiAdapter?.recordEnd != null &&
                   AnsiRendition.text(probe.reply.source).trim().isEmpty)) {
       return true;
@@ -104,12 +109,17 @@ extension GameSessionAnsiActor on GameSession {
               .expand((e) => e.actions)
               .toList();
         } else {
-          final catalog = AnsiCommerce.read(probe.command, probe.reply.source);
+          final catalog = AnsiCommerce.read(
+            probe.command,
+            probe.reply.source,
+            queries: probe.reply.actorQueries,
+          );
           _ansiRefresh.actorVendors[probe.target] = catalog != null;
           _gpsGoods(probe.command, probe.reply.source, probe.revision);
         }
         if (identical(panel, probe.owner)) _publishAnsiPanel();
       }
+      _activatePendingAnsiAdapter();
       final queued = _ansiRefresh.queuedPanel;
       if (queued != null) {
         _ansiRefresh.queuedPanel = null;
@@ -142,9 +152,13 @@ class _AnsiActorProbe {
     this.target,
     this.revision,
     this.owner, {
+    required AnsiActorQueries queries,
     required this.inquiry,
     Iterable<String> selfNames = const [],
-  }) {
+  }) : command = inquiry
+           ? queries.ask(target, queries.all)
+           : queries.goods(target) {
+    reply.actorQueries = queries;
     reply.begin(command, roomRevision: revision, selfNames: selfNames);
   }
   final String target;
@@ -152,7 +166,7 @@ class _AnsiActorProbe {
   final GameEvent owner;
   final bool inquiry;
   bool sent = false;
-  String get command => inquiry ? 'ask $target about all' : 'list $target';
+  final String command;
   final reply = AnsiPanels();
   Timer? timeout;
 }

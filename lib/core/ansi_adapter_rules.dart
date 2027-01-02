@@ -533,6 +533,7 @@ class AnsiAdapterPackage {
       'storage',
       'clientActions',
       'equipmentActions',
+      'actorQueries',
       'skillCommands',
       'autoMoves',
     }, '适配包');

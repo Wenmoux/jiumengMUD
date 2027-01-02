@@ -1,4 +1,4 @@
-// [INPUT]: 适配包登录、房间、频道、实体与按钮的单行规则。
+// [INPUT]: 登录、房间、频道、人物补查、实体与按钮的单行规则。
 // [OUTPUT]: 登录状态转换、已编译的匹配器、移动刷新策略和用户动作。
 // [POS]: ANSI 实时行匹配；命令回包由独立解析器处理。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -168,8 +168,68 @@ Map<AnsiLoginStep, Set<AnsiLoginStep>>? _loginTransitions(dynamic raw) {
   return Map.unmodifiable(result);
 }
 
+class AnsiActorQueries {
+  AnsiActorQueries._(
+    this.inquiry,
+    this.all,
+    this.merchant,
+    this.probeTopics,
+    this.probeVendor,
+  );
+  final String inquiry, all, merchant;
+  final bool probeTopics, probeVendor;
+
+  factory AnsiActorQueries.parse(dynamic value) {
+    final row = adapterObject(value, {
+      'inquiry',
+      'all',
+      'merchant',
+      'probeTopics',
+      'probeVendor',
+    }, 'actorQueries');
+    final inquiry = adapterString(row['inquiry'], 'actorQueries.inquiry');
+    if (!RegExp(
+      r'^[A-Za-z][A-Za-z0-9_ -]* \{target\} [A-Za-z0-9_ -]*\{topic\}$',
+    ).hasMatch(inquiry)) {
+      throw const FormatException(
+        'actorQueries.inquiry 须依次包含 {target} 和 {topic}',
+      );
+    }
+    final merchant = AnsiLineRules._template({
+      'commandTemplate': row['merchant'],
+    });
+    final all = _id(row['all'], 'actorQueries.all');
+    return AnsiActorQueries._(
+      inquiry,
+      all,
+      merchant,
+      row['probeTopics'] as bool? ?? true,
+      row['probeVendor'] as bool? ?? true,
+    );
+  }
+
+  String ask(String target, String topic) =>
+      inquiry.replaceFirst('{target}', target).replaceFirst('{topic}', topic);
+  String goods(String target) => merchant.replaceFirst('{target}', target);
+  static RegExp _patternFor(String template) {
+    final pattern = RegExp.escape(template)
+        .replaceFirst(RegExp.escape('{target}'), r'(.+?)')
+        .replaceFirst(RegExp.escape('{topic}'), r'(.+)');
+    return RegExp('^$pattern\$');
+  }
+
+  late final _question = _patternFor(inquiry);
+  late final _vendor = _patternFor(merchant);
+  RegExpMatch? question(String order) => _question.firstMatch(order);
+  String? seller(String order) => _vendor.firstMatch(order)?[1];
+}
+
 class AnsiLineRules {
-  AnsiLineRules(Map<String, dynamic> package) {
+  final AnsiActorQueries? actorQueries;
+  AnsiLineRules(Map<String, dynamic> package)
+    : actorQueries = package.containsKey('actorQueries')
+          ? AnsiActorQueries.parse(package['actorQueries'])
+          : null {
     final login = adapterObject(package['login'] ?? {}, {
       'accountPrompt',
       'passwordPrompt',

@@ -60,6 +60,9 @@ class _AnsiRefresh {
   }
 
   void configureCollector(AnsiPanels panels) {
+    panels.actorQueries =
+        selection.package?.lines.actorQueries ??
+        selection.generic?.lines.actorQueries;
     panels.skillCommands = skills.commands;
     panels.channelOf = channelOf;
     panels.classifyCommand = classifyCommand;
@@ -79,6 +82,9 @@ class _AnsiRefresh {
   bool get adapterActivationPending => pendingAdapter != null;
 
   void activatePendingAdapter() {
+    actorFactsRevision = -1;
+    actorVendors.clear();
+    actorTopics.clear();
     selection = pendingAdapter!;
     bindSkills();
     pendingAdapter = null;

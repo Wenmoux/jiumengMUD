@@ -1,9 +1,10 @@
-// [INPUT]: shop 八栏目、普通 list 货单、商人编号现货单和风云货品价格表。
+// [INPUT]: 商人查询模板、栏目菜单、普通货单、编号现货单和货品价格表。
 // [OUTPUT]: 商品目录、已知购买操作、分类分页按钮与 merchantItems 货单快照。
 // [POS]: ANSI 交易适配器。共享目录与 GPS 读取同一套商品事实。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import '../models.dart';
+import '../ansi_adapter_rules.dart';
 import 'ansi_actor.dart';
 
 class AnsiCommerce {
@@ -56,12 +57,14 @@ class AnsiCommerce {
   }
 
   static ({String title, List<GameEvent> events, List<GameAction> navigation})?
-  read(String query, String source) {
-    if (!validQuery(query)) return null;
+  read(String query, String source, {AnsiActorQueries? queries}) {
+    final seller = queries?.seller(query);
+    if (seller != null && !AnsiActor.validTarget(seller)) return null;
+    if (seller == null && !validQuery(query)) return null;
     final rows = source.split('\n');
     final lines = rows.map(plain).toList();
-    if (query == 'list' || query.startsWith('list ')) {
-      return _merchant(query, source, lines);
+    if (seller != null || query == 'list' || query.startsWith('list ')) {
+      return _merchant(query, source, lines, seller, queries);
     }
     final menu = lines.where((s) => RegExp(r'^\[1\].*\[8\]').hasMatch(s));
     if (menu.isEmpty) return null;
@@ -222,9 +225,9 @@ class AnsiCommerce {
   }
 
   static List<({String id, String name, String price, String stock})>
-  merchantItems(String query, String source) {
-    if (query != 'list' && !query.startsWith('list ')) return const [];
-    final catalog = read(query, source)?.events.first.catalog;
+  merchantItems(String query, String source, AnsiActorQueries queries) {
+    if (queries.seller(query) == null) return const [];
+    final catalog = read(query, source, queries: queries)?.events.first.catalog;
     if (catalog == null) return const [];
     return [
       for (final entry in catalog.entries)
@@ -298,7 +301,13 @@ class AnsiCommerce {
   }
 
   static ({String title, List<GameEvent> events, List<GameAction> navigation})?
-  _merchant(String query, String source, List<String> lines) {
+  _merchant(
+    String query,
+    String source,
+    List<String> lines,
+    String? seller,
+    AnsiActorQueries? queries,
+  ) {
     bool isListHeader(String line) =>
         line == '你可以购买下列这些东西：' || _offerHeader.hasMatch(line);
     final start = lines.indexWhere(isListHeader);
@@ -310,7 +319,7 @@ class AnsiCommerce {
                 lines.indexWhere(_priceHeader.hasMatch, table + 1) >= 0)) {
       return null;
     }
-    final merchant = AnsiActor.targetOf(query, {'list'});
+    final merchant = seller ?? AnsiActor.targetOf(query, {'list'});
     final products = table >= 0
         ? _priceTable(lines, table)
         : _ordinaryList(lines, start, merchant);
@@ -335,7 +344,7 @@ class AnsiCommerce {
               command: '',
               operation: CatalogOperation(
                 label: '选择店主',
-                commandTemplate: 'list {店主}',
+                commandTemplate: queries?.goods('{店主}') ?? 'list {店主}',
                 parameters: [
                   CatalogParameter(
                     name: '店主',

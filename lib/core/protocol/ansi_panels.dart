@@ -35,6 +35,16 @@ class AnsiPanels {
   ChatCategory? Function(String) channelOf = ansiChatCategory;
   List<GameAction> Function(String target, bool vendor)? actorActions;
   String? Function(String? order)? targetOfCommand;
+  AnsiInquiry? _inquiry;
+  AnsiActorQueries? get actorQueries => _inquiry?.queries;
+  set actorQueries(AnsiActorQueries? value) {
+    if (!identical(value, actorQueries)) {
+      _inquiry = value == null ? null : AnsiInquiry(value);
+    }
+  }
+
+  bool awaitingInquiryBody() =>
+      _inquiry?.awaitingBody(command, lines.join('\n')) == true;
   AnsiSkillCommands? skillCommands;
   String inventoryCommand = 'inventory';
   AnsiPanelType? Function(String order)? classifyCommand;
@@ -203,8 +213,7 @@ class AnsiPanels {
     if (plain.startsWith('>') &&
         (requireBody &&
                 lines.every((row) => AnsiRendition.text(row).trim().isEmpty) ||
-            command?.startsWith('ask ') == true &&
-                AnsiInquiry.awaitingBody(command, lines.join('\n')))) {
+            awaitingInquiryBody())) {
       do {
         plain = plain.substring(1).trimLeft();
         raw = raw.replaceFirst('>', '');
@@ -402,11 +411,7 @@ class AnsiPanels {
       if (players != null) return players;
     }
     {
-      final inquiry = AnsiInquiry.events(
-        command ?? '',
-        source,
-        sourceRoomRevision,
-      );
+      final inquiry = _inquiry?.events(command ?? '', source);
       if (inquiry != null) {
         title = inquiry.first.text.split('\n').first;
         return inquiry;
@@ -420,7 +425,11 @@ class AnsiPanels {
       }
     }
     if (type == AnsiPanelType.commerce) {
-      final catalog = AnsiCommerce.read(command!, source);
+      final catalog = AnsiCommerce.read(
+        command!,
+        source,
+        queries: actorQueries,
+      );
       if (catalog != null) {
         title = catalog.title;
         navigation = catalog.navigation;
@@ -685,16 +694,17 @@ class AnsiPanels {
           columns: 1,
           actions: [
             ...inquiries,
-            GameAction(
-              key: 'ask_manual',
-              label: '自定话题',
-              command: '',
-              operation: CatalogOperation(
+            if (actorQueries case final queries?)
+              GameAction(
+                key: 'ask_manual',
                 label: '自定话题',
-                commandTemplate: 'ask $person about {话题}',
-                parameters: [CatalogParameter(name: '话题')],
+                command: '',
+                operation: CatalogOperation(
+                  label: '自定话题',
+                  commandTemplate: queries.ask(person, '{话题}'),
+                  parameters: [CatalogParameter(name: '话题')],
+                ),
               ),
-            ),
           ],
         ),
       if (actions.isNotEmpty)

@@ -129,45 +129,6 @@ class AnsiActor {
         operation: AnsiGive(target, query: query),
       );
 
-  static List<GameAction> actions(String target, {bool vendor = false}) {
-    if (!validTarget(target)) {
-      throw const FormatException('人物操作须绑定有效的服务端对象代号');
-    }
-    GameAction action(
-      String key,
-      String label,
-      String command, {
-      bool confirm = false,
-    }) => GameAction(
-      key: key,
-      label: label,
-      command: confirm ? '' : command,
-      operation: CatalogOperation(
-        label: label,
-        commandTemplate: command,
-        confirm: confirm,
-        confirmationPrompt: switch (key) {
-          'kill' => '确认击杀 $target？',
-          'fight' => '确认与 $target 切磋？',
-          'apprentice' => '确认向 $target 拜师？',
-          _ => null,
-        },
-        opensCatalog: key != 'apprentice',
-      ),
-    );
-    return [
-      action('look', '查看描述', 'look $target'),
-      action('hp', '人物状态', 'hp $target'),
-      action('score', '综合属性', 'score $target'),
-      action('kill', '击杀', 'kill $target', confirm: true),
-      action('fight', '切磋', 'fight $target', confirm: true),
-      giveAction(target),
-      action('skills', '查看技能', 'skills $target'),
-      if (vendor) action('shopping', '购物', 'list $target'),
-      action('apprentice', '拜师', 'apprentice $target', confirm: true),
-    ];
-  }
-
   static String actionKey(GameAction action) {
     final command = action.operation?.commandTemplate ?? action.command;
     final verb = command.trim().split(RegExp(r'\s+')).first.toLowerCase();

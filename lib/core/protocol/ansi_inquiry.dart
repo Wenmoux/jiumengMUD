@@ -1,15 +1,20 @@
-// [INPUT]: 当前人物的询问回显、带色编号清单与完整目标代号。
+// [INPUT]: 话题模板、当前人物的询问回显、带色编号清单与目标代号。
 // [OUTPUT]: 按人名、连续序号、声明条数或悄声结语确认话题，绑定原始询问词。
 // [POS]: ANSI 问答事实适配器；会话负责话题目录的请求身份。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import '../models.dart';
+import '../ansi_adapter_rules.dart';
 import 'ansi_actor.dart';
 import 'ansi_rendition.dart';
 
 class AnsiInquiry {
-  static final _echo = RegExp(
-    r'^你向\s*(.{1,80}?)\s*打听有关\s*[『「“"]all[』」”"]\s*的消息[。.]\s*',
+  AnsiInquiry(this.queries);
+  final AnsiActorQueries queries;
+  late final _echo = RegExp(
+    r'^你向\s*(.{1,80}?)\s*打听有关\s*[『「“"]' +
+        RegExp.escape(queries.all) +
+        r'[』」”"]\s*的消息[。.]\s*',
   );
   static final _header = RegExp(
     r'^你可以向\s*([^：:]{1,80}?)\s*打听的小道消息共有\s*(\d{1,2})\s*条\s*[，,]\s*具体如下\s*[：:]\s*',
@@ -19,9 +24,10 @@ class AnsiInquiry {
   );
   static final _closing = RegExp(r'这些事情\s*[，,]\s*你若想知道的话可以问我\s*[！!。.]?\s*$');
   static final _leadingPrompt = RegExp(r'^(?:>\s*)+');
-  static final _askAll = RegExp(r'^ask .+ about all$');
-  static bool awaitingBody(String? command, String source) {
-    if (command == null || !_askAll.hasMatch(command)) return false;
+  bool awaitingBody(String? command, String source) {
+    if (command == null || queries.question(command)?[2] != queries.all) {
+      return false;
+    }
     final plain = AnsiRendition.text(source).trim();
     return plain.isEmpty || _echo.firstMatch(plain)?.end == plain.length;
   }
@@ -60,7 +66,7 @@ class AnsiInquiry {
               (tens[2]!.isEmpty ? 0 : digits.indexOf(tens[2]!));
   }
 
-  static List<String> topics(String target, String source) {
+  List<String> topics(String target, String source) {
     final plain = AnsiRendition.text(source);
     if (!AnsiActor.validTarget(target) ||
         RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]').hasMatch(plain)) {
@@ -127,8 +133,8 @@ class AnsiInquiry {
         }
         if (RegExp(r'例如|比如|示例|不要|不能|禁止|不可').hasMatch(row)) continue;
         final explicit = RegExp(
-          '(?:^|[（(「『“])(?:[^()]*?用\\s*)?ask '
-          '${RegExp.escape(target)} about ([A-Za-z0-9_\\-\\u3400-\\u9fff]{1,120})(?:[）)」』”]|\\s*\$)',
+          '(?:^|[（(「『“])(?:[^()]*?用\\s*)?'
+          '${RegExp.escape(queries.ask(target, ''))}([A-Za-z0-9_\\-\\u3400-\\u9fff]{1,120})(?:[）)」』”]|\\s*\$)',
         ).allMatches(row);
         for (final match in explicit) {
           found.add(match[1]!);
@@ -139,17 +145,18 @@ class AnsiInquiry {
         .where(
           (s) =>
               _topic.hasMatch(s) &&
-              !const {'all', '目录', '问题', '全部话题'}.contains(s),
+              s != queries.all &&
+              !const {'目录', '问题', '全部话题'}.contains(s),
         )
         .take(80)
         .toList();
   }
 
-  static List<GameEvent>? events(String command, String source, int revision) {
-    final query = RegExp(r'^ask (.+?) about (.+)$').firstMatch(command);
+  List<GameEvent>? events(String command, String source) {
+    final query = queries.question(command);
     if (query == null || !AnsiActor.validTarget(query[1]!)) return null;
     final target = query[1]!;
-    final all = query[2] == 'all';
+    final all = query[2] == queries.all;
     final title = all ? '询问话题' : '询问 · ${query[2]}';
     final list = all ? topics(target, source) : const <String>[];
     GameAction action(String key, String label, String command) => GameAction(
@@ -164,17 +171,17 @@ class AnsiInquiry {
     );
     final primary = [
       for (final topic in list)
-        action(topic, _labels[topic] ?? topic, 'ask $target about $topic'),
+        action(topic, _labels[topic] ?? topic, queries.ask(target, topic)),
     ];
     final secondary = [
-      action('all', all ? '刷新话题' : '返回话题', 'ask $target about all'),
+      action('all', all ? '刷新话题' : '返回话题', queries.ask(target, queries.all)),
       GameAction(
         key: 'manual',
         label: '手动询问',
         command: '',
         operation: CatalogOperation(
           label: '手动询问',
-          commandTemplate: 'ask $target about {话题}',
+          commandTemplate: queries.ask(target, '{话题}'),
           opensCatalog: true,
           parameters: [CatalogParameter(name: '话题')],
         ),

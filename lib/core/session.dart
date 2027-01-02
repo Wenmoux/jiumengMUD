@@ -38,7 +38,6 @@ import 'protocol/ansi_chat.dart';
 import 'protocol/ansi_environment.dart';
 import 'protocol/ansi_panels.dart';
 import 'protocol/ansi_actor.dart';
-import 'protocol/ansi_inquiry.dart';
 import 'protocol/ansi_amp_inventory.dart';
 import 'protocol/ansi_commerce.dart';
 import 'protocol/ansi_skills.dart';

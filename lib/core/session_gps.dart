@@ -1,4 +1,4 @@
-// [INPUT]: 会话身份、风云端点、结构化房间索引与副本标识、货单和发令队列。
+// [INPUT]: 会话身份、端点、结构化房间索引与副本标识、商人模板和发令队列。
 // [OUTPUT]: 当前连接的 gps、方向与换乘复核、下车完成查询和交通停止通知。
 // [POS]: GameSession 的导航适配层。面板与传输共享同一定位器。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -143,11 +143,13 @@ extension GameSessionGps on GameSession {
 
   void _gpsGoods(String command, String source, int revision) {
     if (_gps?.recording != true || revision != roomRevision) return;
-    final target = AnsiActor.targetOf(command, {'list'});
+    final queries = ansiPanels.actorQueries;
+    if (queries == null) return;
+    final target = queries.seller(command);
     if (target == null || !objects.any((item) => item.key == target)) return;
     try {
       _gps?.merchant(revision, target, [
-        for (final row in AnsiCommerce.merchantItems(command, source))
+        for (final row in AnsiCommerce.merchantItems(command, source, queries))
           GpsEntry.product(
             id: row.id,
             name: row.name,

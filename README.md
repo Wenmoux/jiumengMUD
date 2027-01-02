@@ -32,6 +32,7 @@ ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最
 | `room` | `headingPattern` 和 `exitPattern` 的第一组分别捕获房名与出口正文。`refreshAfterMove` 控制移动后是否补发观察。 |
 | `roomEntities` | 数组项指定 `kind` 为 `person` 或 `object`。`pattern` 前两组捕获名称和目标 ID，如 `^人：([^/]+)/([a-z ]+)$`。 |
 | `person`、`object` | 动作数组，例如 `[{"name":"查看","commandTemplate":"look {target}"}]`。 |
+| `actorQueries` | `inquiry` 使用 `{target}` 和 `{topic}` 生成询问命令，`all` 指定查询全部话题的关键词。`merchant` 使用 `{target}` 查询商人的货单。`probeTopics`、`probeVendor` 分别控制查看人物后的自动补查。省略整个对象时继承通用模板。 |
 | `skillCommands` | 武学列表用 `list`，当前激发和候选查询用 `current`、`choices`。查看、激发、放弃和练习的动词分别为 `inspect`、`activate`、`abandon`、`practice`。省略整个对象时读取[通用配置](assets/ansi-adapters/generic.json)。 |
 | `autoMoves` | 手动探测和启动自动招式。由 `query` 查询本人状态，`field` 对应当前值/上限字段。当比例低于 `thresholdPercent` 时按顺序发送 `recovery` 中的单条命令，连续执行上限为 `maxRounds`。参考[仙侣配置](assets/ansi-adapters/xianlv.json)。 |
 | `equipmentActions` | 按装备类别声明 `equip` 和 `unequip` 模板。支持 `{id}` 与 `{slot}`，配置存在时覆盖通用装备命令。 |

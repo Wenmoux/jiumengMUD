@@ -65,6 +65,17 @@ extension GameSessionAnsiRules on GameSession {
       _ => null,
     };
     if (configured != null) return configured;
+    final queries = ansiPanels.actorQueries;
+    if (rule == null && queries != null) {
+      final vendor = queries.seller(order);
+      if (vendor != null && AnsiActor.validTarget(vendor)) {
+        return AnsiPanelType.commerce;
+      }
+      final question = queries.question(order);
+      if (question != null && AnsiActor.validTarget(question[1]!)) {
+        return AnsiPanelType.text;
+      }
+    }
     final skills = _ansiRefresh.skills.commands;
     if (skills != null && rule == null) {
       if (order == skills.list) return AnsiPanelType.skills;
@@ -113,7 +124,22 @@ extension GameSessionAnsiRules on GameSession {
     final actions = <String, GameAction>{};
     for (final source in {defaults, configured}.whereType<AnsiLineRules>()) {
       for (final action in source.actions(target, true, vendor: vendor)) {
-        actions[AnsiActor.actionKey(action)] = action;
+        final merchant = ansiPanels.actorQueries?.merchant;
+        if (merchant != null &&
+            action.key == defaults?.actorQueries?.merchant &&
+            merchant != action.key &&
+            action.operation == null) {
+          actions['shopping'] = GameAction(
+            key: merchant,
+            label: action.label,
+            command: merchant.replaceFirst('{target}', target),
+          );
+        } else {
+          final key = action.key == merchant
+              ? 'shopping'
+              : AnsiActor.actionKey(action);
+          actions[key] = action;
+        }
       }
     }
     if (AnsiActor.validTarget(target)) {
@@ -518,6 +544,7 @@ extension GameSessionAnsiRules on GameSession {
     if (!_ansiRefresh.adapterActivationPending) return;
     if (ansiPanels.waiting ||
         ansiPanels.paging ||
+        _ansiRefresh.actorProbe?.sent == true ||
         _ansiRefresh.automationQuery != null ||
         ansiPanels.confirmationPrompt != null ||
         _ansiRefresh.catalogRequest?.result == CatalogResult.reading) {
