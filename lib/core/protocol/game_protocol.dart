@@ -1,5 +1,5 @@
 // [INPUT]: 一条完整线路文本、共享事件类型。
-// [OUTPUT]: ZJ 语义事件、保留样式的出口标签、对象标识、角色属性与命令编码。
+// [OUTPUT]: ZJ 语义事件、出口标签、对象标识、ZjStatus 属性帧与命令编码。
 // [POS]: ZJ 帧号、字段顺序和线路分隔规则的唯一解释层；识别 008/009 行囊菜单。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -547,11 +547,21 @@ MeridianProfile? parseMeridians(String source) {
   );
 }
 
+class ZjStatus {
+  ZjStatus(this.source) : values = List.unmodifiable(parseStatus(source)) {
+    primary = List.unmodifiable(primaryStatusValues(values));
+  }
+  final String source;
+  final List<CharacterValue> values;
+  late final List<CharacterValue> primary;
+}
+
 List<CharacterValue> parseStatus(String input) {
+  if (input.isEmpty) return const [];
   final content = input.replaceFirst(RegExp(r'^\$[0-9,]+#'), '');
   final embedded = RegExp(r'^(.*?)([万亿兆京]?)\.(\d+)$');
   final textField = RegExp(r'^([^：]+)：(.+)$');
-  final units = {
+  const units = {
     '万': 10000,
     '亿': 100000000,
     '兆': 1000000000000,
@@ -621,20 +631,22 @@ List<CharacterValue> parseStatus(String input) {
       .toList(growable: false);
 }
 
-List<CharacterValue> primaryStatusValues(List<CharacterValue> values) {
-  String name(CharacterValue value) =>
-      value.name.split(RegExp(r'[.：:]')).first.trim();
+final _statusSuffix = RegExp(r'[.：:]');
 
-  final xiyou = values.any(
-    (value) => name(value) == '·八区状态' && value.value == '1',
-  );
+List<CharacterValue> primaryStatusValues(List<CharacterValue> values) {
+  final byName = <String, CharacterValue>{};
+  var xiyou = false;
+  for (final value in values) {
+    final end = value.name.indexOf(_statusSuffix);
+    final name = (end < 0 ? value.name : value.name.substring(0, end)).trim();
+    byName.putIfAbsent(name, () => value);
+    if (name == '·八区状态' && value.value == '1') xiyou = true;
+  }
   final keys = xiyou
       ? ['体力', '法力', '经验', '修炼', '银两', '负重']
       : ['气血', '内力', '精神', '精力', '修为', '潜能'];
   return [
-    for (final key in keys)
-      values.where((value) => name(value) == key).firstOrNull ??
-          CharacterValue(key, '—', '', null),
+    for (final key in keys) byName[key] ?? CharacterValue(key, '—', '', null),
   ];
 }
 

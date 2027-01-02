@@ -1,4 +1,4 @@
-// [INPUT]: 账号、命令宏、脚本发令钩子、武学巡检和当前会话导航器。
+// [INPUT]: 连接角色存储键、命令宏、脚本发令钩子、武学巡检和导航器。
 // [OUTPUT]: 账号方案快照、Lua 入境恢复与文件持久化、发令、录制、宏预检与目录查询。
 // [POS]: GameSession 自动化组合根；Lua、机器人和触发器共享发送队列，手动输入只撤销手动别名批次。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -375,17 +375,8 @@ extension GameSessionAutomation on GameSession {
     }
   }
 
-  String? get automationScope {
-    if (phase == SessionPhase.demo) return 'demo';
-    final connection = _connection;
-    if (connection == null) return null;
-    return jsonEncode([
-      connectionScope,
-      connection.endpoint.address,
-      connection.endpoint.port,
-      connection.login.account,
-    ]);
-  }
+  String? get automationScope =>
+      phase == SessionPhase.demo ? 'demo' : _connection?.automationScope;
 
   SessionAutomation get automation {
     final scope = automationScope;

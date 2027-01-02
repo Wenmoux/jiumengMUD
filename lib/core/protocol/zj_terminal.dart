@@ -1,4 +1,4 @@
-// [INPUT]: ZjProtocol 已拆分的场景、属性、菜单、确认与背包事件。
+// [INPUT]: ZJ 场景、菜单、确认、背包事件与会话已解析的属性。
 // [OUTPUT]: 只含正文、换行和 ANSI 字色的终端记录，以及按列宽折行的表格。
 // [POS]: 复用会话事件生成阅读文本，发令和交互由原始事件负责。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -204,7 +204,7 @@ String _panel(GameEvent event) {
   return body;
 }
 
-String zjTerminalText(GameEvent event) {
+String zjTerminalText(GameEvent event, {List<CharacterValue>? fields}) {
   final text = switch (event.kind) {
     EventKind.room =>
       event.text.isEmpty ? '' : _ink('33', '── ${event.text}\x1b[33m ──'),
@@ -216,7 +216,7 @@ String zjTerminalText(GameEvent event) {
     EventKind.shortcuts ||
     EventKind.titleActions => _labels(event.actions.map(_menuLabel), 5),
     EventKind.status => _labels([
-      for (final field in parseStatus(event.text))
+      for (final field in fields ?? parseStatus(event.text))
         if (field.name != '·八区状态')
           '${field.name} ${_ink(_statusInk(field.color), field.value)}',
     ], 3),

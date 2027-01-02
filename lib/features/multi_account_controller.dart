@@ -12,7 +12,6 @@ import '../core/automation.dart';
 import '../core/client_sessions.dart';
 import '../core/models.dart';
 import '../core/protocol/ansi_profile.dart';
-import '../core/protocol/game_protocol.dart' show primaryStatusValues;
 import '../core/session.dart';
 import '../preferences/multi_account_preferences.dart';
 import '../preferences/preferences.dart';

@@ -1,4 +1,4 @@
-// [INPUT]: GameSession、自动化实例、选中状态、区服名与多账号偏好。
+// [INPUT]: 角色属性帧、会话事件、自动化、区服名与多账号偏好。
 // [OUTPUT]: 角色快照、未读计数、战斗到期及标签与详情分路通知。
 // [POS]: MultiAccountController 的私有会话状态，随账号移除释放监听与计时器。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -74,11 +74,7 @@ class _AccountState extends _AccountSignal {
     final values = session.statusValues;
     _status = session.isAnsi ? null : session.status;
     _characterName = _readCharacterName(values);
-    _vitals = _extractVitals(
-      session.isAnsi
-          ? session.primaryPlayerStatus
-          : primaryStatusValues(values),
-    );
+    _vitals = _extractVitals(session.primaryPlayerStatus);
   }
 
   void _readLogs() {

@@ -1,9 +1,53 @@
 // [INPUT]: 端点、区服凭据、ANSI 登录提示规则和 ZJ 连接配置。
-// [OUTPUT]: 连接代次、协议登录、插件恢复及按帧合并的正文与场景通知。
+// [OUTPUT]: 连接身份与存储键、协议登录、插件恢复及按帧合并的通知。
 // [POS]: GameSession 的连接与协议登录实现。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 part of 'session.dart';
+
+class _Connection {
+  _Connection({
+    required this.endpoint,
+    required this.login,
+    required this.realm,
+    required this.mode,
+    required this.encoding,
+    required this.profile,
+    required this.autoLogin,
+    required String protocolId,
+  }) {
+    final address = endpoint.address.trim();
+    final uri = Uri.tryParse(address);
+    final ansi = mode == GameConnectionMode.ansi;
+    final scope = ansi ? profile.scope : protocolId;
+    // 去重、端点设置与角色存档分别遵循既有的大小写和 URL 约定。
+    identity = jsonEncode([
+      AnsiProfile.scopeFor(mode.name, profile.name),
+      uri != null && {'ws', 'wss'}.contains(uri.scheme)
+          ? uri.toString()
+          : address.toLowerCase(),
+      endpoint.port,
+      login.account.trim().toLowerCase(),
+    ]);
+    shortcutScope = ansi
+        ? jsonEncode([scope, endpoint.address.toLowerCase(), endpoint.port])
+        : 'zj';
+    automationScope = jsonEncode([
+      scope,
+      endpoint.address,
+      endpoint.port,
+      login.account,
+    ]);
+  }
+  final Endpoint endpoint;
+  final Login login;
+  final Realm? realm;
+  final GameConnectionMode mode;
+  final AnsiEncoding encoding;
+  final AnsiProfile profile;
+  final bool autoLogin;
+  late final String identity, shortcutScope, automationScope;
+}
 
 extension _SessionConnection on GameSession {
   Future<WebSocket?> _openWebSocket(
@@ -36,7 +80,7 @@ extension _SessionConnection on GameSession {
     _Connection connection, {
     bool restoring = false,
   }) async {
-    if (accountInUse?.call(GameSession._identity(connection)) == true) {
+    if (accountInUse?.call(connection.identity) == true) {
       notice = '这个角色已在另一会话连接该区服，请切换角色会话。';
       phase = SessionPhase.closed;
       _notify();
@@ -49,14 +93,12 @@ extension _SessionConnection on GameSession {
       connection.login.password,
       connection.login.verification,
     ]);
-    final (
+    final _Connection(
       endpoint: endpoint,
       login: login,
       realm: selected,
       mode: mode,
       encoding: encoding,
-      profile: _,
-      autoLogin: _,
     ) = connection;
     _clear(keepHistory: restoring);
     final generation = _generation;

@@ -20,13 +20,7 @@ extension GameSessionAnsi on GameSession {
   String get ansiPlayerAccount => _connection?.login.account ?? '';
   String get protocolId => isAnsi ? 'ansi' : protocol.id;
   String get connectionScope => isAnsi ? ansiProfile.scope : protocolId;
-  String ansiShortcutScope() => isAnsi
-      ? jsonEncode([
-          connectionScope,
-          _connection!.endpoint.address.toLowerCase(),
-          _connection!.endpoint.port,
-        ])
-      : 'zj';
+  String ansiShortcutScope() => _connection?.shortcutScope ?? 'zj';
 
   bool get ansiExitsKnown => _ansiRoom.exitsKnown || _gmcpState.exitsKnown;
   bool get ansiRawMode => isAnsi && _ansiRefresh.rawMode;

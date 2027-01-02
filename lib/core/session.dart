@@ -74,15 +74,6 @@ enum SessionPhase { idle, connecting, signingIn, playing, closed, demo }
 
 typedef Endpoint = ({String address, int port});
 typedef Login = ({String account, String password, String verification});
-typedef _Connection = ({
-  Endpoint endpoint,
-  Login login,
-  Realm? realm,
-  GameConnectionMode mode,
-  AnsiEncoding encoding,
-  AnsiProfile profile,
-  bool autoLogin,
-});
 
 // 每次淘汰一行时原点递增，阅读页按逻辑行号跟随同一事件。
 class SessionLog extends QueueList<GameEvent> {
@@ -135,8 +126,7 @@ class GameSession extends _SessionPanelStore {
   }
 
   final bool Function(String identity)? accountInUse;
-  String? get connectionIdentity =>
-      _connection == null ? null : _identity(_connection!);
+  String? get connectionIdentity => _connection?.identity;
   String get connectionAccount => _connection?.login.account ?? account;
   String get connectionAddress => _connection?.endpoint.address ?? '';
   int get connectionPort => _connection?.endpoint.port ?? 0;
@@ -147,19 +137,6 @@ class GameSession extends _SessionPanelStore {
           phase == SessionPhase.signingIn ||
           phase == SessionPhase.playing ||
           reconnectPending);
-
-  static String _identity(_Connection c) {
-    final address = c.endpoint.address.trim();
-    final uri = Uri.tryParse(address);
-    return jsonEncode([
-      AnsiProfile.scopeFor(c.mode.name, c.profile.name),
-      uri != null && {'ws', 'wss'}.contains(uri.scheme)
-          ? uri.toString()
-          : address.toLowerCase(),
-      c.endpoint.port,
-      c.login.account.trim().toLowerCase(),
-    ]);
-  }
 
   late final catalogLedger = CatalogLedger(
     identityOf: (query) => isAnsi ? ansiCatalogKey(query) : query,
@@ -391,13 +368,17 @@ class GameSession extends _SessionPanelStore {
   int combatRevision = 0;
   String description = '';
   String roomNotice = '';
-  String status = '';
+  ZjStatus _status = ZjStatus('');
+  String get status => _status.source;
+  set status(String raw) {
+    if (raw != _status.source) _status = ZjStatus(raw);
+  }
+
   List<CharacterValue> get statusValues =>
-      _evennia?.statusValues ??
-      (isAnsi ? _ansiStatusValues : parseStatus(status));
+      _evennia?.statusValues ?? (isAnsi ? _ansiStatusValues : _status.values);
   List<CharacterValue> get primaryPlayerStatus =>
       _evennia?.primaryPlayerStatus ??
-      (isAnsi ? _ansiPrimaryStatusValues : primaryStatusValues(statusValues));
+      (isAnsi ? _ansiPrimaryStatusValues : _status.primary);
   List<GameAction> exits = [];
   List<GameAction> objects = [];
   final _objectVitals = <String, ObjectVitals>{};
@@ -643,15 +624,18 @@ class GameSession extends _SessionPanelStore {
   Future<void> connectRealm(Realm selected) async {
     disconnect();
     realm = selected;
-    await _connect((
-      endpoint: (address: selected.host, port: selected.port),
-      login: (account: account, password: password, verification: ''),
-      realm: selected,
-      mode: GameConnectionMode.zj,
-      encoding: AnsiEncoding.utf8,
-      profile: AnsiProfile.generic,
-      autoLogin: true,
-    ));
+    await _connect(
+      _Connection(
+        protocolId: protocol.id,
+        endpoint: (address: selected.host, port: selected.port),
+        login: (account: account, password: password, verification: ''),
+        realm: selected,
+        mode: GameConnectionMode.zj,
+        encoding: AnsiEncoding.utf8,
+        profile: AnsiProfile.generic,
+        autoLogin: true,
+      ),
+    );
   }
 
   Future<void> connect(Endpoint endpoint, Login login) async {
@@ -672,15 +656,18 @@ class GameSession extends _SessionPanelStore {
     ansiLineEnding = {'\r\n', '\n', '\r'}.contains(lineEnding)
         ? lineEnding
         : '\r\n';
-    await _connect((
-      endpoint: endpoint,
-      login: login,
-      realm: null,
-      mode: mode,
-      encoding: encoding,
-      profile: profile,
-      autoLogin: autoLogin,
-    ));
+    await _connect(
+      _Connection(
+        protocolId: protocol.id,
+        endpoint: endpoint,
+        login: login,
+        realm: null,
+        mode: mode,
+        encoding: encoding,
+        profile: profile,
+        autoLogin: autoLogin,
+      ),
+    );
   }
 
   void setAutoReconnect(bool value) {
@@ -865,7 +852,10 @@ class GameSession extends _SessionPanelStore {
       return;
     }
     if (!canSend && !message) return;
-    var text = zjTerminalText(event);
+    var text = zjTerminalText(
+      event,
+      fields: event.kind == EventKind.status ? _status.values : null,
+    );
     if (text.isEmpty) return;
     final login = _connection?.login;
     if (login != null) {
@@ -881,6 +871,7 @@ class GameSession extends _SessionPanelStore {
   }
 
   void _apply(GameEvent event, {ChatCategory? chatCategory}) {
+    if (event.kind == EventKind.status) status = event.text;
     _recordTerminal(event);
     debugTrace.record(
       direction: 'parsed',
@@ -958,7 +949,7 @@ class GameSession extends _SessionPanelStore {
         shortcuts = next.values.toList();
         break;
       case EventKind.status:
-        status = event.text;
+        // 属性帧已在终端投影和插件派发前提交。
         break;
       case EventKind.titleActions:
         titleActions = event.actions;
