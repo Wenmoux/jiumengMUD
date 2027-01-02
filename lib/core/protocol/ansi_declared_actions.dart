@@ -1,25 +1,15 @@
-// [INPUT]: 通用 ANSI 命令声明、任务查询与完整回包。
-// [OUTPUT]: 通用目录按钮、任务事实与适配包查询分类。
-// [POS]: 通用声明入口；已迁移命令族只保留标题与原文。
+// [INPUT]: 通用 ANSI 查询、窗口标题和完整回包。
+// [OUTPUT]: 从声明目录生成参数按钮与可选条目。
+// [POS]: ANSI 文本目录入口，具体规则由查询适配包处理。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import '../models.dart';
 import 'ansi_catalog.dart';
-import 'ansi_tasks.dart';
 
 class AnsiDeclaredActions {
-  static String? titleOf(String query) => AnsiTasks.titleOf(query.trim());
-
   static ({String body, List<GameAction> actions, CatalogSnapshot catalog})
-  read(String query, String source) {
-    final title = titleOf(query) ?? '江湖互动';
-    final catalog = AnsiTasks.titleOf(query) != null
-        ? CatalogSnapshot(
-            title: title,
-            raw: source,
-            entries: AnsiTasks.read(query, source),
-          )
-        : AnsiCatalog.read(query, title, source);
+  read(String query, String source, {String title = '江湖互动'}) {
+    final catalog = AnsiCatalog.read(query, title, source);
     final actions = <GameAction>[
       for (final (index, operation) in catalog.operations.indexed)
         GameAction(

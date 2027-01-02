@@ -128,6 +128,7 @@ void _checkMenus(List raw, List<AnsiCommandGroup> menus) {
 Map<String, dynamic> _parser(dynamic raw) {
   final p = adapterObject(raw, {
     'kind',
+    'formats',
     'requirePattern',
     'emptyPattern',
     'failurePattern',
@@ -167,6 +168,7 @@ Map<String, dynamic> _parser(dynamic raw) {
     'raw',
     'rows',
     'fields',
+    'facts',
     'sections',
     'declaredCommands',
   }, 'parser kind');
@@ -185,6 +187,7 @@ Map<String, dynamic> _parser(dynamic raw) {
       'entryType',
     },
     'fields' => {'fields'},
+    'facts' => {'formats', 'entryType'},
     'sections' => {
       'headingPattern',
       'titleGroup',
@@ -277,6 +280,8 @@ Map<String, dynamic> _parser(dynamic raw) {
       throw const FormatException('requireAtLeastOne 须为布尔值');
     if (p.containsKey('unmatched'))
       _choice(p['unmatched'], {'preserve'}, 'unmatched');
+  } else if (kind == 'facts') {
+    _validateFacts(p);
   } else if (kind == 'fields') {
     for (final rawField in adapterList(p['fields'], 'fields', 128)) {
       final f = adapterObject(rawField, {
@@ -583,6 +588,10 @@ AnsiAdapterRule _rule(dynamic raw, Map<String, Map<String, dynamic>> parsers) {
     128,
   ).map(_action).toList();
   final actions = r['actions'] as List;
+  if (parsers[r['parserRef']]?['kind'] == 'facts' &&
+      actions.any((a) => a['placement'] == 'entry')) {
+    throw const FormatException('facts 只读条目不能绑定操作');
+  }
   if (actions.map((a) => a['id']).toSet().length != actions.length)
     throw const FormatException('action id 重复');
   final entryAction = (r['presentation'] as Map?)?['entryAction'];

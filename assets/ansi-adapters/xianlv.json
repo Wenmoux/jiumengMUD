@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "engineVersion": 1,
   "id": "builtin-xianlv",
-  "version": 2,
+  "version": 3,
   "name": "仙侣文字目录",
   "scope": {
     "mode": "ansi",
@@ -118,6 +118,95 @@
     {"id": "tasks", "asset": "assets/ansi-tasks.json", "title": "自动任务"}
   ],
   "parsers": {
+    "personal-tasks": {
+      "kind": "facts",
+      "entryType": "本人任务",
+      "formats": [
+        {
+          "pattern": "^你(?:现在|目前)?没有(?:灭妖)?任务(?:在身)?[。.]?$",
+          "name": "当前任务",
+          "status": "无任务"
+        },
+        {
+          "headingPattern": "^你当前的灭妖任务[：:]$",
+          "pattern": "^[^：:]{1,30}[：:]第[零〇一二三四五六七八九十百千万两\\d]{1,12}个妖「([^「」]{1,80})」(没有完成|已经完成)[。.]?$",
+          "name": 1,
+          "status": 2
+        },
+        {
+          "pattern": "^你(?:现在|当前)的(?:灭妖)?任务(?:是[：:]?|[：:])([^\\n]{1,200}?)[。.]?(?:\\n(?:难度|要点)[：:][^\\n]+|\\n第(?:个\\d{1,12}|[零〇一二三四五六七八九十百千万两\\d]{1,12}个)妖[ \\t]+(没有完成|已经完成)[。.]?)*$",
+          "name": 1,
+          "status": 2,
+          "defaultStatus": "进行中"
+        }
+      ]
+    },
+    "automieyao-state": {
+      "kind": "facts",
+      "entryType": "本人任务",
+      "formats": [
+        {
+          "pattern": "^自动灭妖((?:未运行中|未启动|未在运行)[。.]?)$",
+          "name": "自动灭妖",
+          "status": 1
+        }
+      ]
+    },
+    "autoshoucheng-state": {
+      "kind": "facts",
+      "entryType": "本人任务",
+      "formats": [
+        {
+          "pattern": "^自动守城((?:未运行中|未启动|未在运行)[。.]?)$",
+          "name": "自动守城",
+          "status": 1
+        }
+      ]
+    },
+    "autodajiu-state": {
+      "kind": "facts",
+      "entryType": "本人任务",
+      "formats": [
+        {
+          "pattern": "^自动搭救((?:未运行中|未启动|未在运行)[。.]?)$",
+          "name": "自动搭救",
+          "status": 1
+        }
+      ]
+    },
+    "autonewtask-state": {
+      "kind": "facts",
+      "entryType": "本人任务",
+      "formats": [
+        {
+          "pattern": "^自动newtask任务((?:未运行中|未启动|未在运行)[。.]?)$",
+          "name": "自动newtask任务",
+          "status": 1
+        }
+      ]
+    },
+    "autolijing-state": {
+      "kind": "facts",
+      "entryType": "本人任务",
+      "formats": [
+        {
+          "pattern": "^自动李靖任务((?:未运行中|未启动|未在运行)[。.]?)$",
+          "name": "自动李靖任务",
+          "status": 1
+        }
+      ]
+    },
+    "autotask-state": {
+      "kind": "facts",
+      "entryType": "本人任务",
+      "formats": [
+        {
+          "pattern": "^自动寻宝((?:未运行中|未启动|未在运行)[。.]?)$",
+          "name": "自动寻宝",
+          "status": 1
+        }
+      ]
+    },
     "raw": {
       "kind": "raw"
     },
@@ -3455,7 +3544,130 @@
     {"family": "activation", "id": "available", "name": "可用激发", "command": "enable ?"},
     {"family": "activation", "id": "prepare", "name": "查看准备", "command": "prepare"},
     {"family": "activation", "id": "skills", "name": "返回技能列表", "command": "skills"}
-  ],  "rules": [
+  ],
+  "rules": [
+    {
+      "id": "personal-tasks",
+      "family": "tasks",
+      "match": {
+        "exact": [
+          "ctask",
+          "kquest",
+          "qkills",
+          "quest"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "onFailure": "text",
+      "parserRef": "personal-tasks",
+      "presentation": {
+        "kind": "list",
+        "title": "当前任务"
+      }
+    },
+    {
+      "id": "automieyao-state",
+      "family": "tasks",
+      "match": {
+        "exact": [
+          "automieyao status"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "onFailure": "text",
+      "parserRef": "automieyao-state",
+      "presentation": {
+        "kind": "list",
+        "title": "自动灭妖"
+      }
+    },
+    {
+      "id": "autoshoucheng-state",
+      "family": "tasks",
+      "match": {
+        "exact": [
+          "autoshoucheng status"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "onFailure": "text",
+      "parserRef": "autoshoucheng-state",
+      "presentation": {
+        "kind": "list",
+        "title": "自动守城"
+      }
+    },
+    {
+      "id": "autodajiu-state",
+      "family": "tasks",
+      "match": {
+        "exact": [
+          "autodajiu status"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "onFailure": "text",
+      "parserRef": "autodajiu-state",
+      "presentation": {
+        "kind": "list",
+        "title": "自动搭救"
+      }
+    },
+    {
+      "id": "autonewtask-state",
+      "family": "tasks",
+      "match": {
+        "exact": [
+          "autonewtask status"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "onFailure": "text",
+      "parserRef": "autonewtask-state",
+      "presentation": {
+        "kind": "list",
+        "title": "自动newtask任务"
+      }
+    },
+    {
+      "id": "autolijing-state",
+      "family": "tasks",
+      "match": {
+        "exact": [
+          "autolijing status"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "onFailure": "text",
+      "parserRef": "autolijing-state",
+      "presentation": {
+        "kind": "list",
+        "title": "自动李靖任务"
+      }
+    },
+    {
+      "id": "autotask-state",
+      "family": "tasks",
+      "match": {
+        "exact": [
+          "autotask status"
+        ]
+      },
+      "mode": "panel",
+      "completion": "prompt",
+      "onFailure": "text",
+      "parserRef": "autotask-state",
+      "presentation": {
+        "kind": "list",
+        "title": "自动寻宝"
+      }
+    },
     {
       "id": "dongtian",
       "family": "dongtian",

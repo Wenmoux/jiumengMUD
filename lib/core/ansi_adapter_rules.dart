@@ -1,4 +1,4 @@
-// [INPUT]: ANSI 适配包 JSON、Telnet 档案表、菜单、武学配置、参数与有界正则契约。
+// [INPUT]: 适配包 JSON、档案表、菜单、只读条目、武学和正则契约。
 // [OUTPUT]: 连接预设、首选档案、端点匹配、频道、菜单、结束串与命令路由。
 // [POS]: ANSI 规则编译入口；不读取线路、不保存配置、不执行游戏命令。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -14,6 +14,7 @@ import 'protocol/ansi_profile.dart';
 import 'protocol/gmcp_protocol.dart';
 
 part 'ansi_adapter_validation.dart';
+part 'ansi_fact_rules.dart';
 part 'ansi_line_rules.dart';
 part 'ansi_skill_rules.dart';
 part 'evennia_mapping.dart';

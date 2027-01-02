@@ -51,6 +51,23 @@ ANSI 优先使用端点导入包，其次匹配随包端点、档案预设，最
 
 自动招式使用 `prepare` 备招，从武器门类和 `extraTypes` 选择已激发的武学，按功能表中的 `action` 取招。每轮最多 `maxMoves` 招。`intervalMs`、`pollMs`、`recheckMs`、`cooldownMs` 分别控制出招、常规巡检、恢复后复查、连续恢复到限后的等待，单位为毫秒，范围为 1000 至 60000。自定义属性查询使用 `family: status` 和 `fields` 解析器，字段捕获示例为 `^MP=([0-9]+/[0-9]+)$`。查询超时或缺少该字段时等待下轮巡检。
 
+### ANSI 只读条目
+
+使用 `kind: facts` 解析任务进度或其他没有物品编号的记录。`entryType` 是目录类型，`formats` 按数组顺序尝试。下面的例子匹配第一行「本日委托」和之后的「护送：已完成」等记录。
+
+```json
+{
+  "kind": "facts",
+  "entryType": "委托",
+  "formats": [
+    {"pattern": "^今日暂无委托。$", "name": "本日委托", "status": "空闲"},
+    {"headingPattern": "^本日委托$", "pattern": "^([^：]+)：(已完成|进行中)$", "name": 1, "status": 2}
+  ]
+}
+```
+
+省略 `headingPattern` 时整段匹配，填写时逐行匹配标题后的全部非空行。`name` 和 `status` 可以填写固定文本或从 1 开始的捕获组号。`defaultStatus` 为未命中的可选状态组提供默认值。查询使用 `mode: panel` 和 `presentation.kind: list`，配合 `onFailure: text` 可在格式不符时显示原文。前台和自动化查询读取同一份目录，条目仅供查看。
+
 ### ANSI 分页预览
 
 从本地页签发起查询时，`presentation.localOverview` 设为 `true` 可提前显示完整行中的字段。直接使用 `fields` 解析器，或在 `sections` 规则中用 `kind: fields` 的页签指定栏目。每个栏目通过 `sectionParserRefs` 引用字段解析器，也可以引用带 `fieldParserRef` 的声明命令解析器。

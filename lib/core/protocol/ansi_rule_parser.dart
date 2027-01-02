@@ -1,5 +1,5 @@
 // [INPUT]: ANSI 完整正文、预览已换行文本和预检后的解析器。
-// [OUTPUT]: 完整目录或仅含已确认字段的只读栏目预览。
+// [OUTPUT]: 完整目录、无编号只读条目或已确认的栏目预览。
 // [POS]: 规则解析 worker；不读取线路、不发送指令，不推断缺失数据。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -250,6 +250,7 @@ Map<String, dynamic> _parse(
     'raw' => {'body': raw},
     'rows' => _rows(raw, plain, spec),
     'fields' => _fields(raw, plain, spec),
+    'facts' => _facts(raw, plain, spec),
     'sections' => _sections(raw, plain, spec, parsers, stack),
     'declaredCommands' => _declared(raw, plain, spec),
     _ => throw const FormatException('未知提取原语'),
@@ -424,6 +425,52 @@ Map<String, dynamic> _rows(
     if (incomplete)
       'failure': unknown.isNotEmpty ? '存在未识别的疑似记录，候选已撤销' : '回包没有可靠目录记录',
   };
+}
+
+// 依次尝试整段和带标题的逐行格式。整份匹配成功才提供只读条目。
+Map<String, dynamic> _facts(
+  String raw,
+  String plain,
+  Map<String, dynamic> spec,
+) {
+  final lines = plain
+      .split('\n')
+      .map((line) => line.trim())
+      .where((line) => line.isNotEmpty)
+      .toList();
+  final text = lines.join('\n');
+  for (final format in (spec['formats'] as List).cast<Map>()) {
+    final heading = format['headingPattern'] as String?;
+    if (heading != null &&
+        (lines.length < 2 || !_hasLine(lines.first, heading))) {
+      continue;
+    }
+    final pattern = compileMessageRegex(format['pattern'] as String);
+    final entries = <Map<String, Object?>>[];
+    final rows = heading == null ? [text] : lines.skip(1);
+    for (final row in rows) {
+      final match = pattern.matchAsPrefix(row);
+      if (match == null || match.end != row.length || row.isEmpty) break;
+      String? read(String key) {
+        final value = format[key];
+        return value is int ? match[value] : value as String;
+      }
+
+      final name = read('name');
+      final state = read('status') ?? format['defaultStatus'] as String?;
+      if (name == null || name.isEmpty || state == null || state.isEmpty) break;
+      entries.add({
+        'name': name,
+        'type': spec['entryType'],
+        'status': state,
+        'detail': heading == null ? raw : row,
+      });
+    }
+    if (entries.isNotEmpty && entries.length == rows.length) {
+      return {'body': raw, 'entries': entries};
+    }
+  }
+  return {'body': raw, 'readOnly': true, 'failure': '回包与只读条目格式不符'};
 }
 
 Map<String, dynamic> _fields(

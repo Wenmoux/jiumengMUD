@@ -139,7 +139,7 @@ class AnsiPanels {
                 : order.startsWith('buy ')
                 ? '购买回执'
                 : '随身商店',
-          _ => rule?.title ?? AnsiDeclaredActions.titleOf(order) ?? '江湖互动',
+          _ => rule?.title ?? '江湖互动',
         };
     lines.clear();
     failure = null;
@@ -616,7 +616,7 @@ class AnsiPanels {
       }
       copyLines.add(source);
     } else if (documentQuery) {
-      final menu = AnsiDeclaredActions.read(command!, source);
+      final menu = AnsiDeclaredActions.read(command!, source, title: title);
       copyLines.add(menu.body);
       actions.addAll(menu.actions);
       if (menu.catalog.entries.isNotEmpty ||

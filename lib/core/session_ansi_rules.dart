@@ -1,4 +1,4 @@
-// [INPUT]: 端点绑定、随包适配资源、个人频道、ANSI 字符分片与查询回包。
+// [INPUT]: 端点绑定、适配包、只读条目与预览、个人频道及回包。
 // [OUTPUT]: 生效的区服规则、登录提示默认值、菜单、个人频道与目录回执。
 // [POS]: ANSI 适配包运行态；服从会话代次与原有查询收发边界。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -216,6 +216,13 @@ extension GameSessionAnsiRules on GameSession {
           ...imported.json,
           'storage': storage,
         });
+      }
+      if (imported != null &&
+          defaults != null &&
+          imported.id == defaults.id &&
+          imported.version < defaults.version &&
+          imported.json['panels']?['unmatched'] != 'text') {
+        effective = effective.inheritFacts(defaults);
       }
       // 已保存的结构化包可能仅声明投影，沿用同源随包查询，保留用户的独立规则。
       if (imported != null &&
@@ -873,9 +880,9 @@ extension GameSessionAnsiRules on GameSession {
     ];
     final inventory = presentation['kind'] == 'inventory';
     final actions = [
-      for (final entry in entries)
+      for (final (index, entry) in entries.indexed)
         GameAction(
-          key: '${match.rule.id}-${entry.id}',
+          key: '${match.rule.id}-${entry.id ?? index}',
           label: entry.name,
           command: '',
           entry: entry,
