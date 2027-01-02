@@ -1,5 +1,5 @@
 // [INPUT]: 已校验方案、脚本初值、会话事件、场景、目录与独立发令回调。
-// [OUTPUT]: 任务启停、语言宿主、自动化活动计数、GPS 出队与共享限速发送。
+// [OUTPUT]: 原文历史、任务启停、语言宿主、自动化活动计数、GPS 出队与共享限速发送。
 // [POS]: 会话自动化组合根。触发器、Lua、手动批次和机器人共用发送队列与运行租约；手动撤销只针对手动批次。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -736,12 +736,7 @@ class SessionAutomation extends ChangeNotifier {
         _reply((type: _ReplyType.text, text: line, room: null, fields: null));
       }
       _queueRobotTrigger(source, line);
-      _triggerLine(
-        source,
-        line,
-        rawText: raw,
-        fields: {'__rawHistory': jsonEncode(_rawHistory.toList())},
-      );
+      _triggerLine(source, line, rawText: raw);
     }
   }
 

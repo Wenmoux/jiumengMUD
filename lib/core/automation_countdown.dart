@@ -1,4 +1,4 @@
-// [INPUT]: 编译后的倒计时动作、触发来源、捕获与会话代次。
+// [INPUT]: 编译后的倒计时动作、触发时原文快照、捕获与会话代次。
 // [OUTPUT]: 同包同编号刷新、零秒取消、到期执行和停止清理。
 // [POS]: 触发执行器的单次延时分支，与周期计时器共用会话发送队列。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -11,7 +11,7 @@ extension _AutomationCountdown on SessionAutomation {
     ScriptStep action,
     _TriggerGeneration generation,
     List<String?> groups,
-    Map<String, String> context,
+    _ScriptContext input,
   ) {
     final owner = generation.runs[rule.id];
     if (owner == null || owner.cancelled) return;
@@ -40,7 +40,7 @@ extension _AutomationCountdown on SessionAutomation {
         await _script(
           rule,
           groups,
-          context,
+          input,
           _triggerData,
           generation: generation,
           run: lease,

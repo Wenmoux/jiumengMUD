@@ -1,5 +1,5 @@
 // [INPUT]: 触发规则、可见和带色原行、结构化事件、会话数据与发送队列。
-// [OUTPUT]: 按代次串行匹配、原行取值、语言宿主调用、异步续行、调时和取消。
+// [OUTPUT]: 按代次串行匹配、触发时原文快照、语言宿主调用、异步续行、调时和取消。
 // [POS]: SessionAutomation 的触发器执行分支。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -8,6 +8,8 @@ part of 'automation.dart';
 const _sequenceLineLimit = 32;
 const _sequenceWindowMs = 5000;
 const _sequenceTextLimit = 8192;
+
+typedef _ScriptContext = ({Map<String, String> fields, List<String>? history});
 
 typedef TriggerPreview = ({
   List<({int number, String text})> hits,
@@ -181,6 +183,11 @@ extension AutomationTriggerExecution on SessionAutomation {
       }
       return;
     }
+    // 队列共享原文字符串。入队时冻结行序，稍后执行的脚本也只读到触发当时。
+    final history =
+        rawText != null && candidates.any((item) => item.rule.program != null)
+        ? List<String>.unmodifiable(_rawHistory)
+        : null;
     generation.pending++;
     generation.pendingChars += size;
     generation.matchTail = generation.matchTail.then((_) async {
@@ -200,6 +207,7 @@ extension AutomationTriggerExecution on SessionAutomation {
             run,
             fields: fields,
             rawText: rawText,
+            history: history,
             chain: chain,
           );
         } catch (error) {
@@ -317,6 +325,7 @@ extension AutomationTriggerExecution on SessionAutomation {
     _TriggerRun run, {
     Map<String, String> fields = const {},
     String? rawText,
+    List<String>? history,
     Set<String> chain = const {},
   }) async {
     if (run.cancelled || !_canExecute(rule)) return;
@@ -379,7 +388,7 @@ extension AutomationTriggerExecution on SessionAutomation {
         await _script(
           rule,
           groups,
-          context,
+          (fields: context, history: history),
           data,
           generation: generation,
           run: run,
@@ -416,7 +425,7 @@ extension AutomationTriggerExecution on SessionAutomation {
   Future<List<String>> _script(
     AutomationTrigger rule,
     List<String?> groups,
-    Map<String, String> context,
+    _ScriptContext input,
     AutomationData data, {
     _TriggerGeneration? generation,
     _Run? run,
@@ -428,7 +437,7 @@ extension AutomationTriggerExecution on SessionAutomation {
       return await _scriptBody(
         rule,
         groups,
-        context,
+        input,
         data,
         generation: generation,
         run: run,
@@ -446,7 +455,7 @@ extension AutomationTriggerExecution on SessionAutomation {
   Future<List<String>> _scriptBody(
     AutomationTrigger rule,
     List<String?> groups,
-    Map<String, String> context,
+    _ScriptContext input,
     AutomationData data, {
     _TriggerGeneration? generation,
     _Run? run,
@@ -454,6 +463,7 @@ extension AutomationTriggerExecution on SessionAutomation {
     Set<String> chain = const {},
     required Map<String, ScriptLuaRuntime> previewLua,
   }) async {
+    final context = input.fields;
     final out = <String>[];
     if (rule.program case final program?) {
       void report(String message) {
@@ -490,9 +500,7 @@ extension AutomationTriggerExecution on SessionAutomation {
             legacyValues: rule.legacyValues,
             rawLine: context['rawline'],
             luaValues: luaValues,
-            rawHistory: context['__rawHistory'] == null
-                ? const []
-                : (jsonDecode(context['__rawHistory']!) as List).cast<String>(),
+            rawHistory: input.history ?? const [],
           )
           .iterator;
       ScriptStep? advance() {
@@ -570,7 +578,7 @@ extension AutomationTriggerExecution on SessionAutomation {
               rule,
               action,
               groups,
-              context,
+              input,
               data,
               variables,
               luaValues,
@@ -582,7 +590,7 @@ extension AutomationTriggerExecution on SessionAutomation {
           case ScriptOp.countdown:
             report('倒计时 ${action.name} · ${action.value} 毫秒');
             if (generation != null && run != null) {
-              _scheduleCountdown(rule, action, generation, groups, context);
+              _scheduleCountdown(rule, action, generation, groups, input);
             }
           case ScriptOp.timerInterval:
           case ScriptOp.timerReset:

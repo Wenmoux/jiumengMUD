@@ -1,5 +1,5 @@
 // [INPUT]: 触发规则、可见与带色逻辑行、结构化字段和当前变量。
-// [OUTPUT]: 有序预演与脚本步骤，原行和历史快照供表达式及Lua读取。
+// [OUTPUT]: 有序预演与脚本步骤，表达式与Lua共用原文快照。
 // [POS]: 自动化预演分部；匹配与执行复用生产运行器。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -142,10 +142,9 @@ extension AutomationTriggerPreview on SessionAutomation {
       'player': player(),
       ...fields,
       'rawline': rawText ?? line,
-      if (rawHistory != null) '__rawHistory': jsonEncode(rawHistory),
     };
     final data = (_triggers?.packages[rule.scriptScope] ?? _triggerData).copy();
     await _capture(rule, context, data, null);
-    return _script(rule, groups, context, data);
+    return _script(rule, groups, (fields: context, history: rawHistory), data);
   }
 }

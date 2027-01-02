@@ -1,4 +1,4 @@
-// [INPUT]: 原包Lua调用、源码、当前变量、运行租约和脚本步骤树。
+// [INPUT]: 原包Lua调用、触发时原文快照、源码、当前变量、运行租约和脚本步骤树。
 // [OUTPUT]: Lua效果提交、表达式返回续行、共用指令队列与取消。
 // [POS]: 自动化的Lua宿主接入；预演临时运行，正式运行按包持有VM。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -9,7 +9,7 @@ extension AutomationLuaExecution on SessionAutomation {
     AutomationTrigger rule,
     ScriptStep action,
     List<String?> groups,
-    Map<String, String> context,
+    _ScriptContext input,
     AutomationData data,
     Map<String, String> variables,
     Map<String, String> luaValues, {
@@ -18,6 +18,7 @@ extension AutomationLuaExecution on SessionAutomation {
     required List<String> out,
     required Map<String, ScriptLuaRuntime> previewLua,
   }) async {
+    final context = input.fields;
     final call = action.value.startsWith('%%')
         ? ScriptLuaCall.parse(action.value, rule.scriptModule)
         : null;
@@ -68,9 +69,7 @@ extension AutomationLuaExecution on SessionAutomation {
         function: function,
         arguments: arguments,
         variables: variables,
-        rawHistory: context['__rawHistory'] == null
-            ? [context['rawline'] ?? context['line']!]
-            : (jsonDecode(context['__rawHistory']!) as List).cast<String>(),
+        rawHistory: input.history ?? [context['rawline'] ?? context['line']!],
       );
       run?.check();
       for (final effect in effects) {
@@ -163,7 +162,7 @@ extension AutomationLuaExecution on SessionAutomation {
             await _scriptBody(
               nested,
               groups,
-              context,
+              input,
               data,
               generation: generation,
               run: run,
