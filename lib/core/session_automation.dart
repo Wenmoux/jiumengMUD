@@ -477,11 +477,11 @@ extension GameSessionAutomation on GameSession {
           if (scope == null || automationScope != scope) {
             return Future.value(const {});
           }
-          return JavaScriptStateStorage(scope!).read(id);
+          return JavaScriptStateStorage(scope).read(id);
         },
         writeJavaScriptState: (id, state) {
           if (scope != null && automationScope == scope) {
-            return JavaScriptStateStorage(scope!).write(id, state);
+            return JavaScriptStateStorage(scope).write(id, state);
           }
           return Future.value();
         },
