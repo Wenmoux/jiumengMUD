@@ -1,5 +1,5 @@
 // [INPUT]: 已校验方案、脚本初值、会话事件、场景、目录与独立发令回调。
-// [OUTPUT]: 任务启停、语言宿主、有限历史快照、GPS出队与共享限速发送。
+// [OUTPUT]: 任务启停、语言宿主、自动化活动计数、GPS 出队与共享限速发送。
 // [POS]: 会话自动化组合根。触发器、Lua、手动批次和机器人共用发送队列与运行租约；手动撤销只针对手动批次。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -357,6 +357,8 @@ class SessionAutomation extends ChangeNotifier {
       );
   final _logs = <String>[];
   List<String> get logs => List.unmodifiable(_logs);
+  int _activityCount = 0;
+  int get activityCount => _activityCount;
   final _counts = <String, int>{};
   int countFor(String id) => _counts[id] ?? 0;
   final _last = <String, int>{};
@@ -381,6 +383,11 @@ class SessionAutomation extends ChangeNotifier {
 
   void _record(String content, {_Run? run, bool finished = false}) {
     final now = DateTime.now().toIso8601String().substring(11, 19);
+    if (content.contains('命中') ||
+        content.contains('触发') ||
+        content.contains('执行')) {
+      _activityCount++;
+    }
     final line = '$now $content';
     _logs.insert(0, line);
     if (_logs.length > _logLimit) _logs.removeLast();

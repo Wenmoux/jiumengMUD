@@ -1,4 +1,4 @@
-// [INPUT]: 独立角色会话、入境页、工作台、全局外观与连接偏好。
+// [INPUT]: 角色会话、入境页、按需工作台、共享行迹录与全局偏好。
 // [OUTPUT]: 当前账号工作台和终端、远程网页地址、后台会话、保活与音乐生命周期。
 // [POS]: Windows 和 Android 的应用组合根。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -15,6 +15,8 @@ import 'core/protocol/ansi_protocol.dart';
 import 'core/protocol/ansi_profile.dart';
 import 'core/remote_access.dart';
 import 'features/account_picker.dart';
+import 'features/account_workspace.dart';
+import 'features/chronicle_tracker.dart';
 import 'core/models.dart';
 import 'features/entry.dart';
 import 'features/multi_account_controller.dart';
@@ -259,6 +261,7 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
   final _navKey = GlobalKey<NavigatorState>();
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   final sessions = ClientSessions();
+  final _chronicle = ChronicleLedger();
   late final remoteAccess = RemoteAccessService(sessions);
   bool _tunnelStarting = false;
   late final background = AndroidBackground(sessions.liveCount);
@@ -523,8 +526,13 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
                   listenable: multiAccount.structure,
                   builder: (context, _) {
                     final entered = multiAccount.enteredSessions;
-                    final activeIdx = entered.indexOf(session);
-                    Widget buildWorkspace(GameSession s) => Workspace(
+                    Widget buildWorkspace(
+                      GameSession s,
+                      ChronicleTracker tracker,
+                      Listenable messages,
+                    ) => Workspace(
+                      chronicle: tracker,
+                      foregroundMessages: messages,
                       key: ObjectKey(s),
                       openAccounts: () => _openAccounts(context),
                       androidBackground: background,
@@ -608,21 +616,19 @@ class _JiumengState extends State<Jiumeng> with WidgetsBindingObserver {
                       hideDesktopTopBar: desktopMode,
                     );
 
-                    final workspacesStack = entered.isEmpty
-                        ? const SizedBox.shrink()
-                        : IndexedStack(
-                            index: activeIdx < 0 ? 0 : activeIdx,
-                            children: [
-                              for (final s in entered)
-                                ListenableBuilder(
-                                  key: ObjectKey(s),
-                                  listenable: identical(s, session)
-                                      ? s
-                                      : multiAccount.structure,
-                                  builder: (context, _) => buildWorkspace(s),
-                                ),
-                            ],
-                          );
+                    final workspacesStack = Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        for (final role in entered)
+                          AccountWorkspace(
+                            session: role,
+                            visible:
+                                identical(role, session) && sessions.entered,
+                            ledger: _chronicle,
+                            builder: buildWorkspace,
+                          ),
+                      ],
+                    );
 
                     final shell = MultiAccountDesktopShell(
                       controller: multiAccount,

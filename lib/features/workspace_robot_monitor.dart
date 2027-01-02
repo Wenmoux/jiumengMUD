@@ -1,4 +1,4 @@
-// [INPUT]: 工作台窗口边界、当前任务快照与会话 Lua 日志。
+// [INPUT]: 工作台窗口边界、当前任务快照与前台角色的 Lua 日志。
 // [OUTPUT]: 拖动、缩放、最小化、恢复、停止任务及最近 12 行日志。
 // [POS]: 工作台控制浮窗位置与可见性，浮窗独立刷新进度和日志。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -265,7 +265,7 @@ extension _WorkspaceRobotMonitor on _WorkspaceState {
     final accent = Jianghu.cinnabar(context);
     final muted = Jianghu.muted(context);
     return _watchAutomation(
-      layout.canStop ? runtime : session.logChanges,
+      layout.canStop ? runtime : _messages,
       () {
         // 脚本结束后运行器保留最后回执，插件浮窗只展示当前插件状态。
         if (!layout.canStop) {
@@ -346,7 +346,7 @@ extension _WorkspaceRobotMonitor on _WorkspaceState {
         final remaining = capacity - task.length;
         if (remaining <= 0) return _monitorLogView(task.sublist(0, capacity));
         return _watchAutomation<List<String>>(
-          session.logChanges,
+          _messages,
           () => session.hasLuaLog
               ? session.luaPluginLogLines.reversed
                     .take(remaining)

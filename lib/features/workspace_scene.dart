@@ -1,4 +1,4 @@
-// [INPUT]: 共享会话的场景、分类、角色状态、见闻流及 ANSI 彩色终端记录。
+// [INPUT]: 前台消息通知、场景、分类、角色状态、见闻流与终端记录。
 // [OUTPUT]: PC 三卷、GPS 入口、等高指令区与连续见闻流。
 // [POS]: 中卷承载阅读页与信笺。翻阅历史暂停跟随，回到底部恢复。弹窗开合保留见闻位置。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -441,7 +441,7 @@ extension _WorkspaceScene on _WorkspaceState {
     bool portrait = false,
     bool terminal = false,
   }) => ListenableBuilder(
-    listenable: widget.session.logChanges,
+    listenable: _messages,
     builder: (context, _) {
       final events = terminal
           ? widget.session.terminalLog

@@ -1,4 +1,4 @@
-// [INPUT]: ZJ/ANSI 会话、终端列宽规则、结构化档案与端点分类。
+// [INPUT]: ZJ/ANSI 会话、行迹采集器、终端列宽、结构化档案与端点分类。
 // [OUTPUT]: 工作台、终端、远程访问、指令槽、GPS、脚本编辑和任务监控。
 // [POS]: 组合工作台与会话浮层。见闻与顶部传音独立保存阅读和跟随状态，指令区共用分类选择状态。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -160,6 +160,8 @@ class Workspace extends StatefulWidget {
     this.openAccounts,
     this.androidBackground,
     this.multiAccount,
+    this.chronicle,
+    this.foregroundMessages,
     this.hideDesktopTopBar = false,
     this.debugTrace = false,
     this.setDebugTrace = ignoreWorkspaceBool,
@@ -199,6 +201,8 @@ class Workspace extends StatefulWidget {
   final VisualPreferences visualPreferences;
   final ValueChanged<VisualPreferences> updateVisualPreferences;
   final MultiAccountController? multiAccount;
+  final ChronicleTracker? chronicle;
+  final Listenable? foregroundMessages;
   final bool hideDesktopTopBar;
   final bool debugTrace;
   final ValueChanged<bool> setDebugTrace;
@@ -303,9 +307,10 @@ class _WorkspaceState extends State<Workspace> {
     session: widget.session,
     onNotice: _commandRejected,
   );
-  late final ChronicleTracker chronicle = ChronicleTracker(
-    session: widget.session,
-  );
+  Listenable get _messages =>
+      widget.foregroundMessages ?? widget.session.logChanges;
+  late final ChronicleTracker chronicle =
+      widget.chronicle ?? ChronicleTracker(session: widget.session);
   ({String title, Widget content, double width, bool form})? localPanel;
   ({String title, Widget content, double width})? subPanel;
   static const _windowChannel = MethodChannel('jiumeng/window');
@@ -460,17 +465,7 @@ class _WorkspaceState extends State<Workspace> {
   @override
   void initState() {
     super.initState();
-    _windowOwner = this;
-    _windowChannel.setMethodCallHandler((call) async {
-      if (call.method == 'pipChanged' && mounted) {
-        final active = call.arguments == true;
-        setState(() {
-          systemMini = active;
-          miniMode = active;
-          if (active) settingsOpen = false;
-        });
-      }
-    });
+    _claimWindow();
     ClientPreferences.instance
         .loadCustomShortcuts(scope: widget.session.ansiShortcutScope())
         .then((value) {
@@ -497,11 +492,31 @@ class _WorkspaceState extends State<Workspace> {
     _watchJavaScriptInput();
     if (portraitPreview) _setNativePortrait(true);
     characterFolio.load();
-    chronicle.load();
+    if (widget.chronicle == null) unawaited(chronicle.load());
     widget.multiAccount?.registerSettingsOpener(
       widget.session,
       _openSettingsFromShell,
     );
+  }
+
+  void _claimWindow() {
+    if (identical(_windowOwner, this)) return;
+    final accounts = widget.multiAccount;
+    if (accounts != null &&
+        !identical(accounts.sessions.selected, widget.session)) {
+      return;
+    }
+    _windowOwner = this;
+    _windowChannel.setMethodCallHandler((call) async {
+      if (call.method == 'pipChanged' && mounted) {
+        final active = call.arguments == true;
+        setState(() {
+          systemMini = active;
+          miniMode = active;
+          if (active) settingsOpen = false;
+        });
+      }
+    });
   }
 
   void _openSettingsFromShell() {
@@ -512,6 +527,7 @@ class _WorkspaceState extends State<Workspace> {
   @override
   void didUpdateWidget(covariant Workspace oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _claimWindow();
     if (widget.terminalMode != oldWidget.terminalMode ||
         widget.session != oldWidget.session) {
       _terminalSideVisible = false;
@@ -569,7 +585,7 @@ class _WorkspaceState extends State<Workspace> {
     scroll.dispose();
     _bulletinScroll.dispose();
     characterFolio.dispose();
-    chronicle.dispose();
+    if (widget.chronicle == null) chronicle.dispose();
     super.dispose();
   }
 
@@ -847,7 +863,7 @@ class _WorkspaceState extends State<Workspace> {
                     if (!miniMode && !widget.terminalMode)
                       ListenableBuilder(
                         listenable: Listenable.merge([
-                          session.logChanges,
+                          _messages,
                           session.automation,
                         ]),
                         builder: (context, _) =>

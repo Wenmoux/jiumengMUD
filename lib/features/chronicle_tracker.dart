@@ -1,11 +1,10 @@
 // [INPUT]: 已提交日志、区服备注名册、GameSession 状态变更、CultivationController 运行态及用户输入/聊天动作。
-// [OUTPUT]: 按日汇总斩敌与死亡，按档案线路区分端点身份与显示备注。
-// [POS]: 挂载于 WorkspaceState；向仪表盘提供行迹汇总。
+// [OUTPUT]: ChronicleLedger 共享日统计，ChronicleTracker 按会话采集。
+// [POS]: 每份名册持有一本行迹录，角色独立跟踪日志游标和在线时长。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ChangeNotifier, visibleForTesting;
 
@@ -16,13 +15,62 @@ import '../preferences/chronicle_storage.dart';
 import '../preferences/preferences.dart';
 import 'cultivation_wheel.dart';
 
-class ChronicleTracker extends ChangeNotifier {
-  ChronicleTracker({required this.session, this.cultivation})
-    : _lastRoomRevision = session.roomRevision,
-      _lastCombatRevision = session.combatRevision,
-      _lastLogEvent = _committedLast(session),
-      _lastAutoLogLength = session.automation.logs.length {
+class ChronicleLedger {
+  ChronicleData _data = ChronicleData();
+  bool _dirty = false;
+  Future<void>? _writing;
+  List<RegExp> _killRegexes = const [], _deathRegexes = const [];
+  late final Future<List<SavedConnectionProfile>> _ready = _open();
+
+  Future<List<SavedConnectionProfile>> _open() async {
+    final profiles = ClientPreferences.instance
+        .savedConnectionProfiles()
+        .catchError((Object _) => <SavedConnectionProfile>[]);
+    _data = await ChronicleStorage.instance.load();
     _compilePatterns();
+    return profiles;
+  }
+
+  void _compilePatterns() {
+    List<RegExp> compile(List<String> patterns) => [
+      for (final p in patterns)
+        if (p.trim().isNotEmpty && ChronicleTracker.patternError(p) == null)
+          RegExp(p.trim()),
+    ];
+    _killRegexes = compile(_data.killPatterns);
+    _deathRegexes = compile(_data.deathPatterns);
+  }
+
+  Future<void> _save() async {
+    try {
+      do {
+        _dirty = false;
+        await ChronicleStorage.instance.save(_data);
+      } while (_dirty);
+    } on Object {
+      _dirty = true;
+    } finally {
+      _writing = null;
+    }
+  }
+
+  Future<void> flush() {
+    if (_writing case final writing?) return writing;
+    if (!_dirty) return Future.value();
+    return _writing = _save();
+  }
+}
+
+class ChronicleTracker extends ChangeNotifier {
+  ChronicleTracker({
+    required this.session,
+    this.cultivation,
+    ChronicleLedger? ledger,
+  }) : _ledger = ledger ?? ChronicleLedger(),
+       _lastRoomRevision = session.roomRevision,
+       _lastCombatRevision = session.combatRevision,
+       _lastLogEvent = _committedLast(session),
+       _lastActivity = session.automation.activityCount {
     session.addListener(_onSessionChanged);
     _syncPlayingTimer();
   }
@@ -30,23 +78,26 @@ class ChronicleTracker extends ChangeNotifier {
   final GameSession session;
   final CultivationController? cultivation;
 
-  ChronicleData _data = ChronicleData();
+  final ChronicleLedger _ledger;
+  ChronicleData get _data => _ledger._data;
   bool _loaded = false;
-  bool _dirty = false;
   bool _sessionCounted = false;
   int _activeSessionMinutes = 0;
   int _lastRoomRevision;
   int _lastCombatRevision;
   GameEvent? _lastLogEvent;
-  int _lastAutoLogLength;
+  int _lastActivity;
   int _ticksSinceSave = 0;
   Timer? _minuteTimer;
-  List<RegExp> _killRegexes = const [], _deathRegexes = const [];
   ChronicleRealms _realms = ChronicleRealms(const [], '');
   bool _disposed = false;
-  static GameEvent? _committedLast(GameSession session) => session.log.reversed
-      .where((e) => !identical(e, session.pendingLogLine))
-      .firstOrNull;
+  static GameEvent? _committedLast(GameSession session) {
+    final log = session.log;
+    if (log.isEmpty) return null;
+    if (!identical(log.last, session.pendingLogLine)) return log.last;
+    return log.length > 1 ? log[log.length - 2] : null;
+  }
+
   List<String> get deathPatterns => List.unmodifiable(_data.deathPatterns);
 
   ChronicleData get data => _data;
@@ -54,25 +105,19 @@ class ChronicleTracker extends ChangeNotifier {
   List<String> get killPatterns => List.unmodifiable(_data.killPatterns);
 
   Future<void> load() async {
-    final profiles = ClientPreferences.instance
-        .savedConnectionProfiles()
-        .catchError((Object _) => <SavedConnectionProfile>[]);
-    final data = await ChronicleStorage.instance.load();
-    final names = ChronicleRealms(await profiles, session.connectionAccount);
-    if (_disposed) return;
-    _realms = names;
-    _data = data;
+    final profiles = await _ledger._ready;
+    if (_disposed || _loaded) return;
+    _realms = ChronicleRealms(profiles, session.connectionAccount);
     _loaded = true;
-    _compilePatterns();
     _onSessionChanged();
     notifyListeners();
   }
 
   @visibleForTesting
   void replaceData(ChronicleData next) {
-    _data = next;
+    _ledger._data = next;
     _loaded = true;
-    _compilePatterns();
+    _ledger._compilePatterns();
     notifyListeners();
   }
 
@@ -104,15 +149,6 @@ class ChronicleTracker extends ChangeNotifier {
       }
     }
     return null;
-  }
-
-  void _compilePatterns() {
-    List<RegExp> compile(List<String> patterns) => [
-      for (final p in patterns)
-        if (p.trim().isNotEmpty && patternError(p) == null) RegExp(p.trim()),
-    ];
-    _killRegexes = compile(_data.killPatterns);
-    _deathRegexes = compile(_data.deathPatterns);
   }
 
   ({String key, String name, String protocol}) _currentRealmInfo() {
@@ -168,7 +204,7 @@ class ChronicleTracker extends ChangeNotifier {
     final bucket = _data.bucketFor(DateTime.now());
     bucket.sessions += 1;
     _touchCharacterAndRealm(bucket, incSession: true);
-    _dirty = true;
+    _ledger._dirty = true;
   }
 
   void _onSessionChanged() {
@@ -208,9 +244,9 @@ class ChronicleTracker extends ChangeNotifier {
           )) {
             final line = raw.trim().replaceFirst(_prompts, '');
             if (line.isEmpty || line.startsWith('›')) continue;
-            if (_deathRegexes.any((re) => re.hasMatch(line))) {
+            if (_ledger._deathRegexes.any((re) => re.hasMatch(line))) {
               bucket.deaths++;
-            } else if (_killRegexes.any((re) => re.hasMatch(line))) {
+            } else if (_ledger._killRegexes.any((re) => re.hasMatch(line))) {
               bucket.kills++;
             } else {
               continue;
@@ -221,31 +257,23 @@ class ChronicleTracker extends ChangeNotifier {
         _lastLogEvent = last;
       }
 
-      final autoLen = session.automation.logs.length;
-      if (autoLen > _lastAutoLogLength) {
-        final start = math.max(0, _lastAutoLogLength);
-        for (var i = start; i < autoLen; i++) {
-          final line = session.automation.logs[i];
-          if (line.contains('命中') ||
-              line.contains('触发') ||
-              line.contains('执行')) {
-            bucket.automationHits += 1;
-            changed = true;
-          }
-        }
+      final activity = session.automation.activityCount;
+      if (activity > _lastActivity) {
+        bucket.automationHits += activity - _lastActivity;
+        changed = true;
       }
-      _lastAutoLogLength = autoLen;
+      _lastActivity = activity;
 
       if (changed) {
         _touchCharacterAndRealm(bucket);
-        _dirty = true;
+        _ledger._dirty = true;
         notifyListeners();
       }
     } else {
       _lastRoomRevision = session.roomRevision;
       _lastCombatRevision = session.combatRevision;
       _lastLogEvent = _committedLast(session);
-      _lastAutoLogLength = session.automation.logs.length;
+      _lastActivity = session.automation.activityCount;
       if (_sessionCounted) {
         _sessionCounted = false;
         _activeSessionMinutes = 0;
@@ -288,7 +316,7 @@ class ChronicleTracker extends ChangeNotifier {
       bucket.cultivationMinutes += 1;
     }
     _touchCharacterAndRealm(bucket);
-    _dirty = true;
+    _ledger._dirty = true;
     _ticksSinceSave += 1;
     if (_ticksSinceSave >= 5) {
       _ticksSinceSave = 0;
@@ -299,6 +327,14 @@ class ChronicleTracker extends ChangeNotifier {
 
   void recordCommand(String raw, {required bool manual}) {
     if (session.phase != SessionPhase.playing) return;
+    if (!_loaded) {
+      unawaited(
+        load().then((_) {
+          if (!_disposed) recordCommand(raw, manual: manual);
+        }),
+      );
+      return;
+    }
     final bucket = _data.bucketFor(DateTime.now());
     var recorded = false;
     for (final piece in raw.split(';')) {
@@ -320,15 +356,23 @@ class ChronicleTracker extends ChangeNotifier {
     }
     if (!recorded) return;
     _touchCharacterAndRealm(bucket);
-    _dirty = true;
+    _ledger._dirty = true;
     notifyListeners();
   }
 
   void recordChatSent() {
     if (session.phase != SessionPhase.playing) return;
+    if (!_loaded) {
+      unawaited(
+        load().then((_) {
+          if (!_disposed) recordChatSent();
+        }),
+      );
+      return;
+    }
     final bucket = _data.bucketFor(DateTime.now());
     bucket.chatSent += 1;
-    _dirty = true;
+    _ledger._dirty = true;
     notifyListeners();
   }
 
@@ -346,35 +390,31 @@ class ChronicleTracker extends ChangeNotifier {
       return values.isEmpty ? List.of(defaults) : values;
     }
 
+    if (!_loaded) await load();
+    if (_disposed) return;
     final killPatterns = checked(kills, defaultChronicleKillPatterns);
     final deathPatterns = checked(deaths, defaultChronicleDeathPatterns);
     _data.killPatterns = killPatterns;
     _data.deathPatterns = deathPatterns;
-    _compilePatterns();
-    _dirty = true;
+    _ledger._compilePatterns();
+    _ledger._dirty = true;
     await flush();
     if (!_disposed) notifyListeners();
   }
 
   Future<void> resetAll() async {
-    _data = ChronicleData(
+    if (!_loaded) await load();
+    if (_disposed) return;
+    _ledger._data = ChronicleData(
       killPatterns: _data.killPatterns,
       deathPatterns: _data.deathPatterns,
     );
-    _dirty = true;
+    _ledger._dirty = true;
     await flush();
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
-  Future<void> flush() async {
-    if (!_dirty) return;
-    _dirty = false;
-    try {
-      await ChronicleStorage.instance.save(_data);
-    } on Object {
-      _dirty = true;
-    }
-  }
+  Future<void> flush() => _ledger.flush();
 
   @override
   void dispose() {
@@ -382,9 +422,7 @@ class ChronicleTracker extends ChangeNotifier {
     session.removeListener(_onSessionChanged);
     _minuteTimer?.cancel();
     _minuteTimer = null;
-    if (_dirty) {
-      ChronicleStorage.instance.save(_data).ignore();
-    }
+    unawaited(flush());
     super.dispose();
   }
 }

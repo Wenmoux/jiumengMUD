@@ -1,4 +1,4 @@
-// [INPUT]: 聊天草稿、档案发送频道和可恢复过滤后的 ANSI 频道消息。
+// [INPUT]: 前台消息通知、聊天草稿、档案频道和 ANSI 消息过滤。
 // [OUTPUT]: PC 聊天上方六入口、五类阅读与连续可点击消息流。
 // [POS]: 聊天独立刷新。阅读频道不改变见闻跟随，跟随菜单可主动返回最新。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -175,7 +175,7 @@ extension _WorkspaceChat on _WorkspaceState {
             color: Jianghu.well(context),
             child: InkWashBackdrop(
               child: ListenableBuilder(
-                listenable: widget.session,
+                listenable: widget.foregroundMessages ?? widget.session,
                 builder: (context, _) {
                   final source = widget.session.isAnsi
                       ? _ansiVisible(widget.session.chat, (item) => item.text)
