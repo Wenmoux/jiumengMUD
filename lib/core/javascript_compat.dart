@@ -570,6 +570,19 @@ const javascriptCompatibility = r'''
       if (value.id !== undefined) sys.id = String(value.id);
       if (value.name !== undefined) sys.name = String(value.name);
     }),
+    restoreVariables: value => entry('恢复脚本变量', () => {
+      if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Variable state object required');
+      for (const [key, target] of [['com', com], ['my', my]]) {
+        const source = value[key];
+        if (source === undefined) continue;
+        if (!source || typeof source !== 'object' || Array.isArray(source)) throw new TypeError('Variable namespace required');
+        for (const [name, item] of Object.entries(source)) {
+          validName(name);
+          serialized(item, limits.structure, '变量数据');
+          target.vars[name] = JSON.parse(JSON.stringify(item));
+        }
+      }
+    }),
     exportDefinitions: (namespace = 'com') => {
       if (!['com', 'my'].includes(namespace)) throw new TypeError('Namespace must be com or my');
       return JSON.parse(JSON.stringify(definitions[namespace] || {}));
@@ -578,6 +591,7 @@ const javascriptCompatibility = r'''
       aliases: Object.keys(sys.vars._aliases), actions: Object.keys(sys.vars._actions),
       multiActions: Object.keys(sys.vars._actions_or_and),
       unsupportedDefinitions: JSON.parse(JSON.stringify(unsupportedDefinitions)),
+      variables: { com: JSON.parse(JSON.stringify(com.vars)), my: JSON.parse(JSON.stringify(my.vars)) },
       history: { raw: sys.vars.receive_raw_data.length, clean: sys.vars.receive_clean_data.length } }),
     stop: () => entry('停止脚本', () => {
       try { sys.clearTimers(); }

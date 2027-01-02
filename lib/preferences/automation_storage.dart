@@ -548,3 +548,71 @@ class LuaPluginStorage {
     }
   }
 }
+
+class JavaScriptStateStorage {
+  const JavaScriptStateStorage(this.scope);
+
+  final String scope;
+  static final _pending = <String, Future<void>>{};
+
+  Future<File> _file() async {
+    final root = await ClientPreferences.instance.automationDirectory;
+    final key = sha256.convert(utf8.encode(scope));
+    return File('${root.path}${Platform.pathSeparator}javascript-$key.json');
+  }
+
+  Future<Map<String, Object?>> read(String id) async {
+    if (scope == 'demo') return const {};
+    final file = await _file();
+    await _pending[file.path];
+    if (!await file.exists()) return const {};
+    final decoded = jsonDecode(await file.readAsString());
+    if (decoded is! Map || decoded[id] is! Map) return const {};
+    return _state(decoded[id]);
+  }
+
+  Future<void> write(String id, Map<String, Object?> state) async {
+    if (scope == 'demo') return;
+    final file = await _file();
+    final previous = _pending[file.path] ?? Future<void>.value();
+    final operation = previous.then((_) async {
+      final root = await _readRoot(file);
+      root[id] = state;
+      final content = jsonEncode(root);
+      if (utf8.encode(content).length > 1024 * 1024) {
+        throw const FormatException('JavaScript状态库超过 1 MiB');
+      }
+      await file.parent.create(recursive: true);
+      final temporary = File('${file.path}.${newAutomationId()}.tmp');
+      try {
+        await temporary.writeAsString(content, flush: true);
+        await temporary.rename(file.path);
+      } finally {
+        if (await temporary.exists()) await temporary.delete();
+      }
+    });
+    final completion = operation.then<void>((_) {}, onError: (Object _) {});
+    _pending[file.path] = completion;
+    try {
+      await operation;
+    } finally {
+      if (identical(_pending[file.path], completion))
+        _pending.remove(file.path);
+    }
+  }
+
+  static Future<Map<String, dynamic>> _readRoot(File file) async {
+    if (!await file.exists()) return {};
+    final decoded = jsonDecode(await file.readAsString());
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
+  }
+
+  static Map<String, Object?> _state(Object? raw) {
+    if (raw is! Map) return const {};
+    final value = <String, Object?>{};
+    for (final entry in raw.entries) {
+      if (entry.key is String) value[entry.key as String] = entry.value;
+    }
+    return Map.unmodifiable(value);
+  }
+}

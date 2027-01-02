@@ -40,6 +40,7 @@ class ScriptJavaScriptRuntime {
   ScriptJavaScriptRuntime({
     required this.program,
     required this.onEffects,
+    this.initialVariables = const {},
     this.readGps,
     this.onState,
     this.onFault,
@@ -48,6 +49,7 @@ class ScriptJavaScriptRuntime {
   });
 
   final JavaScriptProgram program;
+  final Map<String, Object?> initialVariables;
   final Map<String, Object?> Function()? readGps;
   final FutureOr<void> Function(List<JavaScriptHostEffect>) onEffects;
   final void Function(Map<String, Object?>)? onState;
@@ -237,6 +239,8 @@ class ScriptJavaScriptRuntime {
         '__sysHost.loadModules(JSON.parse(${jsonEncode(jsonEncode(program.modules))}))',
       for (final entry in program.definitions.entries)
         '__sysHost.loadDefinitions(JSON.parse(${jsonEncode(entry.value)}),${jsonEncode(entry.key)})',
+      if (initialVariables.isNotEmpty)
+        '__sysHost.restoreVariables(JSON.parse(${jsonEncode(jsonEncode(initialVariables))}))',
       if (program.source.trim().isNotEmpty)
         '__sysHost.execute(${jsonEncode(program.source)},${program.invokeFunction})',
     ];

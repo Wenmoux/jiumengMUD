@@ -473,6 +473,16 @@ extension GameSessionAutomation on GameSession {
             }
           },
         ),
+        readJavaScriptState: (id) {
+          if (automationScope != scope) return Future.value(const {});
+          return JavaScriptStateStorage(scope).read(id);
+        },
+        writeJavaScriptState: (id, state) {
+          if (automationScope == scope) {
+            return JavaScriptStateStorage(scope).write(id, state);
+          }
+          return Future.value();
+        },
         auxiliaryTransmit: isAnsi && !usesStructuredTransport
             ? _transmitAnsiSkill
             : null,

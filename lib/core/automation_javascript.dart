@@ -20,12 +20,20 @@ extension AutomationJavaScriptExecution on SessionAutomation {
     if (generation.javascript.containsKey(rule.id)) {
       throw const FormatException('此JavaScript脚本已在运行');
     }
+    final initialState = await readJavaScriptState?.call(rule.id) ?? const {};
+    final initialVariables = initialState['variables'];
     final runtime = ScriptJavaScriptRuntime(
       program: program,
+      initialVariables: initialVariables is Map
+          ? Map<String, Object?>.from(initialVariables)
+          : const {},
       readGps: gps?.snapshot,
       onEffects: (effects) => _applyJavaScriptEffects(effects, run),
       onState: (state) {
         if (!identical(generation, _triggers) || run.cancelled) return;
+        if (writeJavaScriptState != null) {
+          unawaited(writeJavaScriptState!(rule.id, state));
+        }
         _notifyJavaScript();
       },
       onFault: (error) {

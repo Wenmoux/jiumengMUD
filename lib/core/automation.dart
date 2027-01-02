@@ -77,6 +77,8 @@ class SessionAutomation extends ChangeNotifier {
     this.beginQuery,
     this.auxiliaryTransmit,
     this.gps,
+    this.readJavaScriptState,
+    this.writeJavaScriptState,
     this.supportsPrompt = true,
     this.readyReason,
     void Function(String message)? onTrace,
@@ -99,6 +101,10 @@ class SessionAutomation extends ChangeNotifier {
   final bool Function() _transmitReady;
   final AutomationRoom Function() room;
   final AutomationGps? gps;
+  final Future<Map<String, Object?>> Function(String ruleId)?
+  readJavaScriptState;
+  final Future<void> Function(String ruleId, Map<String, Object?> state)?
+  writeJavaScriptState;
   final String Function() player;
   final List<GameAction> Function() exits;
   final List<GameAction> Function() objects;
