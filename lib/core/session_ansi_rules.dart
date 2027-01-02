@@ -277,9 +277,9 @@ extension GameSessionAnsiRules on GameSession {
           defaults != null &&
           imported.id == defaults.id &&
           imported.version < defaults.version &&
-          imported.hasCapability('advancedAnsiTools') &&
           imported.autoMoves == null &&
           defaults.autoMoves != null) {
+        // 同一适配包的旧版本缺少字段时，按新版包补齐迁移字段。
         effective = AnsiAdapterPackage.parse({
           ...effective.json,
           'autoMoves': defaults.json['autoMoves'],
