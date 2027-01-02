@@ -72,7 +72,6 @@ flutter:
     - assets/ansi-flight.json
     - assets/ansi-tasks.json
     - assets/ansi-adapters/
-    - assets/ng-taixuan.json
     - assets/lsu-jobs.json
     - assets/lsu-daily.json
     - assets/study-chain.json

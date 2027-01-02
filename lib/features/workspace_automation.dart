@@ -1,5 +1,5 @@
 // [INPUT]: 会话运行状态、Lua 宿主变更、账号方案快照与脚本文件。
-// [OUTPUT]: 机枢与共享选择器，按可见条目刷新插件、任务和触发器。
+// [OUTPUT]: 机枢与共享选择器，按可见条目刷新插件、账号方案和触发器。
 // [POS]: 横竖屏共用机枢。页面编辑方案，插件的恢复和持久化由会话负责。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -963,21 +963,6 @@ class _AutomationSettingsState extends State<_AutomationSettings>
                   onPressed: writable ? _newFlow : null,
                   child: const Text('新建方案'),
                 ),
-                if (!widget.session.isAnsi ||
-                    widget.session.ansiCapability('advancedAnsiTools'))
-                  TextButton(
-                    onPressed: writable
-                        ? () => _action(() async {
-                            final sample = await rootBundle.loadString(
-                              'assets/ng-taixuan.json',
-                            );
-                            if (mounted) {
-                              await _transfer(initial: sample, robots: true);
-                            }
-                          })
-                        : null,
-                    child: const Text('内置太玄方案'),
-                  ),
               ],
               TextButton(
                 onPressed: writable ? () => _transfer() : null,

@@ -12,7 +12,6 @@
     ]
   },
   "capabilities": {
-    "advancedAnsiTools": true,
     "capturePublicChat": true,
     "refreshAfterMove": true
   },
