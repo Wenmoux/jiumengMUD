@@ -26,6 +26,7 @@ import '../core/ansi_adapter_rules.dart';
 import '../core/ansi_filters.dart';
 import '../core/chinese_number.dart';
 import '../core/protocol/ansi_chat.dart';
+import '../core/protocol/game_protocol.dart' show zjChannelName, classifyChat;
 import '../core/automation_models.dart';
 import '../core/automation_aliases.dart';
 import '../core/automation_replay.dart';

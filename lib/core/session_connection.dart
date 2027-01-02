@@ -1,4 +1,4 @@
-// [INPUT]: 端点、区服凭据、ANSI 登录提示规则和 ZJ 连接配置。
+// [INPUT]: 端点、凭据、ANSI 登录规则、ZJ 连接与个人频道设置。
 // [OUTPUT]: 连接身份与存储键、协议登录、插件恢复及按帧合并的通知。
 // [POS]: GameSession 的连接与协议登录实现。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -29,9 +29,24 @@ class _Connection {
       endpoint.port,
       login.account.trim().toLowerCase(),
     ]);
-    shortcutScope = ansi
-        ? jsonEncode([scope, endpoint.address.toLowerCase(), endpoint.port])
-        : 'zj';
+    endpointScope = jsonEncode([
+      scope,
+      endpoint.address.toLowerCase(),
+      endpoint.port,
+    ]);
+    channelScope = !ansi && uri != null && {'ws', 'wss'}.contains(uri.scheme)
+        ? jsonEncode([
+            scope,
+            Uri(
+              scheme: uri.scheme,
+              host: uri.host,
+              port: uri.hasPort ? uri.port : null,
+              path: uri.path,
+            ).toString(),
+            endpoint.port,
+          ])
+        : endpointScope;
+    shortcutScope = ansi ? endpointScope : 'zj';
     automationScope = jsonEncode([
       scope,
       endpoint.address,
@@ -46,7 +61,11 @@ class _Connection {
   final AnsiEncoding encoding;
   final AnsiProfile profile;
   final bool autoLogin;
-  late final String identity, shortcutScope, automationScope;
+  late final String identity,
+      endpointScope,
+      channelScope,
+      shortcutScope,
+      automationScope;
 }
 
 extension _SessionConnection on GameSession {
@@ -106,12 +125,24 @@ extension _SessionConnection on GameSession {
     _notify();
     if (isAnsi) {
       await loadAnsiAdapter();
-    } else if (connection.profile != AnsiProfile.generic) {
-      final selection = await _selectAnsiAdapter();
-      if (_disposed || generation != _generation) return;
-      if (selection.package?.connection?.protocol == 'evennia') {
-        _failed('区服档案与线路不匹配，请重新选择档案。');
-        return;
+    } else {
+      if (connection.profile != AnsiProfile.generic) {
+        final selection = await _selectAnsiAdapter();
+        if (_disposed || generation != _generation) return;
+        if (selection.package?.connection?.protocol == 'evennia') {
+          _failed('区服档案与线路不匹配，请重新选择档案。');
+          return;
+        }
+      }
+      try {
+        final channels = await ClientPreferences.instance.loadAnsiChannels(
+          channelScope,
+        );
+        if (_disposed || generation != _generation) return;
+        _zjChannels = channels;
+      } on MissingPluginException {
+        if (_disposed || generation != _generation) return;
+        _zjChannels = const {};
       }
     }
     if (_disposed || generation != _generation) return;

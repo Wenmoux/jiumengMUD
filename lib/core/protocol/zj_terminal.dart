@@ -1,4 +1,4 @@
-// [INPUT]: ZJ 场景、菜单、确认、背包事件与会话已解析的属性。
+// [INPUT]: ZJ 服务端场景、菜单、确认、背包事件与通用属性帧。
 // [OUTPUT]: 只含正文、换行和 ANSI 字色的终端记录，以及按列宽折行的表格。
 // [POS]: 复用会话事件生成阅读文本，发令和交互由原始事件负责。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -217,8 +217,7 @@ String zjTerminalText(GameEvent event, {List<CharacterValue>? fields}) {
     EventKind.titleActions => _labels(event.actions.map(_menuLabel), 5),
     EventKind.status => _labels([
       for (final field in fields ?? parseStatus(event.text))
-        if (field.name != '·八区状态')
-          '${field.name} ${_ink(_statusInk(field.color), field.value)}',
+        '${field.name} ${_ink(_statusInk(field.color), field.value)}',
     ], 3),
     EventKind.panel ||
     EventKind.equipment ||

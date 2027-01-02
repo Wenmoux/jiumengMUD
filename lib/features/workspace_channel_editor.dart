@@ -1,4 +1,4 @@
-// [INPUT]: 端点自选、频道文件、生效的区服规则及内置分类。
+// [INPUT]: 当前端点的个人分类、ZJ 已收到的频道或 ANSI 规则。
 // [OUTPUT]: 频道草稿导入导出、精确和通配分类、恢复单条或全部默认值。
 // [POS]: 机枢聊天设置的离线草稿，提交时校验当前端点。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -17,10 +17,18 @@ class _ChannelEditorState extends State<_ChannelEditor> {
   @override
   void initState() {
     super.initState();
-    _scope = widget.session.ansiShortcutScope();
+    _scope = widget.session.channelScope;
   }
 
-  late final _draft = {...widget.session.ansiChannelOverrides};
+  late final _draft = {...widget.session.channelOverrides};
+  late final _defaults = widget.session.isAnsi
+      ? builtinAnsiChannels
+      : <String, ChatCategory>{
+          for (final item in widget.session.chat)
+            if (zjChannelName(item.text) case final name?
+                when name.isNotEmpty && name.length <= 40)
+              name: classifyChat(item.text),
+        };
   final _search = TextEditingController();
   String _error = '';
   String _notice = '';
@@ -39,7 +47,7 @@ class _ChannelEditorState extends State<_ChannelEditor> {
       _error = _notice = '';
     });
     try {
-      if (_scope != widget.session.ansiShortcutScope()) {
+      if (_scope != widget.session.channelScope) {
         throw const FormatException('区服已切换，请重新打开设置');
       }
       await action();
@@ -53,7 +61,7 @@ class _ChannelEditorState extends State<_ChannelEditor> {
   }
 
   Future<void> _save() async {
-    await widget.session.setAnsiChannels(_draft);
+    await widget.session.setChannelOverrides(_draft);
     if (mounted) Navigator.pop(context);
   }
 
@@ -94,18 +102,13 @@ class _ChannelEditorState extends State<_ChannelEditor> {
     final tag =
         RegExp(r'^[【〖『\[]([^】〗』\]]+)[】〗』\]]$').firstMatch(raw)?[1]?.trim() ??
         raw;
-    final tags = {
-      '*',
-      ..._draft.keys,
-      ...adapter.keys,
-      ...builtinAnsiChannels.keys,
-    };
+    final tags = {'*', ..._draft.keys, ...adapter.keys, ..._defaults.keys};
     final shown = [
       if (tag.isNotEmpty && !tags.contains(tag)) tag,
       for (final key in tags)
         if (key.contains(tag)) key,
     ];
-    final values = {...builtinAnsiChannels, ...adapter, ..._draft};
+    final values = {..._defaults, ...adapter, ..._draft};
     return Column(
       children: [
         Padding(
@@ -116,7 +119,7 @@ class _ChannelEditorState extends State<_ChannelEditor> {
             onChanged: (_) => setState(() => _error = _notice = ''),
             decoration: InputDecoration(
               labelText: '搜索或新增频道规则',
-              hintText: '例如 大宋襄阳、系统*、*公告',
+              hintText: '例如 世界、系统*、*公告',
               helperText: '* 统一归类未分类的【频道】；单独分类优先。',
               helperMaxLines: 2,
               counterText: '',
@@ -146,7 +149,9 @@ class _ChannelEditorState extends State<_ChannelEditor> {
                   : adapter.containsKey(key)
                   ? '区服规则'
                   : tags.contains(key)
-                  ? '内置分类'
+                  ? widget.session.isAnsi
+                        ? '内置分类'
+                        : '服务器频道'
                   : '新增频道';
               final label = key == '*' && !own && !adapter.containsKey(key)
                   ? widget.session.ansiCapability('capturePublicChat')

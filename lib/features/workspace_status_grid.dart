@@ -57,11 +57,7 @@ extension _StatusGrid on _WorkspaceState {
         : number;
   }
 
-  String get _statusFieldScope => jsonEncode([
-    widget.session.connectionScope,
-    widget.session.connectionAddress.toLowerCase(),
-    widget.session.connectionPort,
-  ]);
+  String get _statusFieldScope => widget.session.endpointScope;
 
   Future<void> _loadStatusFields() async {
     final scope = _statusFieldScope;

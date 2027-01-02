@@ -1,4 +1,4 @@
-// [INPUT]: Workspace 的偏好设置回调、当前连接与媒体设置。
+// [INPUT]: 工作台偏好、当前连接、两类协议的频道设置与媒体设置。
 // [OUTPUT]: 机枢设置页、共享标题和可按可见区域按需构建的分组列表。
 // [POS]: 桌面侧栏与窄屏页签共用页面状态。设置组按内容栏宽排布。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -405,19 +405,18 @@ extension _WorkspaceSettingsScreen on _WorkspaceState {
           onTap: _editChatUtilityButtons,
         ),
       ]),
-      if (widget.session.isAnsi)
-        _SettingsGroup('频道归属', [
-          ListTile(
-            title: const Text('设置频道分类'),
-            subtitle: const Text('支持 * 批量归类，单独频道优先。仅用于当前区服的新消息。'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _automationSheet<void>(
-              context,
-              '频道归属',
-              (_) => _ChannelEditor(widget.session),
-            ),
+      _SettingsGroup('频道归属', [
+        ListTile(
+          title: const Text('设置频道分类'),
+          subtitle: const Text('支持 * 批量归类，单独频道优先。仅用于当前区服的新消息。'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => _automationSheet<void>(
+            context,
+            '频道归属',
+            (_) => _ChannelEditor(widget.session),
           ),
-        ]),
+        ),
+      ]),
       _SettingsGroup('聊天屏蔽', [_chatFilterSettings()]),
       _SettingsGroup('频道说明', [
         Padding(

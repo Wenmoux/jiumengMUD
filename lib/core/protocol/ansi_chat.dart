@@ -1,4 +1,4 @@
-// [INPUT]: ANSI 已完成行的频道前缀和正文。
+// [INPUT]: ANSI 已完成行的频道前缀、正文与共享频道规则。
 // [OUTPUT]: 端点频道文件、精确频道、星号通配和可选的未知公频谣言分类。
 // [POS]: ANSI 分流规则独立于 ZJ；会话决定是否启用未知公频分类，保留原行颜色和文字。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import '../models.dart';
 import 'ansi_rendition.dart';
+import 'channel_rules.dart';
 
 final _prefix = RegExp(r'^(?:\[([^\]]+)\]|【([^】]+)】|〖([^〗]+)〗|『([^』]+)』)');
 
@@ -59,34 +60,9 @@ final builtinAnsiChannels = Map<String, ChatCategory>.unmodifiable({
     label: ChatCategory.player,
 });
 
-Map<String, ChatCategory?> parseAnsiChannels(Object? raw) {
-  if (raw is! Map || raw.length > 256) {
-    throw const FormatException('频道归属最多 256 项');
-  }
-  final channels = <String, ChatCategory?>{};
-  for (final entry in raw.entries) {
-    final tag = entry.key, name = entry.value;
-    if (tag is! String ||
-        tag.trim() != tag ||
-        tag.isEmpty ||
-        tag.length > 40 ||
-        RegExp(r'[\x00-\x1f\x7f\[\]【】〖〗『』]').hasMatch(tag)) {
-      throw const FormatException('频道名请填 1 至 40 字，不含括号或换行');
-    }
-    final category = ChatCategory.values
-        .where((c) => c.name == name && c != ChatCategory.all)
-        .firstOrNull;
-    if (category == null && name != 'log') {
-      throw FormatException('频道「$tag」的归属无效');
-    }
-    channels[tag] = category;
-  }
-  return Map.unmodifiable(channels);
-}
-
-Map<String, String> encodeAnsiChannels(Map<String, ChatCategory?> channels) => {
-  for (final entry in channels.entries) entry.key: entry.value?.name ?? 'log',
-};
+Map<String, ChatCategory?> parseAnsiChannels(Object? raw) => parseChannels(raw);
+Map<String, String> encodeAnsiChannels(Map<String, ChatCategory?> channels) =>
+    encodeChannels(channels);
 
 const _channelFormat = 'jiumeng-channels/1';
 
@@ -132,16 +108,7 @@ ChatCategory? ansiChatCategory(
   if (overrides.containsKey(tag)) return overrides[tag];
   // 通配只作用于公频前缀，不接管〖属性〗或[房间]正文。
   if (match.group(2) != null) {
-    String? selected;
-    var specificity = -1;
-    for (final pattern in overrides.keys) {
-      if (pattern == '*' || !pattern.contains('*')) continue;
-      final literalLength = pattern.replaceAll('*', '').length;
-      if (literalLength > specificity && _channelMatches(tag, pattern)) {
-        selected = pattern;
-        specificity = literalLength;
-      }
-    }
+    final selected = matchingChannelWildcard(tag, overrides);
     if (selected != null) return overrides[selected];
   }
   final matched = matchLine?.call(text);
@@ -150,18 +117,4 @@ ChatCategory? ansiChatCategory(
   if (match.group(2) == null) return null;
   if (overrides.containsKey('*')) return overrides['*'];
   return fallbackUnknown ? ChatCategory.rumor : null;
-}
-
-bool _channelMatches(String tag, String pattern) {
-  final parts = pattern.split('*');
-  if (!tag.startsWith(parts.first) || !tag.endsWith(parts.last)) return false;
-  var offset = parts.first.length;
-  final end = tag.length - parts.last.length;
-  for (final part in parts.skip(1).take(parts.length - 2)) {
-    if (part.isEmpty) continue;
-    final index = tag.indexOf(part, offset);
-    if (index < 0 || index + part.length > end) return false;
-    offset = index + part.length;
-  }
-  return offset <= end;
 }

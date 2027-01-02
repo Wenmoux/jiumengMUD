@@ -1,4 +1,4 @@
-// [INPUT]: 账号服务、协议传输、角色档案、插件库和 QueueList 环形队列。
+// [INPUT]: 账号服务、协议传输、角色档案、端点频道、插件库和环形日志。
 // [OUTPUT]: 入境、场景变更、分类传音、终端与插件日志、目录代次和整批发令。
 // [POS]: 按身份隔离触发监听；主动离开撤销待启程机器人，重连保留同角色等待。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -396,6 +396,25 @@ class GameSession extends _SessionPanelStore {
   }
 
   final chat = <ChatMessage>[];
+  Map<String, ChatCategory?> _zjChannels = const {};
+  String get endpointScope =>
+      _connection?.endpointScope ?? jsonEncode([protocolId, '', 0]);
+  String get channelScope => _connection?.channelScope ?? endpointScope;
+  Map<String, ChatCategory?> get channelOverrides =>
+      isAnsi ? ansiChannelOverrides : _zjChannels;
+  Future<void> setChannelOverrides(Map<String, ChatCategory?> channels) async {
+    if (isAnsi) return setAnsiChannels(channels);
+    final scope = channelScope;
+    final generation = _generation;
+    final frozen = Map<String, ChatCategory?>.unmodifiable(channels);
+    await ClientPreferences.instance.saveAnsiChannels(scope, frozen);
+    if (_disposed || generation != _generation || scope != channelScope) {
+      return;
+    }
+    _zjChannels = frozen;
+    _notify();
+  }
+
   List<Realm> realms = const [];
   Realm? realm;
   GameConnectionMode get connectionMode =>
@@ -969,15 +988,16 @@ class GameSession extends _SessionPanelStore {
         }
         break;
       case EventKind.chat:
-        _append(
-          chat,
-          ChatMessage(
-            event.text,
-            chatCategory ?? classifyChat(event.text),
-            DateTime.now(),
-          ),
-          200,
-        );
+        final category =
+            chatCategory ??
+            (isAnsi
+                ? classifyChat(event.text)
+                : zjChatCategory(event.text, _zjChannels));
+        if (category == null) {
+          _appendLog(GameEvent(EventKind.text, event.text));
+        } else {
+          _append(chat, ChatMessage(event.text, category, DateTime.now()), 200);
+        }
         break;
       case EventKind.text || EventKind.combat:
         if (event.kind == EventKind.combat) combatRevision++;
@@ -1058,6 +1078,7 @@ class GameSession extends _SessionPanelStore {
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     _connection = null;
+    _zjChannels = const {};
     _enteredConnection = false;
     _currentConnectionEntered = false;
     _lastEnteredAt = null;

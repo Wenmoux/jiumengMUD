@@ -1,4 +1,4 @@
-// [INPUT]: 一条完整线路文本、共享事件类型。
+// [INPUT]: 完整 ZJ 帧、共享事件类型和用户频道归属。
 // [OUTPUT]: ZJ 语义事件、出口标签、对象标识、ZjStatus 属性帧与命令编码。
 // [POS]: ZJ 帧号、字段顺序和线路分隔规则的唯一解释层；识别 008/009 行囊菜单。
 // [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -6,6 +6,7 @@
 import 'dart:convert';
 
 import '../models.dart';
+import 'channel_rules.dart';
 
 part 'zj_inventory.dart';
 
@@ -574,9 +575,7 @@ List<CharacterValue> parseStatus(String input) {
         if (parts.length < 3) return null;
         final rawName = visibleText(parts.first).trim();
         final absolute = rawName.startsWith('·');
-        final label = absolute && rawName != '·八区状态'
-            ? rawName.substring(1)
-            : rawName;
+        final label = absolute ? rawName.substring(1) : rawName;
         final match = embedded.firstMatch(label);
         final text = parts[1] == '100/100' ? textField.firstMatch(label) : null;
         final legacyName =
@@ -635,16 +634,24 @@ final _statusSuffix = RegExp(r'[.：:]');
 
 List<CharacterValue> primaryStatusValues(List<CharacterValue> values) {
   final byName = <String, CharacterValue>{};
-  var xiyou = false;
   for (final value in values) {
     final end = value.name.indexOf(_statusSuffix);
     final name = (end < 0 ? value.name : value.name.substring(0, end)).trim();
     byName.putIfAbsent(name, () => value);
-    if (name == '·八区状态' && value.value == '1') xiyou = true;
   }
-  final keys = xiyou
-      ? ['体力', '法力', '经验', '修炼', '银两', '负重']
-      : ['气血', '内力', '精神', '精力', '修为', '潜能'];
+  const defaults = ['气血', '内力', '精神', '精力', '修为', '潜能'];
+  const identity = {'姓名', '名字', '角色名', '称号', '等级'};
+  final available = byName.keys.where((name) => !identity.contains(name));
+  // 主栏优先展示服务器提供操作的属性，其余字段仍可在状态显示中选用。
+  final actionable = available.where((name) => byName[name]!.command != null);
+
+  final keys =
+      defaults.every(byName.containsKey) ||
+          byName.containsKey('气血') &&
+              byName.containsKey('内力') &&
+              available.length < 6
+      ? defaults
+      : {...actionable, ...available, ...defaults}.take(6);
   return [
     for (final key in keys) byName[key] ?? CharacterValue(key, '—', '', null),
   ];
@@ -652,57 +659,51 @@ List<CharacterValue> primaryStatusValues(List<CharacterValue> values) {
 
 final _channelPrefix = RegExp(r'^(?:【([^】]+)】|\[([^\]]+)\])');
 final _speaker = RegExp(r'^[^：:\n]{1,60}[：:]');
-final _publicBroadcast = RegExp(
-  r'^(?:帮战系统[：:]\s*帮派之首争夺战正式开始[！!]|'
-  r'倚天屠龙[：:]\s*赵敏一众携带倚天剑出现在万安寺，倚天剑剧情启动。|'
-  r'.+的弟子真是太嚣张了，已经打上山门了！|'
-  r'我现在占领了.+，伙[记计]们我们继续杀呀！|'
-  r'据说神秘商人在.+客店落脚，快去看看这次他带了些什么好货！|'
-  r'唐伯虎[：:]\s*潜能如江海，君能几瓢饮？科举闯关答题时间到了。+|'
-  r'朱熹[：:]\s*(?:『[^』]+』\s*(?:【回答】|〖回答〗)|(?:恭喜恭喜|热烈恭喜)！.+第(?:〖)?[一二三](?:〗)?个抢答出来！))$',
-);
+String? zjChannelName(String input) {
+  final tag = _channelPrefix.firstMatch(visibleText(input).trimLeft());
+  return (tag?[1] ?? tag?[2])?.trim();
+}
 
-ChatCategory classifyChat(String input) {
+ChatCategory? zjChatCategory(
+  String input,
+  Map<String, ChatCategory?> overrides,
+) {
   final text = visibleText(input).trim();
   final tag = _channelPrefix.firstMatch(text);
-  final body = text.substring(tag?.end ?? 0).trimLeft();
-  final channel = (tag?.group(1) ?? tag?.group(2))?.trim().toLowerCase();
-  if ({'世界', '闲聊', '异域', 'chat', 'world', 'ic'}.contains(channel) &&
-      _publicBroadcast.hasMatch(body)) {
-    return ChatCategory.activity;
+  final name = (tag?[1] ?? tag?[2])?.trim();
+  if (name != null) {
+    if (overrides.containsKey(name)) return overrides[name];
+    if (overrides.isNotEmpty) {
+      final pattern = matchingChannelWildcard(name, overrides);
+      if (pattern != null) return overrides[pattern];
+    }
+    switch (name.toLowerCase()) {
+      case '系统' || '系统提示' || '提示' || '通知' || '公告' || '新闻' || 'system':
+        return ChatCategory.system;
+      case '谣言' || '江湖谣言' || 'rumor':
+        return ChatCategory.rumor;
+      case '活动':
+        return ChatCategory.activity;
+      case '世界' ||
+          '闲聊' ||
+          '异域' ||
+          'chat' ||
+          'world' ||
+          'ic' ||
+          '同门' ||
+          '门派' ||
+          '帮派' ||
+          '私聊' ||
+          '交易' ||
+          '拍卖' ||
+          '队伍' ||
+          '附近':
+        return ChatCategory.player;
+    }
+    if (overrides.containsKey('*')) return overrides['*'];
   }
-  return switch (channel) {
-    '系统' ||
-    '系统提示' ||
-    '提示' ||
-    '通知' ||
-    '公告' ||
-    '新闻' ||
-    'system' => ChatCategory.system,
-    '谣言' || '江湖谣言' || 'rumor' => ChatCategory.rumor,
-    '挖宝' ||
-    '科举' ||
-    '钓鱼' ||
-    '垂钓' ||
-    '江湖渔会' ||
-    '活动' ||
-    '外敌入侵' => ChatCategory.activity,
-    '世界' ||
-    '闲聊' ||
-    '异域' ||
-    'chat' ||
-    'world' ||
-    'ic' ||
-    '宗师' ||
-    '宗师真人' ||
-    '同门' ||
-    '门派' ||
-    '帮派' ||
-    '私聊' ||
-    '交易' ||
-    '拍卖' ||
-    '队伍' ||
-    '附近' => ChatCategory.player,
-    _ => _speaker.hasMatch(body) ? ChatCategory.player : ChatCategory.system,
-  };
+  final body = text.substring(tag?.end ?? 0).trimLeft();
+  return _speaker.hasMatch(body) ? ChatCategory.player : ChatCategory.system;
 }
+
+ChatCategory classifyChat(String input) => zjChatCategory(input, const {})!;
